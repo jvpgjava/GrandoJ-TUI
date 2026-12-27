@@ -1,5 +1,5 @@
 --- Interface do GrandoJ: tema, layout, paleta e abertura ligados ao
---- registro de acoes. Atalhos vivem nos perfis de grandoj.keymaps.
+--- registro de ações. Atalhos vivem nos perfis de grandoj.keymaps.
 local M = {}
 
 local started = false
@@ -9,7 +9,7 @@ local function register_actions()
   local layout = require('grandoj.ui.layout')
   local function register(action)
     local ok, err = actions.register(action)
-    if not ok and not err:match('ja registrada') then
+    if not ok and not err:match('já registrada') then
       error(err)
     end
   end
@@ -47,7 +47,7 @@ local function register_actions()
   })
   register({
     id = 'grandoj.palette.open',
-    description = 'Abrir paleta de acoes',
+    description = 'Abrir paleta de ações',
     optional = true,
     callback = function()
       return require('grandoj.ui.palette').open()
@@ -74,7 +74,7 @@ local function register_actions()
   })
   register({
     id = 'grandoj.buffer.close',
-    description = 'Fechar buffer com decisao se modificado',
+    description = 'Fechar buffer com decisão se modificado',
     callback = function()
       return layout.close_buffer()
     end,
@@ -99,7 +99,7 @@ local function create_commands(run)
   })
   vim.api.nvim_create_user_command('GrandoJPalette', function()
     run('grandoj.palette.open')
-  end, { desc = 'Paleta de acoes do GrandoJ' })
+  end, { desc = 'Paleta de ações do GrandoJ' })
   vim.api.nvim_create_user_command('GrandoJTheme', function(cmd)
     local variant = cmd.fargs[1]
     if variant == 'dark' or variant == 'light' then
@@ -120,7 +120,7 @@ local function create_commands(run)
   end, { desc = 'Tela de abertura do GrandoJ' })
 end
 
----@param config table configuracao validada da GJ03
+---@param config table configuração validada da GJ03
 function M.setup(config)
   local layout = require('grandoj.ui.layout')
   local actions = require('grandoj.core.actions')

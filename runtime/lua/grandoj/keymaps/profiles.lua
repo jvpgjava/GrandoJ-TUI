@@ -1,6 +1,6 @@
---- Perfis de atalhos. IntelliJ e o padrao; hibrido soma os atalhos
---- de layout com leader; Vim nao aplica binding nenhum e devolve o
---- comportamento nativo. Alternativas com virgula so em modo normal.
+--- Perfis de atalhos. IntelliJ e o padrão; hibrido soma os atalhos
+--- de layout com leader; Vim não aplica binding nenhum e devolve o
+--- comportamento nativo. Alternativas com virgula só em modo normal.
 local M = {}
 
 local function binding(action, keys, modes, fallback, priority)
@@ -39,7 +39,7 @@ local function intellij_bindings(hybrid)
     binding('grandoj.buffer.close', { '<C-F4>' }, NIV, { ',w' }),
     binding('grandoj.buffer.next', { '<C-Tab>', '<A-Right>' }, NIV, { ',]' }),
     binding('grandoj.buffer.previous', { '<C-S-Tab>', '<A-Left>' }, NIV, { ',[' }),
-    -- Navegacao e codigo (tabela da secao 4 do README)
+    -- Navegação e código (tabela da seção 4 do README)
     binding('grandoj.palette.open', { '<C-S-a>', '<F4>' }, NIV, { ',a', ',s' }),
     binding('grandoj.search.open_file', { '<C-S-n>' }, NIV, { ',f' }),
     binding('grandoj.search.project', { '<C-S-f>' }, NIV, { ',g' }),

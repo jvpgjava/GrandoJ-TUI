@@ -1,5 +1,5 @@
---- Perfis de keymap do GrandoJ: IntelliJ (padrao), Vim e hibrido
---- sobre o registro de acoes, sem desativar a maquina modal.
+--- Perfis de keymap do GrandoJ: IntelliJ (padrão), Vim e hibrido
+--- sobre o registro de ações, sem desativar a maquina modal.
 local M = {}
 
 local config_ref = nil
@@ -17,7 +17,7 @@ local function runner(id)
   return ok
 end
 
----@param config table configuracao validada
+---@param config table configuração validada
 function M.setup(config)
   config_ref = config
   require('grandoj.keymaps.actions').register_all()

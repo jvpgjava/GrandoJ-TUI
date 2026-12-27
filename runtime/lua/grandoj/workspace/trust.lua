@@ -1,7 +1,7 @@
---- Confianca de workspace: default deny para codigo do projeto.
---- A decisao persistida e a do mecanismo upstream (vim.secure.trust,
+--- Confiança de workspace: default deny para código do projeto.
+--- A decisão persistida e a do mecanismo upstream (vim.secure.trust,
 --- banco em stdpath('state')/trust), sempre pelo root canonico:
---- symlink ou alias nao contorna a decisao.
+--- symlink ou alias não contorna a decisão.
 local M = {}
 
 ---@param root string
@@ -12,10 +12,10 @@ function M.canonical(root)
   end
   local real = vim.uv.fs_realpath(vim.fs.normalize(root))
   if not real then
-    return nil, 'caminho nao existe: ' .. root
+    return nil, 'caminho não existe: ' .. root
   end
   if real:find('%c') then
-    return nil, 'caminho contem caractere de controle'
+    return nil, 'caminho contem carátere de controle'
   end
   return vim.fs.normalize(real), nil
 end
@@ -84,7 +84,7 @@ function M.revoke(root)
 end
 
 --- Executa fn somente se o workspace for confiavel. Sem prompt:
---- quem chama decide como pedir confirmacao ao usuario.
+--- quem chama decide como pedir confirmação ao usuário.
 ---@param root string
 ---@param fn function
 ---@return boolean ok, any result_or_err
@@ -92,7 +92,7 @@ function M.guard(root, fn)
   local status, canonical = M.status(root)
   if status ~= 'trusted' then
     return false,
-      ('workspace nao confiavel (%s): %s'):format(status, tostring(canonical))
+      ('workspace não confiavel (%s): %s'):format(status, tostring(canonical))
   end
   local ok, result = pcall(fn, canonical)
   if not ok then
@@ -101,10 +101,10 @@ function M.guard(root, fn)
   return true, result
 end
 
---- Pede confirmacao explicita e, se aprovada, persiste e executa.
+--- Pede confirmação explicita e, se aprovada, persiste e executa.
 ---@param root string
 ---@param fn function
----@param what string descricao do que sera executado
+---@param what string descrição do que será executado
 ---@return boolean ok, any result_or_err
 function M.confirm_and_run(root, fn, what)
   local status, canonical = M.status(root)
@@ -115,12 +115,12 @@ function M.confirm_and_run(root, fn, what)
     return false, canonical
   end
   local choice = vim.fn.confirm(
-    ('Workspace nao confiavel:\n%s\n\nExecutar %s?'):format(canonical, what),
+    ('Workspace não confiavel:\n%s\n\nExecutar %s?'):format(canonical, what),
     '&Confiar e executar\n&Cancelar',
     2
   )
   if choice ~= 1 then
-    return false, 'cancelado pelo usuario'
+    return false, 'cancelado pelo usuário'
   end
   local ok, msg = M.allow(canonical)
   if not ok then

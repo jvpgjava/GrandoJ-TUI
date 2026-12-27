@@ -1,12 +1,12 @@
 --- Registro de keymaps: perfil, sequencia, modo, prioridade e
---- alternativa, separado do registro de acoes. O mesmo ID de acao e
---- chamado por tecla, paleta, menu e teste. Mapeamento do usuario
---- nunca e sobrescrito: colisao vira conflito registrado e a tecla
---- do usuario permanece.
+--- alternativa, separado do registro de ações. O mêsmo ID de ação e
+--- chamado por tecla, paleta, menu e teste. Mapeamento do usuário
+--- nunca e sobrescrito: colisão vira conflito registrado e a tecla
+--- do usuário permanece.
 local M = {}
 
 ---@class grandoj.Binding
----@field action string id da acao registrada
+---@field action string id da ação registrada
 ---@field keys string[] sequencias principais (ex.: '<C-s>')
 ---@field fallback string[]|nil alternativas TUI (ex.: ',s' em normal)
 ---@field modes string[] modos do Neovim ('n', 'i', 'v', 'x', 't')
@@ -23,8 +23,8 @@ local runner = nil ---@type function|nil
 local DESC_PREFIX = 'GrandoJ: '
 
 -- Defaults do runtime upstream que o perfil desloca e restaura ao
--- sair (i/v <C-s> e signature help do LSP): nao sao mapping do
--- usuario, mas tambem nao podem sumir no perfil Vim.
+-- sair (i/v <C-s> e signature help do LSP): não são mapping do
+-- usuário, mas também não podem sumir no perfil Vim.
 local DISPLACEABLE = { ['i <C-s>'] = true, ['v <C-s>'] = true }
 
 ---@param name string
@@ -61,15 +61,15 @@ function M.applied_count()
   return #applied
 end
 
---- Define como uma acao e executada ao teclar (injetado pelo nucleo
+--- Define como uma ação e executada ao teclar (injetado pelo nucleo
 --- para respeitar modo Lite e disponibilidade).
 ---@param fn function(id: string)
 function M.set_runner(fn)
   runner = fn
 end
 
---- Remapeamento do usuario sem editar arquivos internos:
---- bind('grandoj.editor.save', '<C-s>') troca as teclas da acao,
+--- Remapeamento do usuário sem editar arquivos internos:
+--- bind('grandoj.editor.save', '<C-s>') troca as teclas da ação,
 --- bind(id, false) remove os atalhos dela no perfil ativo.
 ---@param action string
 ---@param keys string|string[]|false
@@ -88,7 +88,7 @@ function M.set_overrides(table_overrides)
       if type(action) == 'string' and (keys == false or type(keys) == 'string' or type(keys) == 'table') then
         overrides[action] = keys
       else
-        conflicts[#conflicts + 1] = ('remapeamento invalido ignorado: %s'):format(tostring(action))
+        conflicts[#conflicts + 1] = ('remapeamento inválido ignorado: %s'):format(tostring(action))
       end
     end
   end
@@ -131,8 +131,8 @@ local function expand(binding)
   for _, lhs in ipairs(keys) do
     out[#out + 1] = { lhs = lhs, modes = binding.modes, fallback = false }
   end
-  -- Alternativas com virgula so em modo normal: nao interceptam
-  -- digitacao em Insert nem teclas do terminal integrado.
+  -- Alternativas com vírgula só em modo normal: não interceptam
+  -- digitação em Insert nem teclas do terminal integrado.
   for _, lhs in ipairs(binding.fallback or {}) do
     out[#out + 1] = { lhs = lhs, modes = { 'n' }, fallback = true }
   end
@@ -155,7 +155,7 @@ function M.apply(name)
     return (a.priority or 0) > (b.priority or 0)
   end)
 
-  local seen = {} ---@type table<string, string> modo+lhs -> acao
+  local seen = {} ---@type table<string, string> modo+lhs -> ação
   for _, binding in ipairs(sorted) do
     local action = require('grandoj.core.actions').get(binding.action)
     local desc = DESC_PREFIX .. (action and action.description or binding.action)
@@ -170,7 +170,7 @@ function M.apply(name)
           local displace = existing and next(existing) ~= nil and DISPLACEABLE[slot]
             and existing.desc ~= desc
           if existing and next(existing) ~= nil and existing.desc ~= desc and not displace then
-            conflicts[#conflicts + 1] = ('%s %s ja e mapeamento do usuario; %s nao aplicado'):format(
+            conflicts[#conflicts + 1] = ('%s %s já é mapeamento do usuário; %s não aplicado'):format(
               mode, entry.lhs, binding.action)
             seen[slot] = binding.action
           else
@@ -179,7 +179,7 @@ function M.apply(name)
               if runner then
                 runner(action_id)
               end
-            end, { silent = true, desc = desc })
+            end, { silent = true, desc = desc, nowait = entry.lhs:sub(1, 1) == ',' })
             applied[#applied + 1] = {
               mode = mode, lhs = entry.lhs, desc = desc,
               restore = displace and existing or nil,

@@ -1,6 +1,6 @@
---- Acoes de edicao e navegacao chamadas pelos perfis de keymap.
+--- Ações de edição e navegação chamadas pelos perfis de keymap.
 --- Feature de fase futura nunca e fingida: ou aponta para o
---- equivalente nativo real, ou nasce indisponivel com a fase dona.
+--- equivalente nativo real, ou nasce indisponível com a fase dona.
 local M = {}
 
 local function mode()
@@ -170,9 +170,9 @@ local function unavailable(id, description, capability, phase)
     description = description,
     capability = capability,
     enabled = false,
-    unavailable = ('%s ainda nao existe: chega na %s'):format(description, phase),
+    unavailable = ('%s ainda não existe: chega na %s'):format(description, phase),
     callback = function()
-      return notify(('%s ainda nao existe: chega na %s'):format(description, phase))
+      return notify(('%s ainda não existe: chega na %s'):format(description, phase))
     end,
   }
 end
@@ -181,7 +181,7 @@ function M.register_all()
   local actions = require('grandoj.core.actions')
   local function register(action)
     local ok, err = actions.register(action)
-    if not ok and not err:match('ja registrada') then
+    if not ok and not err:match('já registrada') then
       error(err)
     end
   end
@@ -189,11 +189,11 @@ function M.register_all()
     { 'grandoj.editor.save', 'Salvar arquivo', save },
     { 'grandoj.editor.undo', 'Desfazer', function() vim.cmd('undo') return true end },
     { 'grandoj.editor.redo', 'Refazer', function() vim.cmd('redo') return true end },
-    { 'grandoj.editor.cut', 'Recortar selecao ou linha', cut },
-    { 'grandoj.editor.copy', 'Copiar selecao ou linha', copy },
+    { 'grandoj.editor.cut', 'Recortar seleção ou linha', cut },
+    { 'grandoj.editor.copy', 'Copiar seleção ou linha', copy },
     { 'grandoj.editor.paste', 'Colar', paste },
     { 'grandoj.editor.select_all', 'Selecionar tudo', function() feed('<Esc>ggVG') return true end },
-    { 'grandoj.editor.duplicate_line', 'Duplicar linha ou selecao', duplicate },
+    { 'grandoj.editor.duplicate_line', 'Duplicar linha ou seleção', duplicate },
     { 'grandoj.editor.delete_line', 'Excluir linha', delete_line },
     { 'grandoj.editor.move_line_up', 'Mover linha para cima', function() return move_line(-1) end },
     { 'grandoj.editor.move_line_down', 'Mover linha para baixo', function() return move_line(1) end },
@@ -201,14 +201,14 @@ function M.register_all()
     { 'grandoj.editor.find', 'Buscar no arquivo', function() feed('<Esc>/') return true end },
     { 'grandoj.editor.replace', 'Substituir no arquivo', function() feed('<Esc>:%s/') return true end },
     { 'grandoj.editor.goto_line', 'Ir para a linha', goto_line },
-    { 'grandoj.buffer.next', 'Proximo buffer', function() return pcall(vim.cmd, 'bnext') end },
+    { 'grandoj.buffer.next', 'Próximo buffer', function() return pcall(vim.cmd, 'bnext') end },
     { 'grandoj.buffer.previous', 'Buffer anterior', function() return pcall(vim.cmd, 'bprevious') end },
     { 'grandoj.search.open_file', 'Abrir arquivo por nome (nativo :find, universal na GJ07)',
       function() feed('<Esc>:find ') return true end },
     { 'grandoj.search.project', 'Pesquisar texto no projeto (nativo :grep, universal na GJ07)',
       function() feed('<Esc>:grep ') return true end },
     { 'grandoj.search.recent', 'Arquivos recentes', recent_files },
-    { 'grandoj.code.declaration', 'Ir para a declaracao (LSP ou gd nativo)', function()
+    { 'grandoj.code.declaration', 'Ir para a declaração (LSP ou gd nativo)', function()
       if lsp_client() then
         vim.lsp.buf.definition()
       else
@@ -216,7 +216,7 @@ function M.register_all()
       end
       return true
     end },
-    { 'grandoj.code.quickfix', 'Correcoes rapidas (code action ou diagnostico)', function()
+    { 'grandoj.code.quickfix', 'Correcoes rapidas (code action ou diagnóstico)', function()
       if lsp_client() then
         vim.lsp.buf.code_action()
       else
@@ -224,7 +224,7 @@ function M.register_all()
       end
       return true
     end },
-    { 'grandoj.code.format', 'Formatar (LSP ou indentacao nativa)', function()
+    { 'grandoj.code.format', 'Formatar (LSP ou indentação nativa)', function()
       if lsp_client() then
         vim.lsp.buf.format()
         return 'lsp'
@@ -232,7 +232,7 @@ function M.register_all()
       local pos = vim.api.nvim_win_get_cursor(0)
       vim.cmd('normal! gg=G')
       vim.api.nvim_win_set_cursor(0, pos)
-      return 'indentacao nativa'
+      return 'indentação nativa'
     end },
     { 'grandoj.terminal.toggle', 'Alternar terminal inferior', function()
       return require('grandoj.ui.layout').toggle_bottom('terminal')
@@ -241,10 +241,10 @@ function M.register_all()
   for _, item in ipairs(editor) do
     register({ id = item[1], description = item[2], context = 'editor', callback = item[3] })
   end
-  register(unavailable('grandoj.code.references', 'Encontrar referencias', 'lsp', 'GJ08 (LSP)'))
-  register(unavailable('grandoj.code.rename', 'Renomear simbolo', 'lsp', 'GJ08 (LSP)'))
+  register(unavailable('grandoj.code.references', 'Encontrar referências', 'lsp', 'GJ08 (LSP)'))
+  register(unavailable('grandoj.code.rename', 'Renomear símbolo', 'lsp', 'GJ08 (LSP)'))
   register(unavailable('grandoj.tasks.run', 'Executar projeto ou testes', 'tasks', 'GJ09 (tarefas)'))
-  register(unavailable('grandoj.debug.start', 'Iniciar depuracao', 'dap', 'GJ13 (debug)'))
+  register(unavailable('grandoj.debug.start', 'Iniciar depuração', 'dap', 'GJ13 (debug)'))
   register(unavailable('grandoj.debug.breakpoint', 'Alternar breakpoint', 'dap', 'GJ13 (debug)'))
   register(unavailable('grandoj.debug.step_over', 'Step over', 'dap', 'GJ13 (debug)'))
   register(unavailable('grandoj.debug.step_into', 'Step into', 'dap', 'GJ13 (debug)'))

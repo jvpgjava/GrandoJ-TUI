@@ -1,4 +1,4 @@
---- Configuracao do GrandoJ: defaults tipados, validacao e fallback.
+--- Configuração do GrandoJ: defaults tipados, validação e fallback.
 --- Config invalida nunca derruba o editor: o campo invalido volta ao
 --- default e o problema fica registrado para o :GrandoJHealth.
 local M = {}
@@ -14,8 +14,8 @@ M.defaults = {
   sidebar_width = 30,
   bottom_height = 10,
   layout_restore = true,
-  -- Remapeamento por ID de acao: 'grandoj.editor.save' = '<C-s>'
-  -- troca as teclas, false remove os atalhos da acao no perfil.
+  -- Remapeamento por ID de ação: 'grandoj.editor.save' = '<C-s>'
+  -- troca as teclas, false remove os atalhos da ação no perfil.
   keybindings = {},
 }
 
@@ -42,22 +42,22 @@ function M.validate(opts)
     return config, errors
   end
   if type(opts) ~= 'table' then
-    errors[#errors + 1] = 'configuracao deve ser uma tabela, recebido ' .. type(opts)
+    errors[#errors + 1] = 'configuração deve ser uma tabela, recebido ' .. type(opts)
     return config, errors
   end
   for key, value in pairs(opts) do
     local rule = schema[key]
     if not rule then
-      errors[#errors + 1] = ('opcao desconhecida ignorada: %s'):format(tostring(key))
+      errors[#errors + 1] = ('opção desconhecida ignorada: %s'):format(tostring(key))
     elseif type(value) ~= rule.type then
-      errors[#errors + 1] = ('opcao %s deve ser %s, recebido %s; usando padrao %s'):format(
+      errors[#errors + 1] = ('opção %s deve ser %s, recebido %s; usando padrão %s'):format(
         key,
         rule.type,
         type(value),
         vim.inspect(M.defaults[key])
       )
     elseif rule.min and (value < rule.min or value > rule.max) then
-      errors[#errors + 1] = ('opcao %s fora do intervalo %d-%d: %s; usando padrao %s'):format(
+      errors[#errors + 1] = ('opção %s fora do intervalo %d-%d: %s; usando padrão %s'):format(
         key,
         rule.min,
         rule.max,
@@ -67,7 +67,7 @@ function M.validate(opts)
     elseif rule.values and not rule.values[value] then
       local allowed = vim.tbl_keys(rule.values)
       table.sort(allowed)
-      errors[#errors + 1] = ('opcao %s invalida: %s (esperado %s); usando padrao %s'):format(
+      errors[#errors + 1] = ('opção %s invalida: %s (esperado %s); usando padrão %s'):format(
         key,
         vim.inspect(value),
         table.concat(allowed, '|'),
@@ -83,8 +83,8 @@ function M.validate(opts)
   return config, errors
 end
 
---- Le <stdpath config>/grandoj.lua, se existir. E codigo do proprio
---- usuario, na pasta dele, como o init.lua; erro vira diagnostico.
+--- Le <stdpath config>/grandoj.lua, se existir. E código do próprio
+--- usuário, na pasta dele, como o init.lua; erro vira diagnóstico.
 ---@return table|nil opts, string|nil err
 function M.load_user_file()
   local path = vim.fn.stdpath('config') .. '/grandoj.lua'
