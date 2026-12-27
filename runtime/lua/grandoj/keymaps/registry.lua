@@ -22,6 +22,11 @@ local runner = nil ---@type function|nil
 
 local DESC_PREFIX = 'GrandoJ: '
 
+-- Defaults do runtime upstream que o perfil desloca e restaura ao
+-- sair (i/v <C-s> e signature help do LSP): nao sao mapping do
+-- usuario, mas tambem nao podem sumir no perfil Vim.
+local DISPLACEABLE = { ['i <C-s>'] = true, ['v <C-s>'] = true }
+
 ---@param name string
 ---@param bindings grandoj.Binding[]
 function M.register_profile(name, bindings)
@@ -94,6 +99,17 @@ local function remove_applied()
     local existing = vim.fn.maparg(map.lhs, map.mode, false, true)
     if existing and existing.desc == map.desc then
       pcall(vim.keymap.del, map.mode, map.lhs)
+      if map.restore then
+        local rhs = map.restore.callback or map.restore.rhs
+        if rhs then
+          vim.keymap.set(map.mode, map.lhs, rhs, {
+            desc = map.restore.desc,
+            expr = map.restore.expr == 1,
+            silent = map.restore.silent == 1,
+            noremap = map.restore.noremap == 1,
+          })
+        end
+      end
     end
   end
   applied = {}
@@ -151,7 +167,9 @@ function M.apply(name)
             mode, entry.lhs, name, seen[slot], binding.action)
         else
           local existing = vim.fn.maparg(entry.lhs, mode, false, true)
-          if existing and next(existing) ~= nil and existing.desc ~= desc then
+          local displace = existing and next(existing) ~= nil and DISPLACEABLE[slot]
+            and existing.desc ~= desc
+          if existing and next(existing) ~= nil and existing.desc ~= desc and not displace then
             conflicts[#conflicts + 1] = ('%s %s ja e mapeamento do usuario; %s nao aplicado'):format(
               mode, entry.lhs, binding.action)
             seen[slot] = binding.action
@@ -162,7 +180,10 @@ function M.apply(name)
                 runner(action_id)
               end
             end, { silent = true, desc = desc })
-            applied[#applied + 1] = { mode = mode, lhs = entry.lhs, desc = desc }
+            applied[#applied + 1] = {
+              mode = mode, lhs = entry.lhs, desc = desc,
+              restore = displace and existing or nil,
+            }
             seen[slot] = binding.action
           end
         end

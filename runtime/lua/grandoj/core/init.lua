@@ -152,10 +152,12 @@ function M.setup(opts)
   state.trust_status = require('grandoj.workspace.trust').status(state.cwd)
   state.first_setup = first
   require('grandoj.ui').setup(config)
+  require('grandoj.keymaps').setup(config)
   return state
 end
 
 function M.teardown()
+  require('grandoj.keymaps').teardown()
   require('grandoj.ui').teardown()
   pcall(vim.api.nvim_del_augroup_by_name, 'grandoj_core')
   for _, cmd in ipairs({ 'GrandoJHealth', 'GrandoJActions', 'GrandoJTrust' }) do
