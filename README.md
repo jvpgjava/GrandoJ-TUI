@@ -31,8 +31,9 @@ O GrandoJ TUI é criado e mantido por **João Vitor Prestes Grando**, engenheiro
 O projeto é construído em fases numeradas (GJ01–GJ18), uma por vez, cada uma com testes executados e registro neste README. Hoje:
 
 - **GJ01 concluída** — o baseline do Neovim v0.13.0 foi importado, compilado e verificado; os números estão logo abaixo e o registro completo, na seção da GJ01. Falta só o pipeline Jenkins dessa fase.
-- **GJ02 é a próxima** — nasce o binário `grandoj`, com configuração, dados e runtime próprios, separados dos do Neovim, para os dois conviverem na mesma máquina.
-- **A camada IDE ainda não existe.** O que compila hoje é o editor importado, com o nome e o comportamento do Neovim v0.13.0. Layout de IDE, atalhos IntelliJ, explorador de projetos, busca universal, LSP gerenciado, terminal integrado, Git e depuração são as fases seguintes do roadmap — contratos planejados neste documento, não funcionalidades disponíveis. Nada aqui promete o que ainda não foi entregue.
+- **GJ02 concluída** — o binário `grandoj` (versão `0.1.0-dev`) instala com runtime próprio em `share/grandoj/runtime` e usa diretórios próprios (`~/.config/grandoj`, dados, cache e estado separados), sem ler nem tocar a configuração do Neovim. Os dois convivem na mesma máquina.
+- **GJ03 é a próxima** — núcleo de módulos, configuração validada, registro de ações e confiança de workspace.
+- **A camada IDE ainda não existe.** O que compila hoje é o editor importado, agora com nome, binário e diretórios do GrandoJ, e bootstrap Lua mínimo. Layout de IDE, atalhos IntelliJ, explorador de projetos, busca universal, LSP gerenciado, terminal integrado, Git e depuração são as fases seguintes do roadmap — contratos planejados neste documento, não funcionalidades disponíveis. Nada aqui promete o que ainda não foi entregue.
 
 ## Como funciona
 
@@ -50,11 +51,13 @@ Pré-requisitos de build conforme o [`BUILD.md`](BUILD.md) da base importada (co
 git clone https://github.com/jvpgjava/GrandoJ-TUI.git grandoj-tui
 cd grandoj-tui
 make -j2 CMAKE_BUILD_TYPE=RelWithDebInfo
-./build/bin/nvim --version
-./build/bin/nvim arquivo.java
+./build/bin/grandoj --version
+./build/bin/grandoj arquivo.java
+cmake --install build --prefix ~/.local
+~/.local/bin/grandoj .
 ```
 
-O binário ainda se chama `nvim` porque a GJ02 — binário e instalação independentes — é a próxima fase. Não instale por cima do Neovim que você já usa; rode a partir da árvore de build até lá.
+O `--version` mostra as duas versões: `GrandoJ TUI 0.1.0-dev` e a base `NVIM v0.13.0`. A instalação coloca binário, runtime (`share/grandoj/runtime`), página de manual `grandoj.1` e entrada de desktop próprios — nada por cima do Neovim que você já usa. A configuração fica em `~/.config/grandoj/init.lua`; `NVIM_APPNAME` continua valendo como override deliberado de diretórios.
 
 ## Números da GJ01
 
@@ -439,14 +442,16 @@ Cada fase tem escopo, requisitos, verificação e sugestão de commit. Implement
 
 Depende de GJ01.
 
-- [ ] Integrar nome do produto, versão GrandoJ, binário `grandoj`, instalação e runtime próprio com alterações mínimas no build.
-- [ ] Isolar config/data/cache/state/logs/swap/ShaDa/sockets e resolução de runtime; manter compatibilidade com variáveis de ambiente e override voluntário.
-- [ ] Implementar bootstrap mínimo em Lua, sem downloads, sem interferir em `--clean`, `-u NONE`, headless/RPC.
-- [ ] Preservar comandos Vim, API, help e edição de arquivos. Confirmar coexistência com Neovim. Testar execução e argumentos CLI.
+- [x] Integrar nome do produto, versão GrandoJ, binário `grandoj`, instalação e runtime próprio com alterações mínimas no build.
+- [x] Isolar config/data/cache/state/logs/swap/ShaDa/sockets e resolução de runtime; manter compatibilidade com variáveis de ambiente e override voluntário.
+- [x] Implementar bootstrap mínimo em Lua, sem downloads, sem interferir em `--clean`, `-u NONE`, headless/RPC.
+- [x] Preservar comandos Vim, API, help e edição de arquivos. Confirmar coexistência com Neovim. Testar execução e argumentos CLI.
 
 **Aceite:** binário instalado abre arquivo e diretório sem precisar de Neovim separado, mostra suas versões, carrega runtime correto, não modifica perfil Neovim; testes headless e upstream passam no âmbito executado. Não usar wrapper como implementação final.
 
 **Commit sugerido:** `build: adicionado executável independente do GrandoJ TUI`.
+
+**Registro da GJ02 (2026-12-27):** binário real `grandoj` pelo build (sem wrapper), versão própria `0.1.0-dev` registrada ao lado da base Neovim v0.13.0 em `--version`; app name padrão `grandoj` em `get_appname()` antes de qualquer arquivo do usuário, com `NVIM_APPNAME` preservado como override; runtime instalado em `share/grandoj/runtime` e resolvido relativo ao executável; manual `grandoj.1` e desktop `org.grandoj.grandoj` próprios; bootstrap Lua mínimo (`runtime/lua/grandoj/init.lua` + `runtime/plugin/grandoj.lua`, sem I/O, fora do `--clean` e do `-u NONE`). Verificação executada: build `RelWithDebInfo` limpo, `cmake --install` em prefix privado, smoke do instalado (`--version`, `--help`, arquivo, diretório, `--headless`, `--clean`, `-u NONE`, override `NVIM_APPNAME`) e isolamento provado com HOME/XDG temporários — config/data/cache/state/logs/swap/ShaDa sob `grandoj`, perfil `nvim` existente intocado. Testes: spec nova `test/functional/grandoj/gj02_spec.lua` 3/3; upstream idêntico ao baseline da GJ01 (unitários 816 passando, 6 falhas de ambiente root, 7 ignorados; api/buffer 189/189; core/startup 85/86 com a mesma falha de modeline/root; executable 8/8; exepath 3/3), com expectativas de caminho/nome dos specs atualizadas para a divergência intencional. Limitações registradas: ícone PNG próprio ainda não versionado (a logo oficial está em `assets/grandoj-logo.jpg`; a instalação do ícone é condicional até o PNG entrar por upload binário), socket RPC segue o mecanismo upstream sob o app name novo, e Windows/macOS não foram validados nesta fase (Linux primeiro).
 
 ### GJ03 — Núcleo de módulos, configuração e ações [Fundação]
 
