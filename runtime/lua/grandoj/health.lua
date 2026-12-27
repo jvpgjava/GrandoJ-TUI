@@ -1,0 +1,44 @@
+--- Diagnostico do GrandoJ: :GrandoJHealth e :checkhealth grandoj.
+--- Somente leitura local; nenhuma ferramenta e executada aqui.
+local M = {}
+
+local tools = { 'git', 'rg', 'java', 'node', 'mvn', 'gradle', 'cargo', 'go', 'python3' }
+
+---@return string[]
+function M.report()
+  local core = require('grandoj.core')
+  local state = core.state()
+  local lines = {
+    'GrandoJ TUI ' .. require('grandoj').version .. ' (base ' .. require('grandoj').base .. ')',
+    'modo: ' .. state.config.mode,
+    'keymap: ' .. state.config.keymap,
+    'recursos opcionais: ' .. (state.config.optional_features and 'ligados' or 'desligados'),
+    'acoes registradas: ' .. #require('grandoj.core.actions').list(),
+  }
+  local trust = require('grandoj.workspace.trust')
+  local status, canonical = trust.status(vim.fn.getcwd())
+  lines[#lines + 1] = ('workspace atual: %s (%s)'):format(tostring(canonical), status)
+  if #state.errors > 0 then
+    lines[#lines + 1] = 'problemas de configuracao:'
+    for _, err in ipairs(state.errors) do
+      lines[#lines + 1] = '  - ' .. err
+    end
+  else
+    lines[#lines + 1] = 'configuracao: ok'
+  end
+  lines[#lines + 1] = 'ferramentas no PATH:'
+  for _, tool in ipairs(tools) do
+    local found = vim.fn.executable(tool) == 1
+    lines[#lines + 1] = ('  %s: %s'):format(tool, found and 'encontrada' or 'ausente')
+  end
+  return lines
+end
+
+function M.check()
+  vim.health.start('grandoj')
+  for _, line in ipairs(M.report()) do
+    vim.health.info(line)
+  end
+end
+
+return M
