@@ -1,0 +1,195 @@
+--- Tema original do GrandoJ: verde da logo como acento, variantes
+--- escura e clara, contraste pensado para texto (WCAG AA) e
+--- aproximacao cterm para terminais de cores limitadas.
+local M = {}
+
+M.palettes = {
+  dark = {
+    background = 'dark',
+    bg = '#0b120e',
+    bg_panel = '#101a13',
+    bg_float = '#0e1711',
+    fg = '#e6f2e9',
+    fg_muted = '#a7c2ae',
+    accent = '#22c55e',
+    accent_strong = '#4ade80',
+    accent_bg = '#14532d',
+    accent_fg = '#f0fdf4',
+    border = '#24402e',
+    selection = '#1d3a27',
+    cursorline = '#122016',
+    error = '#f87171',
+    warning = '#fbbf24',
+    info = '#7dd3fc',
+    hint = '#a7c2ae',
+    string = '#86efac',
+    number = '#fcd34d',
+    keyword = '#4ade80',
+    type = '#7dd3fc',
+    func = '#bef264',
+    comment = '#8aa892',
+    cterm = { bg = 232, fg = 255, accent = 42, muted = 108, panel = 234, border = 238 },
+  },
+  light = {
+    background = 'light',
+    bg = '#ffffff',
+    bg_panel = '#eef6f0',
+    bg_float = '#f7fbf8',
+    fg = '#14231a',
+    fg_muted = '#3f5a49',
+    accent = '#15803d',
+    accent_strong = '#166534',
+    accent_bg = '#14532d',
+    accent_fg = '#f0fdf4',
+    border = '#b9d4c0',
+    selection = '#dcfce7',
+    cursorline = '#f0f7f1',
+    error = '#b91c1c',
+    warning = '#92400e',
+    info = '#0369a1',
+    hint = '#3f5a49',
+    string = '#166534',
+    number = '#92400e',
+    keyword = '#15803d',
+    type = '#0369a1',
+    func = '#3f6212',
+    comment = '#4b6653',
+    cterm = { bg = 255, fg = 234, accent = 28, muted = 65, panel = 194, border = 151 },
+  },
+}
+
+local function hl(group, opts)
+  vim.api.nvim_set_hl(0, group, opts)
+end
+
+---@param variant 'dark'|'light'
+function M.apply(variant)
+  local p = M.palettes[variant] or M.palettes.dark
+  vim.o.background = p.background
+  vim.cmd('highlight clear')
+  if vim.fn.exists('syntax_on') == 1 then
+    vim.cmd('syntax reset')
+  end
+  vim.g.colors_name = variant == 'light' and 'grandoj-light' or 'grandoj'
+
+  hl('Normal', { fg = p.fg, bg = p.bg, ctermfg = p.cterm.fg, ctermbg = p.cterm.bg })
+  hl('NormalFloat', { fg = p.fg, bg = p.bg_float })
+  hl('FloatBorder', { fg = p.border, bg = p.bg_float })
+  hl('FloatTitle', { fg = p.accent_strong, bg = p.bg_float, bold = true })
+  hl('Cursor', { fg = p.bg, bg = p.accent })
+  hl('CursorLine', { bg = p.cursorline })
+  hl('CursorLineNr', { fg = p.accent_strong, bold = true })
+  hl('LineNr', { fg = p.fg_muted })
+  hl('SignColumn', { fg = p.fg_muted, bg = p.bg })
+  hl('FoldColumn', { fg = p.fg_muted, bg = p.bg })
+  hl('Visual', { bg = p.selection })
+  hl('Search', { fg = p.accent_fg, bg = p.accent_bg })
+  hl('IncSearch', { fg = p.bg, bg = p.accent, bold = true })
+  hl('MatchParen', { fg = p.accent_strong, bold = true, underline = true })
+  hl('StatusLine', { fg = p.fg, bg = p.bg_panel, ctermfg = p.cterm.fg, ctermbg = p.cterm.panel })
+  hl('StatusLineNC', { fg = p.fg_muted, bg = p.bg_panel })
+  hl('WinSeparator', { fg = p.border, bg = p.bg, ctermfg = p.cterm.border })
+  hl('TabLine', { fg = p.fg_muted, bg = p.bg_panel })
+  hl('TabLineSel', { fg = p.accent_fg, bg = p.accent_bg, bold = true })
+  hl('TabLineFill', { fg = p.fg_muted, bg = p.bg_panel })
+  hl('Pmenu', { fg = p.fg, bg = p.bg_float })
+  hl('PmenuSel', { fg = p.accent_fg, bg = p.accent_bg, bold = true })
+  hl('PmenuSbar', { bg = p.bg_panel })
+  hl('PmenuThumb', { bg = p.border })
+  hl('WildMenu', { fg = p.accent_fg, bg = p.accent_bg })
+  hl('MsgArea', { fg = p.fg, bg = p.bg })
+  hl('ErrorMsg', { fg = p.error, bold = true })
+  hl('WarningMsg', { fg = p.warning, bold = true })
+  hl('MoreMsg', { fg = p.accent_strong })
+  hl('Question', { fg = p.accent_strong, bold = true })
+  hl('Directory', { fg = p.accent_strong, bold = true })
+  hl('Title', { fg = p.accent_strong, bold = true })
+  hl('NonText', { fg = p.border })
+  hl('SpecialKey', { fg = p.fg_muted })
+  hl('EndOfBuffer', { fg = p.border })
+
+  hl('Comment', { fg = p.comment, italic = true })
+  hl('Constant', { fg = p.number })
+  hl('String', { fg = p.string })
+  hl('Character', { fg = p.string })
+  hl('Number', { fg = p.number })
+  hl('Boolean', { fg = p.number, bold = true })
+  hl('Identifier', { fg = p.fg })
+  hl('Function', { fg = p.func })
+  hl('Statement', { fg = p.keyword, bold = true })
+  hl('Keyword', { fg = p.keyword, bold = true })
+  hl('Operator', { fg = p.fg_muted })
+  hl('PreProc', { fg = p.info })
+  hl('Type', { fg = p.type })
+  hl('Special', { fg = p.accent_strong })
+  hl('Delimiter', { fg = p.fg_muted })
+  hl('Todo', { fg = p.accent_fg, bg = p.accent_bg, bold = true })
+  hl('Error', { fg = p.error, bold = true })
+
+  hl('DiagnosticError', { fg = p.error })
+  hl('DiagnosticWarn', { fg = p.warning })
+  hl('DiagnosticInfo', { fg = p.info })
+  hl('DiagnosticHint', { fg = p.hint })
+  hl('DiagnosticUnderlineError', { undercurl = true, sp = p.error })
+  hl('DiagnosticUnderlineWarn', { undercurl = true, sp = p.warning })
+  hl('DiagnosticUnderlineInfo', { undercurl = true, sp = p.info })
+  hl('DiagnosticUnderlineHint', { undercurl = true, sp = p.hint })
+
+  hl('DiffAdd', { fg = p.accent_fg, bg = p.accent_bg })
+  hl('DiffChange', { fg = p.fg, bg = p.selection })
+  hl('DiffDelete', { fg = p.error, bg = p.bg_panel })
+  hl('DiffText', { fg = p.accent_fg, bg = p.accent_bg, bold = true })
+
+  hl('GrandoJAccent', { fg = p.accent, ctermfg = p.cterm.accent, bold = true })
+  hl('GrandoJMuted', { fg = p.fg_muted, ctermfg = p.cterm.muted })
+  hl('GrandoJPanel', { fg = p.fg, bg = p.bg_panel })
+  hl('GrandoJPanelTitle', { fg = p.accent_fg, bg = p.accent_bg, bold = true })
+  hl('GrandoJTabActive', { fg = p.accent_fg, bg = p.accent_bg, bold = true })
+  hl('GrandoJTabInactive', { fg = p.fg_muted, bg = p.bg_panel })
+  hl('GrandoJStatusMode', { fg = p.accent_fg, bg = p.accent_bg, bold = true })
+  hl('GrandoJStatusAccent', { fg = p.accent_strong, bg = p.bg_panel, bold = true })
+  hl('GrandoJSplashLogo', { fg = p.accent, ctermfg = p.cterm.accent, bold = true })
+  hl('GrandoJSplashTitle', { fg = p.fg, bold = true })
+  hl('GrandoJSplashMuted', { fg = p.fg_muted })
+  hl('GrandoJPaletteSel', { fg = p.accent_fg, bg = p.accent_bg, bold = true })
+
+  vim.g.terminal_color_0 = p.bg_panel
+  vim.g.terminal_color_1 = p.error
+  vim.g.terminal_color_2 = p.accent
+  vim.g.terminal_color_3 = p.warning
+  vim.g.terminal_color_4 = p.info
+  vim.g.terminal_color_5 = p.type
+  vim.g.terminal_color_6 = p.accent_strong
+  vim.g.terminal_color_7 = p.fg
+  vim.g.terminal_color_8 = p.fg_muted
+  vim.g.terminal_color_9 = p.error
+  vim.g.terminal_color_10 = p.accent_strong
+  vim.g.terminal_color_11 = p.warning
+  vim.g.terminal_color_12 = p.info
+  vim.g.terminal_color_13 = p.type
+  vim.g.terminal_color_14 = p.string
+  vim.g.terminal_color_15 = p.fg
+  return p
+end
+
+--- Razao de contraste WCAG entre duas cores #rrggbb.
+---@param a string
+---@param b string
+---@return number
+function M.contrast(a, b)
+  local function luminance(hex)
+    local r, g, bl = hex:match('#(%x%x)(%x%x)(%x%x)')
+    local function channel(v)
+      v = tonumber(v, 16) / 255
+      return v <= 0.03928 and v / 12.92 or ((v + 0.055) / 1.055) ^ 2.4
+    end
+    return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(bl)
+  end
+  local la, lb = luminance(a), luminance(b)
+  if la < lb then
+    la, lb = lb, la
+  end
+  return (la + 0.05) / (lb + 0.05)
+end
+
+return M
