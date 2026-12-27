@@ -1,4 +1,4 @@
---- Diagnostico do GrandoJ: :GrandoJHealth e :checkhealth grandoj.
+--- Diagnóstico do GrandoJ: :GrandoJHealth e :checkhealth grandoj.
 --- Somente leitura local; nenhuma ferramenta e executada aqui.
 local M = {}
 
@@ -13,18 +13,18 @@ function M.report()
     'modo: ' .. state.config.mode,
     'keymap: ' .. state.config.keymap,
     'recursos opcionais: ' .. (state.config.optional_features and 'ligados' or 'desligados'),
-    'acoes registradas: ' .. #require('grandoj.core.actions').list(),
+    'ações registradas: ' .. #require('grandoj.core.actions').list(),
   }
   local trust = require('grandoj.workspace.trust')
   local status, canonical = trust.status(vim.fn.getcwd())
   lines[#lines + 1] = ('workspace atual: %s (%s)'):format(tostring(canonical), status)
   if #state.errors > 0 then
-    lines[#lines + 1] = 'problemas de configuracao:'
+    lines[#lines + 1] = 'problemas de configuração:'
     for _, err in ipairs(state.errors) do
       lines[#lines + 1] = '  - ' .. err
     end
   else
-    lines[#lines + 1] = 'configuracao: ok'
+    lines[#lines + 1] = 'configuração: ok'
   end
   lines[#lines + 1] = 'ferramentas no PATH:'
   for _, tool in ipairs(tools) do

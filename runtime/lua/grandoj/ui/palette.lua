@@ -1,5 +1,5 @@
---- Paleta flutuante de acoes: lista o registro da GJ03, filtra por
---- texto e executa a acao escolhida. Teclado primeiro, sem mouse.
+--- Paleta flutuante de ações: lista o registro da GJ03, filtra por
+--- texto e executa a ação escolhida. Teclado primeiro, sem mouse.
 local M = {}
 
 local state = { win = nil, buf = nil, items = {}, filter = '' }
@@ -20,7 +20,7 @@ local function render()
     lines[#lines + 1] = 'Filtro: ' .. state.filter
   end
   if #state.items == 0 then
-    lines[#lines + 1] = 'Nenhuma acao encontrada.'
+    lines[#lines + 1] = 'Nenhuma ação encontrada.'
   end
   for _, action in ipairs(state.items) do
     lines[#lines + 1] = ('%s  %s'):format(action.id, action.description)
@@ -83,7 +83,7 @@ function M.open()
     col = math.max(0, math.floor((vim.o.columns - width) / 2)),
     style = 'minimal',
     border = 'rounded',
-    title = ' Acoes do GrandoJ ',
+    title = ' Ações do GrandoJ ',
     title_pos = 'center',
   })
   vim.wo[state.win].cursorline = true
@@ -94,7 +94,7 @@ function M.open()
   vim.keymap.set('n', '<Esc>', close, opts)
   vim.keymap.set('n', 'q', close, opts)
   vim.keymap.set('n', '/', function()
-    vim.ui.input({ prompt = 'Filtrar acoes: ', default = state.filter }, function(input)
+    vim.ui.input({ prompt = 'Filtrar ações: ', default = state.filter }, function(input)
       if input == nil then
         return
       end

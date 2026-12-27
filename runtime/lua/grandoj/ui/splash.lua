@@ -1,5 +1,5 @@
 --- Tela de abertura do GrandoJ: identidade GJ_ em arte de terminal,
---- versao, acoes principais e recentes reais. So sem arquivo aberto.
+--- versão, ações principais e recentes reais. Só sem arquivo aberto.
 local M = {}
 
 local logo = {
@@ -47,13 +47,13 @@ function M.lines(width)
   add('')
   add('GrandoJ TUI', 'GrandoJSplashTitle')
   add('Your terminal. Your IDE.', 'GrandoJAccent')
-  add(('versao %s - base %s'):format(require('grandoj').version, require('grandoj').base),
+  add(('versão %s - base %s'):format(require('grandoj').version, require('grandoj').base),
     'GrandoJSplashMuted')
   add('')
-  add('Paleta de acoes .... :GrandoJPalette', 'GrandoJSplashMuted')
+  add('Paleta de ações .... :GrandoJPalette', 'GrandoJSplashMuted')
   add('Layout IDE ......... :GrandoJLayout', 'GrandoJSplashMuted')
   add('Projeto ............ :GrandoJSidebar', 'GrandoJSplashMuted')
-  add('Diagnostico ........ :GrandoJHealth', 'GrandoJSplashMuted')
+  add('Diagnóstico ........ :GrandoJHealth', 'GrandoJSplashMuted')
   add('Novo arquivo ....... e', 'GrandoJSplashMuted')
   local recents = {}
   for _, file in ipairs(vim.v.oldfiles or {}) do

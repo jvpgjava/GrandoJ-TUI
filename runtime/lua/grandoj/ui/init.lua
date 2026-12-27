@@ -1,6 +1,5 @@
 --- Interface do GrandoJ: tema, layout, paleta e abertura ligados ao
---- registro de acoes. Atalhos aqui sao provisorios; os perfis de
---- keymap (IntelliJ/Vim/hibrido) sao a GJ05.
+--- registro de ações. Atalhos vivem nos perfis de grandoj.keymaps.
 local M = {}
 
 local started = false
@@ -10,7 +9,7 @@ local function register_actions()
   local layout = require('grandoj.ui.layout')
   local function register(action)
     local ok, err = actions.register(action)
-    if not ok and not err:match('ja registrada') then
+    if not ok and not err:match('já registrada') then
       error(err)
     end
   end
@@ -48,7 +47,7 @@ local function register_actions()
   })
   register({
     id = 'grandoj.palette.open',
-    description = 'Abrir paleta de acoes',
+    description = 'Abrir paleta de ações',
     optional = true,
     callback = function()
       return require('grandoj.ui.palette').open()
@@ -75,7 +74,7 @@ local function register_actions()
   })
   register({
     id = 'grandoj.buffer.close',
-    description = 'Fechar buffer com decisao se modificado',
+    description = 'Fechar buffer com decisão se modificado',
     callback = function()
       return layout.close_buffer()
     end,
@@ -100,7 +99,7 @@ local function create_commands(run)
   })
   vim.api.nvim_create_user_command('GrandoJPalette', function()
     run('grandoj.palette.open')
-  end, { desc = 'Paleta de acoes do GrandoJ' })
+  end, { desc = 'Paleta de ações do GrandoJ' })
   vim.api.nvim_create_user_command('GrandoJTheme', function(cmd)
     local variant = cmd.fargs[1]
     if variant == 'dark' or variant == 'light' then
@@ -121,22 +120,7 @@ local function create_commands(run)
   end, { desc = 'Tela de abertura do GrandoJ' })
 end
 
-local function provisional_mappings(run)
-  local maps = {
-    { '<leader>e', 'grandoj.layout.sidebar', 'GrandoJ: projeto (provisorio GJ04)' },
-    { '<leader>t', 'grandoj.layout.bottom', 'GrandoJ: painel inferior (provisorio GJ04)' },
-    { '<leader>p', 'grandoj.palette.open', 'GrandoJ: paleta de acoes (provisorio GJ04)' },
-  }
-  for _, map in ipairs(maps) do
-    if vim.fn.maparg(map[1], 'n') == '' then
-      vim.keymap.set('n', map[1], function()
-        run(map[2])
-      end, { silent = true, desc = map[3] })
-    end
-  end
-end
-
----@param config table configuracao validada da GJ03
+---@param config table configuração validada da GJ03
 function M.setup(config)
   local layout = require('grandoj.ui.layout')
   local actions = require('grandoj.core.actions')
@@ -159,9 +143,6 @@ function M.setup(config)
 
   register_actions()
   create_commands(run)
-  if config.optional_features then
-    provisional_mappings(run)
-  end
 
   local group = vim.api.nvim_create_augroup('grandoj_ui', { clear = true })
   vim.api.nvim_create_autocmd('VimResized', {

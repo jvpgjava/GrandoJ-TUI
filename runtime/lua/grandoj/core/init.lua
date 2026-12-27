@@ -1,5 +1,5 @@
---- Nucleo do GrandoJ: lifecycle idempotente, estado e acoes padrao.
---- Setup repetido nao duplica autocmds, comandos nem acoes.
+--- Nucleo do GrandoJ: lifecycle idempotente, estado e ações padrão.
+--- Setup repetido não duplica autocmds, comandos nem ações.
 local M = {}
 
 local state = nil
@@ -9,13 +9,13 @@ local function default_actions()
   local trust = require('grandoj.workspace.trust')
   local function register(action)
     local ok, err = actions.register(action)
-    if not ok and not err:match('ja registrada') then
+    if not ok and not err:match('já registrada') then
       error(err)
     end
   end
   register({
     id = 'grandoj.health',
-    description = 'Mostrar diagnostico do GrandoJ',
+    description = 'Mostrar diagnóstico do GrandoJ',
     callback = function()
       local lines = require('grandoj.health').report()
       vim.api.nvim_echo({ { table.concat(lines, '\n') } }, true, {})
@@ -24,7 +24,7 @@ local function default_actions()
   })
   register({
     id = 'grandoj.actions',
-    description = 'Listar acoes registradas',
+    description = 'Listar ações registradas',
     callback = function()
       local lines = {}
       for _, action in ipairs(actions.list()) do
@@ -36,7 +36,7 @@ local function default_actions()
   })
   register({
     id = 'grandoj.trust.status',
-    description = 'Mostrar confianca do workspace atual',
+    description = 'Mostrar confiança do workspace atual',
     context = 'workspace',
     callback = function(root)
       return trust.status(root or vim.fn.getcwd())
@@ -52,7 +52,7 @@ local function default_actions()
   })
   register({
     id = 'grandoj.trust.deny',
-    description = 'Negar confianca ao workspace atual',
+    description = 'Negar confiança ao workspace atual',
     context = 'workspace',
     callback = function(root)
       return trust.deny(root or vim.fn.getcwd())
@@ -60,7 +60,7 @@ local function default_actions()
   })
   register({
     id = 'grandoj.trust.revoke',
-    description = 'Revogar decisao de confianca do workspace atual',
+    description = 'Revogar decisão de confiança do workspace atual',
     context = 'workspace',
     callback = function(root)
       return trust.revoke(root or vim.fn.getcwd())
@@ -78,10 +78,10 @@ local function create_commands()
   end
   vim.api.nvim_create_user_command('GrandoJHealth', function()
     run('grandoj.health')
-  end, { desc = 'Diagnostico do GrandoJ' })
+  end, { desc = 'Diagnóstico do GrandoJ' })
   vim.api.nvim_create_user_command('GrandoJActions', function()
     run('grandoj.actions')
-  end, { desc = 'Listar acoes do GrandoJ' })
+  end, { desc = 'Listar ações do GrandoJ' })
   vim.api.nvim_create_user_command('GrandoJTrust', function(cmd)
     local sub = cmd.fargs[1] or 'status'
     local root = cmd.fargs[2] or vim.fn.getcwd()
@@ -100,19 +100,19 @@ local function create_commands()
       return
     end
     local ok, result = run(ids[sub], root)
-    local msg = ok and ('confianca (%s): %s'):format(sub, tostring(result))
-      or ('confianca: ' .. tostring(result))
+    local msg = ok and ('confiança (%s): %s'):format(sub, tostring(result))
+      or ('confiança: ' .. tostring(result))
     vim.api.nvim_echo({ { msg } }, true, {})
   end, {
     nargs = '*',
     complete = function()
       return { 'status', 'allow', 'deny', 'revoke' }
     end,
-    desc = 'Confianca do workspace',
+    desc = 'Confiança do workspace',
   })
 end
 
----@param opts table|nil configuracao do usuario (ver grandoj.config)
+---@param opts table|nil configuração do usuário (ver grandoj.config)
 ---@return table state
 function M.setup(opts)
   local config_mod = require('grandoj.config')
@@ -141,7 +141,7 @@ function M.setup(opts)
   if config.optional_features then
     vim.api.nvim_create_autocmd('DirChanged', {
       group = group,
-      desc = 'Atualizar estado de confianca do workspace',
+      desc = 'Atualizar estado de confiança do workspace',
       callback = function()
         state.cwd = vim.fn.getcwd()
         state.trust_status = require('grandoj.workspace.trust').status(state.cwd)
@@ -152,10 +152,12 @@ function M.setup(opts)
   state.trust_status = require('grandoj.workspace.trust').status(state.cwd)
   state.first_setup = first
   require('grandoj.ui').setup(config)
+  require('grandoj.keymaps').setup(config)
   return state
 end
 
 function M.teardown()
+  require('grandoj.keymaps').teardown()
   require('grandoj.ui').teardown()
   pcall(vim.api.nvim_del_augroup_by_name, 'grandoj_core')
   for _, cmd in ipairs({ 'GrandoJHealth', 'GrandoJActions', 'GrandoJTrust' }) do

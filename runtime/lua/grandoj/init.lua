@@ -1,4 +1,4 @@
---- GrandoJ TUI: identidade, versao e entrada da camada IDE.
+--- GrandoJ TUI: identidade, versão e entrada da camada IDE.
 --- O trabalho vive nos modulos grandoj.core, grandoj.config,
 --- grandoj.workspace.trust e grandoj.health.
 local M = {}

@@ -1,5 +1,5 @@
---- Registro de acoes: ID estavel e a unica fonte para menus, paleta,
---- keymaps e testes chamarem o mesmo comportamento sem duplicacao.
+--- Registro de ações: ID estavel e a única fonte para menus, paleta,
+--- keymaps e testes chamarem o mêsmo comportamento sem duplicação.
 local M = {}
 
 ---@class grandoj.Action
@@ -18,19 +18,19 @@ local order = {} ---@type string[]
 ---@return boolean ok, string|nil err
 function M.register(action)
   if type(action) ~= 'table' then
-    return false, 'acao deve ser uma tabela'
+    return false, 'ação deve ser uma tabela'
   end
   if type(action.id) ~= 'string' or not action.id:match('^[a-z][a-z0-9_%.%-]*$') then
-    return false, 'id de acao invalido: ' .. vim.inspect(action.id)
+    return false, 'id de ação invalido: ' .. vim.inspect(action.id)
   end
   if type(action.description) ~= 'string' or action.description == '' then
-    return false, 'acao ' .. action.id .. ' sem descricao'
+    return false, 'ação ' .. action.id .. ' sem descrição'
   end
   if type(action.callback) ~= 'function' then
-    return false, 'acao ' .. action.id .. ' sem callback'
+    return false, 'ação ' .. action.id .. ' sem callback'
   end
   if registry[action.id] then
-    return false, 'acao ja registrada: ' .. action.id
+    return false, 'ação já registrada: ' .. action.id
   end
   registry[action.id] = action
   order[#order + 1] = action.id
@@ -77,14 +77,14 @@ function M.run(id, opts)
   opts = opts or {}
   local action = registry[id]
   if not action then
-    return false, 'acao desconhecida: ' .. tostring(id)
+    return false, 'ação desconhecida: ' .. tostring(id)
   end
   if not M.is_enabled(action, opts.optional_features ~= false) then
-    return false, 'acao indisponivel neste contexto: ' .. id
+    return false, 'ação indisponível neste contexto: ' .. id
   end
   local ok, result = pcall(action.callback, opts.args)
   if not ok then
-    return false, ('acao %s falhou: %s'):format(id, result)
+    return false, ('ação %s falhou: %s'):format(id, result)
   end
   return true, result
 end

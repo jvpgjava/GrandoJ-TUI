@@ -1,6 +1,6 @@
 --- Layout IDE do GrandoJ: sidebar de projeto, painel inferior,
 --- tabline de buffers e statusline, tudo em buffers/janelas nativos.
---- O explorador completo e da GJ06; aqui a arvore e simples e honesta.
+--- O explorador completo e da GJ06; aqui a árvore e simples e honesta.
 local M = {}
 
 local state = {
@@ -46,7 +46,7 @@ local function truncate(text, width)
   return out .. '…'
 end
 
---- Notificacao discreta, sem roubar foco.
+--- Notificação discreta, sem roubar foco.
 ---@param msg string
 ---@param level integer|nil
 function M.notify(msg, level)
@@ -150,7 +150,7 @@ function M.refresh_sidebar()
   sidebar_entries = { false, false }
   scan(root, 0, lines, sidebar_entries)
   if #lines == 2 then
-    lines[#lines + 1] = '(diretorio vazio)'
+    lines[#lines + 1] = '(diretório vazio)'
     sidebar_entries[#sidebar_entries + 1] = false
   end
   vim.bo[state.sidebar_buf].modifiable = true
@@ -201,6 +201,8 @@ function M.open_sidebar()
   vim.wo[state.sidebar_win].relativenumber = false
   vim.wo[state.sidebar_win].signcolumn = 'no'
   vim.wo[state.sidebar_win].winfixwidth = true
+  vim.wo[state.sidebar_win].winhighlight =
+    'Normal:GrandoJPanel,NormalNC:GrandoJPanel,EndOfBuffer:GrandoJPanel'
   vim.wo[state.sidebar_win].winbar = '%#GrandoJPanelTitle# PROJETO %*'
   M.refresh_sidebar()
   M.save()
@@ -265,7 +267,7 @@ local function refresh_problemas()
         names[d.severity] or '?',
         vim.fn.fnamemodify(file, ':~:.'),
         d.lnum + 1,
-        d.message:gsub('\n', ' ')
+        d.mêssage:gsub('\n', ' ')
       )
     end
   end
@@ -282,7 +284,7 @@ local function refresh_tarefas()
   vim.bo[buf].modifiable = true
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, {
     'Nenhuma tarefa configurada.',
-    'Build, testes e execucao chegam na GJ09, sempre por acao explicita.',
+    'Build, testes e execução chegam na GJ09, sempre por ação explicita.',
   })
   vim.bo[buf].modifiable = false
 end
@@ -317,6 +319,8 @@ function M.open_bottom(panel)
     vim.wo[state.bottom_win].winfixheight = true
     vim.wo[state.bottom_win].number = false
     vim.wo[state.bottom_win].signcolumn = 'no'
+    vim.wo[state.bottom_win].winhighlight =
+      'Normal:GrandoJPanel,NormalNC:GrandoJPanel,Terminal:GrandoJPanel,EndOfBuffer:GrandoJPanel'
   else
     vim.api.nvim_set_current_win(state.bottom_win)
   end
@@ -483,7 +487,7 @@ function M.statusline()
   local encoding = vim.bo[buf].fileencoding ~= '' and vim.bo[buf].fileencoding or vim.o.encoding
   local filetype = vim.bo[buf].filetype ~= '' and vim.bo[buf].filetype or 'texto'
   if filetype == 'grandoj-splash' then
-    name, filetype = 'GrandoJ', 'inicio'
+    name, filetype = 'GrandoJ', 'início'
   end
   local parts = {
     '%#GrandoJStatusMode# ' .. mode .. ' %*',
@@ -498,7 +502,7 @@ function M.statusline()
   return table.concat(parts, '')
 end
 
--- Fechar buffer com decisao -------------------------------------------------
+-- Fechar buffer com decisão -------------------------------------------------
 
 ---@param buf integer|nil
 function M.close_buffer(buf)
@@ -510,7 +514,7 @@ function M.close_buffer(buf)
   local name = vim.api.nvim_buf_get_name(buf)
   name = name ~= '' and vim.fn.fnamemodify(name, ':t') or '[sem nome]'
   vim.ui.select(
-    { 'Salvar e fechar', 'Descartar alteracoes', 'Cancelar' },
+    { 'Salvar e fechar', 'Descartar alteráções', 'Cancelar' },
     { prompt = 'Buffer modificado: ' .. name },
     function(choice)
       if choice == 'Salvar e fechar' then
@@ -518,7 +522,7 @@ function M.close_buffer(buf)
           vim.cmd('write')
         end)
         vim.api.nvim_buf_delete(buf, {})
-      elseif choice == 'Descartar alteracoes' then
+      elseif choice == 'Descartar alteráções' then
         vim.api.nvim_buf_delete(buf, { force = true })
       end
     end

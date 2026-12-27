@@ -1,6 +1,6 @@
 --- Tema original do GrandoJ: verde da logo como acento, variantes
 --- escura e clara, contraste pensado para texto (WCAG AA) e
---- aproximacao cterm para terminais de cores limitadas.
+--- aproximação cterm para terminais de cores limitadas.
 local M = {}
 
 M.palettes = {
@@ -73,6 +73,11 @@ function M.apply(variant)
   vim.g.colors_name = variant == 'light' and 'grandoj-light' or 'grandoj'
 
   hl('Normal', { fg = p.fg, bg = p.bg, ctermfg = p.cterm.fg, ctermbg = p.cterm.bg })
+  hl('NormalNC', { fg = p.fg, bg = p.bg, ctermfg = p.cterm.fg, ctermbg = p.cterm.bg })
+  hl('Terminal', { fg = p.fg, bg = p.bg_panel })
+  hl('WinBar', { fg = p.fg, bg = p.bg_panel })
+  hl('WinBarNC', { fg = p.fg_muted, bg = p.bg_panel })
+  hl('Whitespace', { fg = p.border, bg = p.bg })
   hl('NormalFloat', { fg = p.fg, bg = p.bg_float })
   hl('FloatBorder', { fg = p.border, bg = p.bg_float })
   hl('FloatTitle', { fg = p.accent_strong, bg = p.bg_float, bold = true })
@@ -104,9 +109,9 @@ function M.apply(variant)
   hl('Question', { fg = p.accent_strong, bold = true })
   hl('Directory', { fg = p.accent_strong, bold = true })
   hl('Title', { fg = p.accent_strong, bold = true })
-  hl('NonText', { fg = p.border })
-  hl('SpecialKey', { fg = p.fg_muted })
-  hl('EndOfBuffer', { fg = p.border })
+  hl('NonText', { fg = p.border, bg = p.bg })
+  hl('SpecialKey', { fg = p.fg_muted, bg = p.bg })
+  hl('EndOfBuffer', { fg = p.border, bg = p.bg })
 
   hl('Comment', { fg = p.comment, italic = true })
   hl('Constant', { fg = p.number })
