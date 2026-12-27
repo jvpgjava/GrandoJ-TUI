@@ -30,7 +30,7 @@ describe('GrandoJ TUI GJ03', function()
     eq('intellij', lua([[return require('grandoj.core').state().config.keymap]]))
     eq(3, lua([[return #require('grandoj.core').state().errors]]))
     local report = table.concat(lua([[return require('grandoj.health').report()]]), '\n')
-    eq(true, report:match('problemas de configuracao') ~= nil)
+    eq(true, report:match('problemas de configuração') ~= nil)
   end)
 
   it('registro de acoes valida, lista e executa', function()
