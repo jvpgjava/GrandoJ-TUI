@@ -3,9 +3,9 @@
 #
 
 ifeq ($(OS),Windows_NT)
-  NVIM_PRG ?= ../../../build/bin/nvim.exe
+  NVIM_PRG ?= ../../../build/bin/grandoj.exe
 else
-  NVIM_PRG ?= ../../../build/bin/nvim
+  NVIM_PRG ?= ../../../build/bin/grandoj
 endif
 ROOT := ../../..
 

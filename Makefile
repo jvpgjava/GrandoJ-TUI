@@ -49,7 +49,7 @@ CMAKE_FLAGS :=
 endif
 # Extra CMake flags which extend the default set
 CMAKE_EXTRA_FLAGS ?=
-NVIM_PRG := $(MAKEFILE_DIR)/build/bin/nvim
+NVIM_PRG := $(MAKEFILE_DIR)/build/bin/grandoj
 
 # CMAKE_INSTALL_PREFIX
 #   - May be passed directly or as part of CMAKE_EXTRA_FLAGS.

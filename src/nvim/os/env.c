@@ -778,7 +778,7 @@ static char *vim_runtime_dir(const char *vimdir)
 /// If `dirname + "/"` precedes `pend` in the path, return the pointer to
 /// `dirname + "/" + pend`.  Otherwise return `pend`.
 ///
-/// Examples (path = /usr/local/share/nvim/runtime/doc/help.txt):
+/// Examples (path = /usr/local/share/grandoj/runtime/doc/help.txt):
 ///
 ///   pend    = help.txt
 ///   dirname = doc
@@ -949,10 +949,10 @@ char *vim_getenv(const char *name)
     }
 
     char exe_name[MAXPATHL];
-    // Find runtime path relative to the nvim binary: ../share/nvim/runtime
+    // Find runtime path relative to the grandoj binary: ../share/grandoj/runtime
     if (vim_path == NULL) {
       vim_get_prefix_from_exepath(exe_name);
-      if (append_path(exe_name, "share/nvim/runtime/", MAXPATHL) == OK) {
+      if (append_path(exe_name, "share/grandoj/runtime/", MAXPATHL) == OK) {
         vim_path = exe_name;
       }
     }
