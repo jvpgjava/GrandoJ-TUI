@@ -98,79 +98,8 @@ end
 
 -- Sidebar ---------------------------------------------------------------
 
-local function scan(dir, depth, lines, entries)
-  if depth > 2 or #lines > 400 then
-    return
-  end
-  local handle = vim.uv.fs_scandir(dir)
-  if not handle then
-    return
-  end
-  local dirs, files = {}, {}
-  while true do
-    local name, kind = vim.uv.fs_scandir_next(handle)
-    if not name then
-      break
-    end
-    if name ~= '.git' then
-      if kind == 'directory' then
-        dirs[#dirs + 1] = name
-      else
-        files[#files + 1] = name
-      end
-    end
-  end
-  table.sort(dirs)
-  table.sort(files)
-  local ic = icons()
-  local indent = string.rep('  ', depth)
-  for _, name in ipairs(dirs) do
-    local path = dir .. '/' .. name
-    local open = state.expanded[path] == true
-    lines[#lines + 1] = indent .. (open and ic.dir_open or ic.dir_closed) .. name .. '/'
-    entries[#entries + 1] = { path = path, dir = true }
-    if open then
-      scan(path, depth + 1, lines, entries)
-    end
-  end
-  for _, name in ipairs(files) do
-    lines[#lines + 1] = indent .. ic.file .. name
-    entries[#entries + 1] = { path = dir .. '/' .. name, dir = false }
-  end
-end
-
-local sidebar_entries = {}
-
 function M.refresh_sidebar()
-  if not valid_buf(state.sidebar_buf) then
-    return
-  end
-  local root = vim.fn.getcwd()
-  local lines = { truncate(vim.fn.fnamemodify(root, ':~'), 60), '' }
-  sidebar_entries = { false, false }
-  scan(root, 0, lines, sidebar_entries)
-  if #lines == 2 then
-    lines[#lines + 1] = '(diretório vazio)'
-    sidebar_entries[#sidebar_entries + 1] = false
-  end
-  vim.bo[state.sidebar_buf].modifiable = true
-  vim.api.nvim_buf_set_lines(state.sidebar_buf, 0, -1, false, lines)
-  vim.bo[state.sidebar_buf].modifiable = false
-end
-
-local function sidebar_open_entry()
-  local line = vim.api.nvim_win_get_cursor(state.sidebar_win)[1]
-  local entry = sidebar_entries[line]
-  if not entry then
-    return
-  end
-  if entry.dir then
-    state.expanded[entry.path] = not state.expanded[entry.path]
-    M.refresh_sidebar()
-    return
-  end
-  M.focus_editor()
-  vim.cmd('edit ' .. vim.fn.fnameescape(entry.path))
+  require('grandoj.ui.explorer').refresh()
 end
 
 function M.open_sidebar()
@@ -186,12 +115,8 @@ function M.open_sidebar()
     vim.bo[state.sidebar_buf].swapfile = false
     vim.bo[state.sidebar_buf].filetype = 'grandoj-sidebar'
     vim.api.nvim_buf_set_name(state.sidebar_buf, 'grandoj://projeto')
-    vim.keymap.set('n', '<CR>', sidebar_open_entry, { buffer = state.sidebar_buf, silent = true })
     vim.keymap.set('n', 'q', function()
       M.close_sidebar()
-    end, { buffer = state.sidebar_buf, silent = true })
-    vim.keymap.set('n', 'r', function()
-      M.refresh_sidebar()
     end, { buffer = state.sidebar_buf, silent = true })
   end
   vim.cmd('topleft vertical ' .. config().sidebar_width .. 'split')
@@ -201,15 +126,17 @@ function M.open_sidebar()
   vim.wo[state.sidebar_win].relativenumber = false
   vim.wo[state.sidebar_win].signcolumn = 'no'
   vim.wo[state.sidebar_win].winfixwidth = true
+  vim.wo[state.sidebar_win].wrap = false
   vim.wo[state.sidebar_win].winhighlight =
     'Normal:GrandoJPanel,NormalNC:GrandoJPanel,EndOfBuffer:GrandoJPanel'
   vim.wo[state.sidebar_win].winbar = '%#GrandoJPanelTitle# PROJETO %*'
-  M.refresh_sidebar()
+  require('grandoj.ui.explorer').attach(state.sidebar_buf, state.sidebar_win)
   M.save()
   return state.sidebar_win
 end
 
 function M.close_sidebar()
+  require('grandoj.ui.explorer').detach()
   if valid_win(state.sidebar_win) then
     vim.api.nvim_win_close(state.sidebar_win, false)
   end
@@ -267,7 +194,7 @@ local function refresh_problemas()
         names[d.severity] or '?',
         vim.fn.fnamemodify(file, ':~:.'),
         d.lnum + 1,
-        d.mêssage:gsub('\n', ' ')
+        d.message:gsub('\n', ' ')
       )
     end
   end
@@ -434,7 +361,8 @@ function M.tabline()
       name = name .. ' +'
     end
     local group = buf.bufnr == current and '%#GrandoJTabActive#' or '%#GrandoJTabInactive#'
-    parts[#parts + 1] = group .. ' ' .. truncate(name, 28):gsub('%%', '%%%%') .. ' %*'
+    parts[#parts + 1] = '%' .. buf.bufnr .. '@v:lua.grandoj_tab_click@'
+      .. group .. ' ' .. truncate(name, 28):gsub('%%', '%%%%') .. ' %*%X'
     ::continue::
   end
   if #parts == 0 then
@@ -541,6 +469,7 @@ function M.state()
 end
 
 function M.teardown()
+  require('grandoj.ui.explorer').teardown()
   M.close_ide()
   state.bottom_bufs = {}
   state.sidebar_buf = nil

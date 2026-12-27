@@ -1,5 +1,5 @@
 --- Paleta flutuante de ações: lista o registro da GJ03, filtra por
---- texto e executa a ação escolhida. Teclado primeiro, sem mouse.
+--- texto e executa a ação escolhida, por teclado ou clique.
 local M = {}
 
 local state = { win = nil, buf = nil, items = {}, filter = '' }
@@ -28,6 +28,10 @@ local function render()
   vim.bo[state.buf].modifiable = true
   vim.api.nvim_buf_set_lines(state.buf, 0, -1, false, lines)
   vim.bo[state.buf].modifiable = false
+  if state.win and vim.api.nvim_win_is_valid(state.win) then
+    local height = math.min(#lines + 2, math.max(3, vim.o.lines - 6))
+    vim.api.nvim_win_set_height(state.win, height)
+  end
 end
 
 local function collect(filter)
@@ -91,6 +95,13 @@ function M.open()
   render()
   local opts = { buffer = state.buf, silent = true, nowait = true }
   vim.keymap.set('n', '<CR>', run_selected, opts)
+  vim.keymap.set('n', '<LeftMouse>', function()
+    local pos = vim.fn.getmousepos()
+    if pos.winid == state.win and pos.line > 0 then
+      vim.api.nvim_win_set_cursor(state.win, { pos.line, 0 })
+      run_selected()
+    end
+  end, opts)
   vim.keymap.set('n', '<Esc>', close, opts)
   vim.keymap.set('n', 'q', close, opts)
   vim.keymap.set('n', '/', function()

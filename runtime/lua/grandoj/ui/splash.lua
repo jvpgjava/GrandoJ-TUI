@@ -56,8 +56,11 @@ function M.lines(width)
   add('Diagnóstico ........ :GrandoJHealth', 'GrandoJSplashMuted')
   add('Novo arquivo ....... e', 'GrandoJSplashMuted')
   local recents = {}
-  for _, file in ipairs(vim.v.oldfiles or {}) do
-    if vim.fn.filereadable(file) == 1 then
+  local seen = {}
+  local project_files = require('grandoj.workspace.project').recents()
+  for _, file in ipairs(vim.list_extend(project_files, vim.v.oldfiles or {})) do
+    if vim.fn.filereadable(file) == 1 and not seen[file] then
+      seen[file] = true
       recents[#recents + 1] = file
       if #recents >= 5 then
         break

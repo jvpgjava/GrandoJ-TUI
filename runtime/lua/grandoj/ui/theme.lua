@@ -65,6 +65,9 @@ end
 ---@param variant 'dark'|'light'
 function M.apply(variant)
   local p = M.palettes[variant] or M.palettes.dark
+  -- Sem limpar colors_name, trocar 'background' recarrega o tema
+  -- anterior por cima deste e o fundo do editor fica o do tema velho.
+  vim.g.colors_name = nil
   vim.o.background = p.background
   vim.cmd('highlight clear')
   if vim.fn.exists('syntax_on') == 1 then
@@ -174,7 +177,21 @@ function M.apply(variant)
   vim.g.terminal_color_13 = p.type
   vim.g.terminal_color_14 = p.string
   vim.g.terminal_color_15 = p.fg
+  -- A TUI deixa células vazias na cor padrão do terminal; sem isto o
+  -- tema claro vira faixas claras sobre o fundo escuro do terminal.
+  if #vim.api.nvim_list_uis() > 0 and vim.env.TERM ~= 'dumb' then
+    io.write(('\27]10;%s\7\27]11;%s\7'):format(p.fg, p.bg))
+    io.flush()
+  end
   return p
+end
+
+--- Devolve as cores padrão do terminal ao sair.
+function M.restore_terminal()
+  if #vim.api.nvim_list_uis() > 0 and vim.env.TERM ~= 'dumb' then
+    io.write('\27]110\7\27]111\7')
+    io.flush()
+  end
 end
 
 --- Razao de contraste WCAG entre duas cores #rrggbb.
