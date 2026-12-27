@@ -1,5 +1,5 @@
 <p align="center">
-  <img alt="Logo do GrandoJ TUI" src="assets/grandoj-logo.jpg" width="220" />
+  <img alt="Logo do GrandoJ TUI" src="assets/grandoj-logo.png" width="220" />
 </p>
 
 <h1 align="center">GrandoJ TUI</h1>
@@ -13,7 +13,6 @@
   <img alt="C" src="https://img.shields.io/badge/n%C3%BAcleo-C-14532D?style=flat-square" />
   <img alt="Lua" src="https://img.shields.io/badge/extens%C3%B5es-Lua-14532D?style=flat-square" />
   <img alt="Linux primeiro" src="https://img.shields.io/badge/Linux-primeiro-14532D?style=flat-square" />
-  <img alt="Estado GJ05 concluída" src="https://img.shields.io/badge/estado-GJ05_conclu%C3%ADda-22C55E?style=flat-square" />
 </p>
 
 ## Sobre
@@ -455,7 +454,7 @@ Depende de GJ01.
 
 **Commit sugerido:** `build: adicionado executável independente do GrandoJ TUI`.
 
-**Registro da GJ02 (2026-12-27):** binário real `grandoj` pelo build (sem wrapper), versão própria `0.1.0-dev` registrada ao lado da base Neovim v0.13.0 em `--version`; app name padrão `grandoj` em `get_appname()` antes de qualquer arquivo do usuário, com `NVIM_APPNAME` preservado como override; runtime instalado em `share/grandoj/runtime` e resolvido relativo ao executável; manual `grandoj.1` e desktop `org.grandoj.grandoj` próprios; bootstrap Lua mínimo (`runtime/lua/grandoj/init.lua` + `runtime/plugin/grandoj.lua`, sem I/O, fora do `--clean` e do `-u NONE`). Verificação executada: build `RelWithDebInfo` limpo, `cmake --install` em prefix privado, smoke do instalado (`--version`, `--help`, arquivo, diretório, `--headless`, `--clean`, `-u NONE`, override `NVIM_APPNAME`) e isolamento provado com HOME/XDG temporários — config/data/cache/state/logs/swap/ShaDa sob `grandoj`, perfil `nvim` existente intocado. Testes: spec nova `test/functional/grandoj/gj02_spec.lua` 3/3; upstream idêntico ao baseline da GJ01 (unitários 816 passando, 6 falhas de ambiente root, 7 ignorados; api/buffer 189/189; core/startup 85/86 com a mesma falha de modeline/root; executable 8/8; exepath 3/3), com expectativas de caminho/nome dos specs atualizadas para a divergência intencional. Limitações registradas: ícone PNG próprio ainda não versionado (a logo oficial está em `assets/grandoj-logo.jpg`; a instalação do ícone é condicional até o PNG entrar por upload binário), socket RPC segue o mecanismo upstream sob o app name novo, e Windows/macOS não foram validados nesta fase (Linux primeiro).
+**Registro da GJ02 (2026-12-27):** binário real `grandoj` pelo build (sem wrapper), versão própria `0.1.0-dev` registrada ao lado da base Neovim v0.13.0 em `--version`; app name padrão `grandoj` em `get_appname()` antes de qualquer arquivo do usuário, com `NVIM_APPNAME` preservado como override; runtime instalado em `share/grandoj/runtime` e resolvido relativo ao executável; manual `grandoj.1` e desktop `org.grandoj.grandoj` próprios; bootstrap Lua mínimo (`runtime/lua/grandoj/init.lua` + `runtime/plugin/grandoj.lua`, sem I/O, fora do `--clean` e do `-u NONE`). Verificação executada: build `RelWithDebInfo` limpo, `cmake --install` em prefix privado, smoke do instalado (`--version`, `--help`, arquivo, diretório, `--headless`, `--clean`, `-u NONE`, override `NVIM_APPNAME`) e isolamento provado com HOME/XDG temporários — config/data/cache/state/logs/swap/ShaDa sob `grandoj`, perfil `nvim` existente intocado. Testes: spec nova `test/functional/grandoj/gj02_spec.lua` 3/3; upstream idêntico ao baseline da GJ01 (unitários 816 passando, 6 falhas de ambiente root, 7 ignorados; api/buffer 189/189; core/startup 85/86 com a mesma falha de modeline/root; executable 8/8; exepath 3/3), com expectativas de caminho/nome dos specs atualizadas para a divergência intencional. Limitações registradas: ícone PNG próprio ainda não versionado nesta fase (a logo oficial transparente está em `assets/grandoj-logo.png` e o ícone em `runtime/grandoj.png`), socket RPC segue o mecanismo upstream sob o app name novo, e Windows/macOS não foram validados nesta fase (Linux primeiro).
 
 ### GJ03 — Núcleo de módulos, configuração e ações [Fundação]
 
