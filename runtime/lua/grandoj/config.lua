@@ -8,6 +8,12 @@ M.defaults = {
   keymap = 'intellij',
   trust_prompt = true,
   optional_features = true,
+  theme = 'grandoj',
+  splash = true,
+  icons = 'unicode',
+  sidebar_width = 30,
+  bottom_height = 10,
+  layout_restore = true,
 }
 
 local schema = {
@@ -15,6 +21,12 @@ local schema = {
   keymap = { type = 'string', values = { intellij = true, vim = true, hybrid = true } },
   trust_prompt = { type = 'boolean' },
   optional_features = { type = 'boolean' },
+  theme = { type = 'string', values = { grandoj = true, ['grandoj-light'] = true, none = true } },
+  splash = { type = 'boolean' },
+  icons = { type = 'string', values = { unicode = true, ascii = true } },
+  sidebar_width = { type = 'number', min = 16, max = 48 },
+  bottom_height = { type = 'number', min = 4, max = 20 },
+  layout_restore = { type = 'boolean' },
 }
 
 ---@param opts table|nil
@@ -38,6 +50,14 @@ function M.validate(opts)
         key,
         rule.type,
         type(value),
+        vim.inspect(M.defaults[key])
+      )
+    elseif rule.min and (value < rule.min or value > rule.max) then
+      errors[#errors + 1] = ('opcao %s fora do intervalo %d-%d: %s; usando padrao %s'):format(
+        key,
+        rule.min,
+        rule.max,
+        vim.inspect(value),
         vim.inspect(M.defaults[key])
       )
     elseif rule.values and not rule.values[value] then
