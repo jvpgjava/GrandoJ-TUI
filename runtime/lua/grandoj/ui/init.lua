@@ -159,6 +159,17 @@ local function create_commands(run)
     end,
     desc = 'Alternar painel inferior',
   })
+  vim.api.nvim_create_user_command('GrandoJSearch', function(cmd)
+    local scope = cmd.fargs[1]
+    local query = table.concat(vim.list_slice(cmd.fargs, 2), ' ')
+    require('grandoj.ui.search').open(scope, query ~= '' and query or nil)
+  end, {
+    nargs = '*',
+    complete = function()
+      return { 'everywhere', 'files', 'content', 'actions', 'recents' }
+    end,
+    desc = 'Pesquisa universal do GrandoJ',
+  })
   vim.api.nvim_create_user_command('GrandoJPalette', function()
     run('grandoj.palette.open')
   end, { desc = 'Paleta de ações do GrandoJ' })
@@ -293,11 +304,12 @@ function M.teardown()
   for _, cmd in ipairs({
     'GrandoJLayout', 'GrandoJSidebar', 'GrandoJBottom',
     'GrandoJPalette', 'GrandoJTheme', 'GrandoJSplash',
-    'GrandoJExplorer', 'GrandoJRoot', 'GrandoJSession',
+    'GrandoJExplorer', 'GrandoJRoot', 'GrandoJSession', 'GrandoJSearch',
   }) do
     pcall(vim.api.nvim_del_user_command, cmd)
   end
   require('grandoj.ui.palette').close()
+  require('grandoj.ui.search').teardown()
   require('grandoj.ui.layout').teardown()
   started = false
 end
