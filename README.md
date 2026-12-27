@@ -13,7 +13,7 @@
   <img alt="C" src="https://img.shields.io/badge/n%C3%BAcleo-C-14532D?style=flat-square" />
   <img alt="Lua" src="https://img.shields.io/badge/extens%C3%B5es-Lua-14532D?style=flat-square" />
   <img alt="Linux primeiro" src="https://img.shields.io/badge/Linux-primeiro-14532D?style=flat-square" />
-  <img alt="Estado GJ03 concluída" src="https://img.shields.io/badge/estado-GJ03_conclu%C3%ADda-22C55E?style=flat-square" />
+  <img alt="Estado GJ04 concluída" src="https://img.shields.io/badge/estado-GJ04_conclu%C3%ADda-22C55E?style=flat-square" />
 </p>
 
 ## Sobre
@@ -33,8 +33,9 @@ O projeto é construído em fases numeradas (GJ01–GJ18), uma por vez, cada uma
 - **GJ01 concluída** — o baseline do Neovim v0.13.0 foi importado, compilado e verificado; os números estão logo abaixo e o registro completo, na seção da GJ01. Falta só o pipeline Jenkins dessa fase.
 - **GJ02 concluída** — o binário `grandoj` (versão `0.1.0-dev`) instala com runtime próprio em `share/grandoj/runtime` e usa diretórios próprios (`~/.config/grandoj`, dados, cache e estado separados), sem ler nem tocar a configuração do Neovim. Os dois convivem na mesma máquina.
 - **GJ03 concluída** — núcleo de módulos em Lua com configuração validada e fallback por campo (config errada vira diagnóstico no `:GrandoJHealth`, não editor quebrado), registro de ações com ID estável, modos padrão e Lite, e confiança de workspace com default deny: projeto desconhecido não executa código nenhum sem aprovação explícita e revogável.
-- **GJ04 é a próxima** — layout TUI e tema original, com a tela de abertura do GrandoJ.
-- **A camada IDE visual ainda não existe.** O que compila hoje é o editor importado com nome, binário e diretórios do GrandoJ, e o núcleo Lua da GJ03 por baixo. Layout de IDE, atalhos IntelliJ, explorador de projetos, busca universal, LSP gerenciado, terminal integrado, Git e depuração são as fases seguintes do roadmap — contratos planejados neste documento, não funcionalidades disponíveis. Nada aqui promete o que ainda não foi entregue.
+- **GJ04 concluída** — layout TUI com sidebar de projeto, painel inferior (terminal, problemas e tarefas), tabline de buffers, statusline própria, paleta flutuante de ações, temas escuro e claro originais com o verde da logo e tela de abertura `GJ_` ao abrir sem arquivo.
+- **GJ05 é a próxima** — perfis de atalhos IntelliJ, Vim e híbrido sobre o registro de ações.
+- **A camada IDE está nascendo, sem fingir o que falta.** O layout e o tema existem e são usáveis hoje; atalhos IntelliJ, explorador completo, busca universal, LSP gerenciado, tarefas reais, Git e depuração são as fases seguintes do roadmap — contratos planejados neste documento, não funcionalidades disponíveis. Nada aqui promete o que ainda não foi entregue.
 
 ## Como funciona
 
@@ -473,14 +474,16 @@ Depende de GJ02.
 
 Depende de GJ03.
 
-- [ ] Construir layout com sidebar de projeto, editor central, tabline, statusline, painéis inferiores sob demanda e paleta flutuante.
-- [ ] Tema escuro/claro próprios, contraste, cores limitadas e fallback sem Nerd Fonts; ícones opcionais.
-- [ ] Alternar painéis e focos, splits e buffers, resize e modo compacto, layout persistido sem executar scripts de sessão.
-- [ ] Implementar notificações discretas, menus de ações e estados de carregamento/erro/ausência.
+- [x] Construir layout com sidebar de projeto, editor central, tabline, statusline, painéis inferiores sob demanda e paleta flutuante.
+- [x] Tema escuro/claro próprios, contraste, cores limitadas e fallback sem Nerd Fonts; ícones opcionais.
+- [x] Alternar painéis e focos, splits e buffers, resize e modo compacto, layout persistido sem executar scripts de sessão.
+- [x] Implementar notificações discretas, menus de ações e estados de carregamento/erro/ausência.
 
 **Aceite:** snapshots/asserções TUI para 80x24, 120x40, 200x60, resize, caracteres largos e cores limitadas; janelas respeitam foco; fechamento de buffer modificado exige decisão, sem travar o editor.
 
 **Commit sugerido:** `feat: implementada interface TUI e temas do GrandoJ`.
+
+**Registro da GJ04 (2026-12-27):** interface em `runtime/lua/grandoj/ui/` sobre buffers e janelas nativos — `theme.lua` com temas `grandoj` (escuro) e `grandoj-light` (claro) em `runtime/colors/`, verde da logo como acento, contraste de texto medido acima de 4,5:1 nos pares principais (Normal escuro 16,5:1, claro 16,3:1, secundário 9,9:1 e 7,6:1) e aproximação cterm para terminais de cores limitadas, sem depender de Nerd Font (ícones `unicode` ou `ascii` por configuração); `layout.lua` com sidebar de projeto em árvore simples do diretório atual (explorador completo é a GJ06), painel inferior alternável entre terminal real, problemas (diagnósticos reais ou estado vazio honesto) e tarefas (estado vazio declarado até a GJ09), tabline de buffers, statusline com modo, arquivo, branch Git lida do `.git/HEAD` sem shell, tipo, encoding, estado LSP sem fingir servidor e posição, foco entre editor/sidebar/painel, layout persistido só como dados JSON no diretório de estado e fechamento de buffer modificado pedindo decisão (salvar, descartar ou cancelar); `palette.lua` com paleta flutuante sobre o registro de ações da GJ03, filtro por texto e execução por teclado; `splash.lua` com a tela de abertura `GJ_` em arte de terminal verde, nome, slogan, versão, ações principais e recentes reais do histórico, somente ao abrir sem arquivo e fora do `--clean`/`-u NONE`. Ações de layout registradas no mesmo registro (`grandoj.layout.*`, `grandoj.palette.open`, `grandoj.theme.toggle`, `grandoj.splash.show`, `grandoj.buffer.close`), comandos `:GrandoJLayout`, `:GrandoJSidebar`, `:GrandoJBottom`, `:GrandoJPalette`, `:GrandoJTheme` e `:GrandoJSplash`, e atalhos provisórios declarados (`<leader>e`, `<leader>t`, `<leader>p`, sem sobrescrever mapeamento do usuário) até os perfis da GJ05. Configuração ganhou `theme`, `splash`, `icons`, `sidebar_width`, `bottom_height` e `layout_restore`, validados com fallback. Verificação executada: build `RelWithDebInfo` limpo; spec nova `test/functional/grandoj/gj04_spec.lua` 8/8 (temas e contraste calculado, layout abre/fecha com foco, tabline/statusline, paleta, splash sem arquivo e some ao editar, compacto 80x24, buffer modificado pede decisão e cancelar mantém, ações sem duplicar); capturas TUI reais em terminal 80x24, 120x40 e 200x60 conferidas visualmente — as capturas pegaram e corrigiram logo do splash sem verde, título da sidebar engolido pela statusline global e statusline cortando o modo em 80 colunas; regressão idêntica ao baseline: specs GJ03 6/6 e GJ02 3/3, api/buffer 189/189, unitários 816 passando, 6 falhas de ambiente root, 7 ignorados. Limitações registradas: sidebar é árvore simples sem gitignore/status (GJ06), painel de tarefas é estado vazio até a GJ09, problemas só mostra diagnósticos já existentes até o LSP da GJ08, e o pipeline Jenkins da GJ01 segue pendente.
 
 ### GJ05 — Keymaps IntelliJ, Neovim e híbrido [MVP]
 
