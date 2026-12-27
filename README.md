@@ -13,7 +13,7 @@
   <img alt="C" src="https://img.shields.io/badge/n%C3%BAcleo-C-14532D?style=flat-square" />
   <img alt="Lua" src="https://img.shields.io/badge/extens%C3%B5es-Lua-14532D?style=flat-square" />
   <img alt="Linux primeiro" src="https://img.shields.io/badge/Linux-primeiro-14532D?style=flat-square" />
-  <img alt="Estado GJ04 concluída" src="https://img.shields.io/badge/estado-GJ04_conclu%C3%ADda-22C55E?style=flat-square" />
+  <img alt="Estado GJ05 concluída" src="https://img.shields.io/badge/estado-GJ05_conclu%C3%ADda-22C55E?style=flat-square" />
 </p>
 
 ## Sobre
@@ -34,8 +34,9 @@ O projeto é construído em fases numeradas (GJ01–GJ18), uma por vez, cada uma
 - **GJ02 concluída** — o binário `grandoj` (versão `0.1.0-dev`) instala com runtime próprio em `share/grandoj/runtime` e usa diretórios próprios (`~/.config/grandoj`, dados, cache e estado separados), sem ler nem tocar a configuração do Neovim. Os dois convivem na mesma máquina.
 - **GJ03 concluída** — núcleo de módulos em Lua com configuração validada e fallback por campo (config errada vira diagnóstico no `:GrandoJHealth`, não editor quebrado), registro de ações com ID estável, modos padrão e Lite, e confiança de workspace com default deny: projeto desconhecido não executa código nenhum sem aprovação explícita e revogável.
 - **GJ04 concluída** — layout TUI com sidebar de projeto, painel inferior (terminal, problemas e tarefas), tabline de buffers, statusline própria, paleta flutuante de ações, temas escuro e claro originais com o verde da logo e tela de abertura `GJ_` ao abrir sem arquivo.
-- **GJ05 é a próxima** — perfis de atalhos IntelliJ, Vim e híbrido sobre o registro de ações.
-- **A camada IDE está nascendo, sem fingir o que falta.** O layout e o tema existem e são usáveis hoje; atalhos IntelliJ, explorador completo, busca universal, LSP gerenciado, tarefas reais, Git e depuração são as fases seguintes do roadmap — contratos planejados neste documento, não funcionalidades disponíveis. Nada aqui promete o que ainda não foi entregue.
+- **GJ05 concluída** — perfis de atalhos IntelliJ (padrão), Vim e híbrido sobre o registro de ações, com `:GrandoJKeymap` para trocar sem reiniciar e ajuda de atalhos/conflitos. Edição familiar funciona hoje (salvar, desfazer, copiar/colar, duplicar, comentar, buscar); ações que dependem de busca universal, LSP, tarefas e debug estão registradas como indisponíveis com a fase dona, sem fingir a feature.
+- **GJ06 é a próxima** — explorador de projetos e sessões.
+- **A camada IDE está nascendo, sem fingir o que falta.** Layout, tema e atalhos existem e são usáveis hoje; explorador completo, busca universal, LSP gerenciado, tarefas reais, Git e depuração são as fases seguintes do roadmap — contratos planejados neste documento, não funcionalidades disponíveis. Nada aqui promete o que ainda não foi entregue.
 
 ## Como funciona
 
@@ -228,29 +229,29 @@ Nomes das ações estáveis, mensagens claras em português e inglês ao longo d
 
 Separar `ActionRegistry` (ID, descrição, contexto, callback, capability, habilitado) de `KeymapRegistry` (perfil, sequência, prioridade, alternativa). Os mesmos IDs são usados por menus, paleta de comandos, usuário e testes. Expor comandos como `:GrandoJSearch`, `:GrandoJActions`, `:GrandoJKeymap` e `:GrandoJHealth` progressivamente. Usuário pode remover/redefinir bindings sem editar arquivos internos.
 
-| Ação | IntelliJ familiar (Windows/Linux) | Alternativa TUI sugerida |
-|---|---|---|
-| Pesquisa universal | Shift duas vezes (somente se detectável) | F4 ou , s |
-| Paleta de ações | Ctrl+Shift+A | , a |
-| Abrir arquivo por nome | Ctrl+Shift+N | , f |
-| Pesquisar texto no projeto | Ctrl+Shift+F | , g |
-| Arquivos recentes | Ctrl+E | , r |
-| Salvar | Ctrl+S | :w |
-| Ir para declaração | Ctrl+B | gd |
-| Encontrar referências | Alt+F7 | gr |
-| Renomear símbolo | Shift+F6 | , n |
-| Formatar | Ctrl+Alt+L | , l |
-| Correções rápidas | Alt+Enter | , c |
-| Duplicar linha | Ctrl+D | , d |
-| Excluir linha | Ctrl+Y | , x |
-| Comentar linha | Ctrl+/ | , / |
-| Alternar terminal | Alt+F12 | , t |
-| Executar projeto/testes | Shift+F10 | , R |
-| Iniciar debug | Shift+F9 | , D |
-| Breakpoint | Ctrl+F8 | , b |
-| Step over / into / out | F8 / F7 / Shift+F8 | , o / , i / , O |
+| Ação | IntelliJ familiar (Windows/Linux) | Alternativa TUI | Estado na GJ05 |
+|---|---|---|---|
+| Pesquisa universal | Shift duas vezes (somente se detectável) | F4 ou , s | paleta de ações hoje; universal na GJ07 |
+| Paleta de ações | Ctrl+Shift+A | , a | funciona |
+| Abrir arquivo por nome | Ctrl+Shift+N | , f | nativo `:find`; universal na GJ07 |
+| Pesquisar texto no projeto | Ctrl+Shift+F | , g | nativo `:grep`; universal na GJ07 |
+| Arquivos recentes | Ctrl+E | , r | funciona |
+| Salvar | Ctrl+S | :w | funciona |
+| Ir para declaração | Ctrl+B | gd | LSP se houver cliente, senão `gd` nativo |
+| Encontrar referências | Alt+F7 | gr | aguarda GJ08 (LSP) |
+| Renomear símbolo | Shift+F6 | , n | aguarda GJ08 (LSP) |
+| Formatar | Ctrl+Alt+L | , l | LSP se houver cliente, senão indentação nativa |
+| Correções rápidas | Alt+Enter | , c | code action LSP ou diagnóstico |
+| Duplicar linha | Ctrl+D | , d | funciona |
+| Excluir linha | Ctrl+Y | , x | funciona |
+| Comentar linha | Ctrl+/ | , / | funciona |
+| Alternar terminal | Alt+F12 | , t | funciona |
+| Executar projeto/testes | Shift+F10 | , R | aguarda GJ09 (tarefas) |
+| Iniciar debug | Shift+F9 | , D | aguarda GJ13 (debug) |
+| Breakpoint | Ctrl+F8 | , b | aguarda GJ13 (debug) |
+| Step over / into / out | F8 / F7 / Shift+F8 | , o / , i / , O | aguarda GJ13 (debug) |
 
-As sequências com vírgula são propostas exclusivamente para modo normal/híbrido, não para interceptar digitação. Atribuições finais precisam de testes de conflitos, validação do keymap oficial, detecção de contexto e preferência do usuário. O perfil IntelliJ deve oferecer edição familiar, inclusive seleção, copy/paste, undo e salvar, sem desativar permanentemente a máquina modal do Neovim. `Esc` continua permitindo sair de Insert/seleção; `:w`, `:q`, `dd`, `yy`, macros e demais comandos funcionam nos modos adequados.
+As sequências com vírgula valem só em modo normal, para não interceptar digitação. Além da tabela, o perfil IntelliJ aplica edição familiar completa: desfazer `Ctrl+Z`, refazer `Ctrl+Shift+Z`, recortar/copiar/colar `Ctrl+X/C/V` (colar no Visual só no IntelliJ; no híbrido o bloco Visual nativo fica), selecionar tudo `Ctrl+A`, mover linha `Alt+Shift+↑/↓`, buscar `Ctrl+F`, substituir `Ctrl+R`, ir para linha `Ctrl+G`, fechar buffer `Ctrl+F4` e navegar buffers com `Ctrl+Tab`/`Alt+←/→`. `Ctrl+C` só copia no Visual — em Insert, Normal e no terminal integrado não é interceptado. Troca de perfil sem reiniciar com `:GrandoJKeymap intellij|vim|hybrid`, ajuda e conflitos com `:GrandoJKeymap help`, e remapeamento sem editar internos pela opção `keybindings` da configuração (tecla nova ou `false` para remover). Mapeamento do usuário nunca é sobrescrito: colisão vira conflito registrado na ajuda. O perfil IntelliJ deve oferecer edição familiar, inclusive seleção, copy/paste, undo e salvar, sem desativar permanentemente a máquina modal do Neovim. `Esc` continua permitindo sair de Insert/seleção; `:w`, `:q`, `dd`, `yy`, macros e demais comandos funcionam nos modos adequados.
 
 **Não prometer que todas as combinações estarão disponíveis em todos os terminais.** Terminais legados não distinguem várias combinações Ctrl/Shift, pressionar Shift sozinho frequentemente não emite sequência, Ctrl+S pode sofrer controle de fluxo, Alt/F-keys podem ser interceptados pelo sistema, clipboard depende do ambiente e tmux/SSH podem alterar sequências. Usar negociação CSI-u/modifyOtherKeys/kitty conforme suporte upstream; oferecer alternativas sempre. Não mudar configurações globais do terminal do usuário. Não interceptar Ctrl+C, Ctrl+V, Ctrl+Z ou teclas do terminal integrado indiscriminadamente; definir semântica explícita por modo/contexto. macOS deve ter perfil e dicas próprios, sem presumir que Command seja entregue ao TUI.
 
@@ -485,14 +486,16 @@ Depende de GJ03.
 
 **Registro da GJ04 (2026-12-27):** interface em `runtime/lua/grandoj/ui/` sobre buffers e janelas nativos — `theme.lua` com temas `grandoj` (escuro) e `grandoj-light` (claro) em `runtime/colors/`, verde da logo como acento, contraste de texto medido acima de 4,5:1 nos pares principais (Normal escuro 16,5:1, claro 16,3:1, secundário 9,9:1 e 7,6:1) e aproximação cterm para terminais de cores limitadas, sem depender de Nerd Font (ícones `unicode` ou `ascii` por configuração); `layout.lua` com sidebar de projeto em árvore simples do diretório atual (explorador completo é a GJ06), painel inferior alternável entre terminal real, problemas (diagnósticos reais ou estado vazio honesto) e tarefas (estado vazio declarado até a GJ09), tabline de buffers, statusline com modo, arquivo, branch Git lida do `.git/HEAD` sem shell, tipo, encoding, estado LSP sem fingir servidor e posição, foco entre editor/sidebar/painel, layout persistido só como dados JSON no diretório de estado e fechamento de buffer modificado pedindo decisão (salvar, descartar ou cancelar); `palette.lua` com paleta flutuante sobre o registro de ações da GJ03, filtro por texto e execução por teclado; `splash.lua` com a tela de abertura `GJ_` em arte de terminal verde, nome, slogan, versão, ações principais e recentes reais do histórico, somente ao abrir sem arquivo e fora do `--clean`/`-u NONE`. Ações de layout registradas no mesmo registro (`grandoj.layout.*`, `grandoj.palette.open`, `grandoj.theme.toggle`, `grandoj.splash.show`, `grandoj.buffer.close`), comandos `:GrandoJLayout`, `:GrandoJSidebar`, `:GrandoJBottom`, `:GrandoJPalette`, `:GrandoJTheme` e `:GrandoJSplash`, e atalhos provisórios declarados (`<leader>e`, `<leader>t`, `<leader>p`, sem sobrescrever mapeamento do usuário) até os perfis da GJ05. Configuração ganhou `theme`, `splash`, `icons`, `sidebar_width`, `bottom_height` e `layout_restore`, validados com fallback. Verificação executada: build `RelWithDebInfo` limpo; spec nova `test/functional/grandoj/gj04_spec.lua` 8/8 (temas e contraste calculado, layout abre/fecha com foco, tabline/statusline, paleta, splash sem arquivo e some ao editar, compacto 80x24, buffer modificado pede decisão e cancelar mantém, ações sem duplicar); capturas TUI reais em terminal 80x24, 120x40 e 200x60 conferidas visualmente — as capturas pegaram e corrigiram logo do splash sem verde, título da sidebar engolido pela statusline global e statusline cortando o modo em 80 colunas; regressão idêntica ao baseline: specs GJ03 6/6 e GJ02 3/3, api/buffer 189/189, unitários 816 passando, 6 falhas de ambiente root, 7 ignorados. Limitações registradas: sidebar é árvore simples sem gitignore/status (GJ06), painel de tarefas é estado vazio até a GJ09, problemas só mostra diagnósticos já existentes até o LSP da GJ08, e o pipeline Jenkins da GJ01 segue pendente.
 
+**Registro da GJ05 (2026-12-27):** perfis de atalhos em `runtime/lua/grandoj/keymaps/` — `registry.lua` com o KeymapRegistry separado do registro de ações (perfil, sequência, modo/contexto, prioridade e alternativa com vírgula só em modo normal, com `nowait`; remapeamento do usuário por `keybindings` na configuração, tecla nova ou `false` removendo, sem editar internos; troca de perfil sem reiniciar removendo só os mappings do GrandoJ e restaurando o default upstream de signature help no perfil Vim; duplicado no perfil e colisão com mapping do usuário viram conflito registrado, preservando o mapping do usuário), `actions.lua` com as ações de edição e navegação (salvar sem sair do Insert, desfazer/refazer, recortar/copiar/colar com registro do sistema quando houver, selecionar tudo, duplicar/excluir/mover linha, comentar pelo mecanismo nativo, buscar/substituir/ir para linha, fechar e navegar buffers, recentes reais, declaração e formatação com LSP quando houver cliente e equivalente nativo declarado quando não houver, abrir arquivo e pesquisar projeto pelos nativos `:find`/`:grep` até a busca universal da GJ07, e referências/renomear/executar/debug/steps registrados como indisponíveis com a fase dona GJ08/GJ09/GJ13), `profiles.lua` com IntelliJ como padrão (133 mappings), híbrido (135, com `<leader>e/t/p` e bloco Visual nativo preservado) e Vim sem bindings IntelliJ, e `help.lua` com `:GrandoJKeymap [intellij|vim|hybrid|help]`, ajuda flutuante de atalhos, alternativas, conflitos, semântica de `Ctrl+C` (só copia no Visual), `Ctrl+V`, `Ctrl+Z` e `Ctrl+S` com controle de fluxo, Shift duas vezes não detectável e não prometido, detecção honesta de terminal (indícios de CSI-u/modifyOtherKeys, tmux e SSH, sem garantia) e dicas de macOS sem presumir Command no TUI (não validado em Mac). A máquina modal segue intacta nos três perfis (`Esc`, `:w`, `:q`, `dd`, `yy`, macros e registros), e o terminal integrado não é interceptado além de `Alt+F12`. Na mesma entrega, dois defeitos de uso real foram corrigidos: o tema claro agora cobre janela inativa, sidebar, terminal e indentação (`NormalNC`, `Terminal`, `WinBar`, `Whitespace` e `winhighlight` nos painéis — antes o texto da sidebar e do terminal ficava quase branco sobre o fundo claro), e os textos da interface foram acentuados. Verificação executada: build `RelWithDebInfo` com `-j2` limpo; spec nova `test/functional/grandoj/gj05_spec.lua` 10/10 (perfil padrão e alternativas, salvar/desfazer/refazer/seleção/copiar-colar, duplicar/excluir/comentar/mover, modal e troca de perfil sem duplicar com restauração do default upstream, conflito com mapping do usuário, duplicado e remapeamento, terminal não interceptado e ajuda com fallbacks, feature futura indisponível honesta e declaração via `gd`, tema claro em janela inativa e textos acentuados, buscar/ir para linha/navegar buffers) e sessão real em tmux conferindo `Ctrl+/`, alternativa `,/`, macro gravada e executada e a ajuda aberta; capturas TUI 120x40 da ajuda de atalhos, do editor em perfil IntelliJ e do tema claro com sidebar e terminal legíveis; regressão idêntica ao baseline: specs GrandoJ GJ02–GJ05 27/27, api/buffer 189/189, unitários 816 passando, 6 falhas de ambiente root, 7 ignorados. Limitações e defeitos conhecidos registrados: busca universal é a GJ07, referências/renomear dependem do LSP da GJ08, executar é a GJ09 e debug é a GJ13; CSI-u foi validado só pela negociação upstream e pela ajuda honesta, sem terminal CSI-u dedicado nesta máquina, e macOS não foi validado; a sidebar ainda não atualiza sozinha quando um arquivo novo é criado/salvo na sessão (explorador da GJ06, com clique para expandir e abrir) e a paleta mantém a altura cheia mesmo filtrada para um item (polimento pendente); o pipeline Jenkins da GJ01 segue pendente.
+
 ### GJ05 — Keymaps IntelliJ, Neovim e híbrido [MVP]
 
 Depende de GJ03 e GJ04.
 
-- [ ] Implementar perfis e bindings por modo/contexto, com IntelliJ como default; comportamento de edição convencional, seleção, copiar/colar, salvar, undo/redo e navegação.
-- [ ] Preservar edição modal e comandos Ex; alternar perfil sem reiniciar, sem perder mappings do usuário e sem duplicá-los.
-- [ ] Detectar capacidades reais de terminal; mapear alternativas; adicionar paleta de ações e tela de atalhos/conflitos, ajuda de remapeamento.
-- [ ] Testar keyboard sequences reais em terminal tradicional, CSI-u e tmux; simular atalhos impossíveis sem prometer que serão recebidos.
+- [x] Implementar perfis e bindings por modo/contexto, com IntelliJ como default; comportamento de edição convencional, seleção, copiar/colar, salvar, undo/redo e navegação.
+- [x] Preservar edição modal e comandos Ex; alternar perfil sem reiniciar, sem perder mappings do usuário e sem duplicá-los.
+- [x] Detectar capacidades reais de terminal; mapear alternativas; adicionar paleta de ações e tela de atalhos/conflitos, ajuda de remapeamento.
+- [x] Testar keyboard sequences reais em terminal tradicional e tmux; simular atalhos impossíveis sem prometer que serão recebidos. (CSI-u validado só pela negociação upstream e pela ajuda honesta — sem terminal CSI-u dedicado nesta máquina.)
 
 **Aceite:** salvar, desfazer, seleção e navegação funcionam; atalhos não interceptam digitação de texto ou jobs do terminal indevidamente; quando Shift duas vezes ou Ctrl+Shift não é detectável, fallback aparece na ajuda; comandos Vim continuam válidos.
 
@@ -671,7 +674,7 @@ Depende da aprovação do responsável e de GJ17. Não é requisito para uso bá
 ## 10. Marcos e critérios de lançamento
 
 | Versão proposta | Fases | Resultado mínimo |
-|---|---|---|
+|---|---|---|---|
 | 0.1-alpha | GJ01–GJ03 | Fork compilável, configuração própria e segurança inicial |
 | 0.2-alpha | GJ04–GJ07 | TUI, atalhos, projetos, sessões e busca |
 | 0.3-alpha | GJ08–GJ09 | Edição inteligente, terminal, build e testes |
