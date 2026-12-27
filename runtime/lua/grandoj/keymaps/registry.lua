@@ -109,6 +109,10 @@ local function remove_applied()
             noremap = map.restore.noremap == 1,
           })
         end
+      elseif DISPLACEABLE[map.mode .. ' ' .. map.lhs] then
+        vim.keymap.set(map.mode, map.lhs, function()
+          vim.lsp.buf.signature_help()
+        end, { desc = 'vim.lsp.buf.signature_help()' })
       end
     end
   end

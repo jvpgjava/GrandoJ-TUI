@@ -1,5 +1,5 @@
---- Perfis de keymap do GrandoJ: IntelliJ (padrão), Vim e hibrido
---- sobre o registro de ações, sem desativar a maquina modal.
+--- Perfis de keymap do GrandoJ: IntelliJ (padrão), Vim e híbrido
+--- sobre o registro de ações, sem desativar a máquina modal.
 local M = {}
 
 local config_ref = nil
