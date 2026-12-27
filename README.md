@@ -13,7 +13,7 @@
   <img alt="C" src="https://img.shields.io/badge/n%C3%BAcleo-C-14532D?style=flat-square" />
   <img alt="Lua" src="https://img.shields.io/badge/extens%C3%B5es-Lua-14532D?style=flat-square" />
   <img alt="Linux primeiro" src="https://img.shields.io/badge/Linux-primeiro-14532D?style=flat-square" />
-  <img alt="Estado GJ01 concluída" src="https://img.shields.io/badge/estado-GJ01_conclu%C3%ADda-22C55E?style=flat-square" />
+  <img alt="Estado GJ03 concluída" src="https://img.shields.io/badge/estado-GJ03_conclu%C3%ADda-22C55E?style=flat-square" />
 </p>
 
 ## Sobre
@@ -32,8 +32,9 @@ O projeto é construído em fases numeradas (GJ01–GJ18), uma por vez, cada uma
 
 - **GJ01 concluída** — o baseline do Neovim v0.13.0 foi importado, compilado e verificado; os números estão logo abaixo e o registro completo, na seção da GJ01. Falta só o pipeline Jenkins dessa fase.
 - **GJ02 concluída** — o binário `grandoj` (versão `0.1.0-dev`) instala com runtime próprio em `share/grandoj/runtime` e usa diretórios próprios (`~/.config/grandoj`, dados, cache e estado separados), sem ler nem tocar a configuração do Neovim. Os dois convivem na mesma máquina.
-- **GJ03 é a próxima** — núcleo de módulos, configuração validada, registro de ações e confiança de workspace.
-- **A camada IDE ainda não existe.** O que compila hoje é o editor importado, agora com nome, binário e diretórios do GrandoJ, e bootstrap Lua mínimo. Layout de IDE, atalhos IntelliJ, explorador de projetos, busca universal, LSP gerenciado, terminal integrado, Git e depuração são as fases seguintes do roadmap — contratos planejados neste documento, não funcionalidades disponíveis. Nada aqui promete o que ainda não foi entregue.
+- **GJ03 concluída** — núcleo de módulos em Lua com configuração validada e fallback por campo (config errada vira diagnóstico no `:GrandoJHealth`, não editor quebrado), registro de ações com ID estável, modos padrão e Lite, e confiança de workspace com default deny: projeto desconhecido não executa código nenhum sem aprovação explícita e revogável.
+- **GJ04 é a próxima** — layout TUI e tema original, com a tela de abertura do GrandoJ.
+- **A camada IDE visual ainda não existe.** O que compila hoje é o editor importado com nome, binário e diretórios do GrandoJ, e o núcleo Lua da GJ03 por baixo. Layout de IDE, atalhos IntelliJ, explorador de projetos, busca universal, LSP gerenciado, terminal integrado, Git e depuração são as fases seguintes do roadmap — contratos planejados neste documento, não funcionalidades disponíveis. Nada aqui promete o que ainda não foi entregue.
 
 ## Como funciona
 
@@ -457,14 +458,16 @@ Depende de GJ01.
 
 Depende de GJ02.
 
-- [ ] Criar módulos `grandoj.core`, config, registro de ações e eventos de lifecycle. Config por Lua do usuário na pasta própria, com defaults tipados/validados e erros recuperáveis.
-- [ ] Registrar ID, descrição, callback, contexto, disponibilidade e atalhos de ações. Evitar duplicação por menu.
-- [ ] Implementar modos padrão e Lite, comando de saúde e diagnóstico de ferramentas; sem iniciar todos os serviços no startup.
-- [ ] Implementar baseline de confiança por workspace: default deny para código do projeto, aprovação explícita, revogação e modo somente leitura/edição sem execução automática. Preservar mecanismos upstream de trust.
+- [x] Criar módulos `grandoj.core`, config, registro de ações e eventos de lifecycle. Config por Lua do usuário na pasta própria, com defaults tipados/validados e erros recuperáveis.
+- [x] Registrar ID, descrição, callback, contexto, disponibilidade e atalhos de ações. Evitar duplicação por menu.
+- [x] Implementar modos padrão e Lite, comando de saúde e diagnóstico de ferramentas; sem iniciar todos os serviços no startup.
+- [x] Implementar baseline de confiança por workspace: default deny para código do projeto, aprovação explícita, revogação e modo somente leitura/edição sem execução automática. Preservar mecanismos upstream de trust.
 
 **Aceite:** abrir projeto não confiável não executa fixture local; configuração inválida usa diagnóstico/fallback; acionamento repetido e lifecycle não duplica autocmds/timers; modo limpo continua isolado.
 
 **Commit sugerido:** `feat: adicionado núcleo de ações, configuração e confiança`.
+
+**Registro da GJ03 (2026-12-27):** módulos `runtime/lua/grandoj/` — `config.lua` com schema tipado (modo padrão/Lite, perfil de keymap, prompt de confiança, recursos opcionais), validação com fallback por campo e erros registrados, carregando `<stdpath config>/grandoj.lua` com erro recuperável; `core/actions.lua` com registro de ações por ID estável validado, descrição, callback, contexto, capability e disponibilidade, duplicado recusado; `workspace/trust.lua` com default deny, root canônico via `fs_realpath` (symlink não contorna a confiança), decisão persistida e revogável pelo mecanismo upstream `vim.secure.trust`; `core/init.lua` com lifecycle idempotente, modos padrão e Lite (Lite desliga recursos opcionais sem tocar nas proteções) e comandos `:GrandoJHealth`, `:GrandoJActions` e `:GrandoJTrust`; `health.lua` somente-leitura, sem executar ferramenta nenhuma. Verificação executada: build `RelWithDebInfo` limpo; spec nova `test/functional/grandoj/gj03_spec.lua` 6/6 (config padrão/Lite, config inválida com fallback e diagnóstico, registro/duplicado/ID inválido/execução de ação, lifecycle repetido sem duplicar autocmds nem ações, comandos, confiança completa); confiança provada com fixture `.nvim.lua` inofensiva com marcador — workspace desconhecido não executou, nem pelo symlink, executou após aprovação explícita e voltou a negar após revogação; smoke externo com HOME/XDG temporários e config inválida subindo em modo padrão com o erro diagnosticado; `--clean` e `-u NONE` sem a camada GrandoJ. Regressão idêntica ao baseline: spec da GJ02 3/3, api/buffer 189/189, core/startup 85/86 (mesma falha de modeline/root), unitários 816 passando, 6 falhas de ambiente root, 7 ignorados. Limitações registradas: o prompt de confiança usa `vim.fn.confirm` (interface rica é da GJ04 em diante), a configuração de keymap é só armazenada até a GJ05 aplicar os perfis, e o diagnóstico de saúde confere presença de ferramentas no PATH sem executá-las. O pipeline Jenkins da GJ01 segue pendente.
 
 ### GJ04 — Layout TUI e tema original [MVP]
 
