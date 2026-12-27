@@ -33,10 +33,11 @@ O projeto é construído em fases numeradas (GJ01–GJ18), uma por vez, cada uma
 - **GJ02 concluída** — o binário `grandoj` (versão `0.1.0-dev`) instala com runtime próprio em `share/grandoj/runtime` e usa diretórios próprios (`~/.config/grandoj`, dados, cache e estado separados), sem ler nem tocar a configuração do Neovim. Os dois convivem na mesma máquina.
 - **GJ03 concluída** — núcleo de módulos em Lua com configuração validada e fallback por campo (config errada vira diagnóstico no `:GrandoJHealth`, não editor quebrado), registro de ações com ID estável, modos padrão e Lite, e confiança de workspace com default deny: projeto desconhecido não executa código nenhum sem aprovação explícita e revogável.
 - **GJ04 concluída** — layout TUI com sidebar de projeto, painel inferior (terminal, problemas e tarefas), tabline de buffers, statusline própria, paleta flutuante de ações, temas escuro e claro originais com o verde da logo e tela de abertura `GJ_` ao abrir sem arquivo.
-- **GJ05 concluída** — perfis de atalhos IntelliJ (padrão), Vim e híbrido sobre o registro de ações, com `:GrandoJKeymap` para trocar sem reiniciar e ajuda de atalhos/conflitos. Edição familiar funciona hoje (salvar, desfazer, copiar/colar, duplicar, comentar, buscar); ações que dependem de busca universal, LSP, tarefas e debug estão registradas como indisponíveis com a fase dona, sem fingir a feature.
+- **GJ05 concluída** — perfis de atalhos IntelliJ (padrão), Vim e híbrido sobre o registro de ações, com `:GrandoJKeymap` para trocar sem reiniciar e ajuda de atalhos/conflitos. Edição familiar funciona hoje (salvar, desfazer, copiar/colar, duplicar, comentar, buscar); ações que dependem de LSP, tarefas e debug estão registradas como indisponíveis com a fase dona, sem fingir a feature.
 - **GJ06 concluída** — explorador de projeto com root por marcadores, gitignore, status Git, clique do mouse para expandir pastas e abrir arquivos, CRUD com confirmação, refresh automático por watcher, sessões e recentes como dados. Tema claro corrigido de verdade e paleta encolhendo ao filtrar.
-- **GJ07 é a próxima** — pesquisa universal e navegação.
-- **A camada IDE está nascendo, sem fingir o que falta.** Layout, tema, atalhos e explorador existem e são usáveis hoje; busca universal, LSP gerenciado, tarefas reais, Git integrado e depuração são as fases seguintes do roadmap — contratos planejados neste documento, não funcionalidades disponíveis. Nada aqui promete o que ainda não foi entregue.
+- **GJ07 concluída** — pesquisa universal numa entrada só (arquivos fuzzy, conteúdo no projeto com ripgrep ou fallback interno, ações, buffers e recentes agrupados, com preview), substituir no projeto com confirmação por arquivo e histórico de buscas. Símbolos entram com o LSP da GJ08, sem fingir inteligência que ainda não existe.
+- **GJ08 é a próxima** — LSP, Tree-sitter e edição inteligente.
+- **A camada IDE está nascendo, sem fingir o que falta.** Layout, tema, atalhos, explorador e busca universal existem e são usáveis hoje; LSP gerenciado, tarefas reais, Git integrado e depuração são as fases seguintes do roadmap — contratos planejados neste documento, não funcionalidades disponíveis. Nada aqui promete o que ainda não foi entregue.
 
 ## Como funciona
 
@@ -229,13 +230,14 @@ Nomes das ações estáveis, mensagens claras em português e inglês ao longo d
 
 Separar `ActionRegistry` (ID, descrição, contexto, callback, capability, habilitado) de `KeymapRegistry` (perfil, sequência, prioridade, alternativa). Os mesmos IDs são usados por menus, paleta de comandos, usuário e testes. Expor comandos como `:GrandoJSearch`, `:GrandoJActions`, `:GrandoJKeymap` e `:GrandoJHealth` progressivamente. Usuário pode remover/redefinir bindings sem editar arquivos internos.
 
-| Ação | IntelliJ familiar (Windows/Linux) | Alternativa TUI | Estado na GJ05 |
+| Ação | IntelliJ familiar (Windows/Linux) | Alternativa TUI | Estado atual |
 |---|---|---|---|
-| Pesquisa universal | Shift duas vezes (somente se detectável) | F4 ou , s | paleta de ações hoje; universal na GJ07 |
+| Pesquisa universal | Shift duas vezes (somente se detectável) | F4 ou , s | funciona (GJ07) |
 | Paleta de ações | Ctrl+Shift+A | , a | funciona |
-| Abrir arquivo por nome | Ctrl+Shift+N | , f | nativo `:find`; universal na GJ07 |
-| Pesquisar texto no projeto | Ctrl+Shift+F | , g | nativo `:grep`; universal na GJ07 |
-| Arquivos recentes | Ctrl+E | , r | funciona |
+| Abrir arquivo por nome | Ctrl+Shift+N | , f | pesquisa universal, escopo arquivos (GJ07) |
+| Pesquisar texto no projeto | Ctrl+Shift+F | , g | pesquisa universal, escopo conteúdo (GJ07) |
+| Substituir no projeto | Ctrl+Shift+H | , h | funciona, com confirmação por arquivo (GJ07) |
+| Arquivos recentes | Ctrl+E | , r | pesquisa universal, escopo recentes (GJ07) |
 | Salvar | Ctrl+S | :w | funciona |
 | Ir para declaração | Ctrl+B | gd | LSP se houver cliente, senão `gd` nativo |
 | Encontrar referências | Alt+F7 | gr | aguarda GJ08 (LSP) |
@@ -520,14 +522,16 @@ Depende de GJ04 e GJ05.
 
 Depende de GJ05 e GJ06.
 
-- [ ] Pesquisa de arquivos, buffers recentes e ações em lista única com filtro de escopo; símbolos entram após LSP.
-- [ ] Busca textual de projeto com ripgrep (ou fallback claramente limitado), literal por padrão, regex opcional; respeitar ignores e opção explícita de incluir arquivos ocultos.
-- [ ] Preview seguro, navegação item/linha, ranking por relevância e histórico local; busca assíncrona com debounce, cancelamento, timeout e limite de resultados.
-- [ ] Múltiplos cursores somente como melhoria opcional posterior comprovada; preservar seleção Visual upstream e atalhos nativos.
+- [x] Pesquisa de arquivos, buffers recentes e ações em lista única com filtro de escopo; símbolos entram após LSP.
+- [x] Busca textual de projeto com ripgrep (ou fallback claramente limitado), literal por padrão, regex opcional; respeitar ignores e opção explícita de incluir arquivos ocultos.
+- [x] Preview seguro, navegação item/linha, ranking por relevância e histórico local; busca assíncrona com debounce, cancelamento, timeout e limite de resultados.
+- [x] Múltiplos cursores somente como melhoria opcional posterior comprovada; preservar seleção Visual upstream e atalhos nativos.
 
 **Aceite:** busca em projeto grande é responsiva e cancelável, entrada não vira shell, opção começando por hífen não altera comando, resultado antigo não sobrescreve consulta nova, ausência de ripgrep é diagnosticada.
 
 **Commit sugerido:** `feat: adicionada pesquisa universal de arquivos, texto e ações`.
+
+**Registro da GJ07 (2026-12-27):** motor em `runtime/lua/grandoj/search.lua` e interface em `runtime/lua/grandoj/ui/search.lua` — uma entrada só (`F4`/`,s`, `:GrandoJSearch [everywhere|files|content|actions|recents] [consulta]`, `F2` alterna o escopo dentro da busca) com resultados agrupados de arquivos fuzzy (bônus de segmento e camelCase, limiar contra subsequência fraca), conteúdo, ações, buffers abertos e recentes, navegáveis por teclado e clique, com preview do arquivo ao lado em terminal largo e abertura no editor na linha/coluna do resultado. `Ctrl+Shift+N`/`,f`, `Ctrl+Shift+F`/`,g` e `Ctrl+E`/`,r` agora abrem a pesquisa real nos escopos arquivos, conteúdo e recentes, substituindo os fallbacks `:find`/`:grep` da GJ05; `Ctrl+Shift+A`/`,a` segue a paleta de ações e `Ctrl+Shift+H`/`,h` substitui no projeto. Conteúdo usa ripgrep quando presente, com argumentos em lista e consulta após `--` (entrada nunca vira shell nem opção, inclusive começando por hífen), literal por padrão e regex opcional (`Ctrl+R` dentro da busca), respeitando gitignore do root inclusive fora de repositório Git e sem aplicar ignore de diretórios pais do projeto; sem ripgrep, fallback interno em Lua claramente rotulado, varrendo em fatias assíncronas com debounce de 120 ms, cancelamento, timeout e limite configuráveis (`search_limit`, `search_timeout_ms`, `search_show_hidden`), resultado antigo nunca sobrescrevendo consulta nova, binários ignorados e contados, symlink para fora do root não seguido e reportado, e ausência de ripgrep diagnosticada no `:GrandoJHealth`. Substituir no projeto mostra preview e pede confirmação por arquivo (sim/não/cancelar), nunca em massa silencioso — sem confirmação nada muda — e buffer modificado cujo conteúdo casa é pulado e reportado, nunca sobrescrito. Histórico de buscas recentes fica como dados JSON no diretório de estado. Símbolos não são fingidos: entram com o LSP da GJ08. Verificação executada: build `RelWithDebInfo` com `-j2` limpo; spec nova `test/functional/grandoj/gj07_spec.lua` 6/6 (arquivos fuzzy com gitignore e ocultos, conteúdo com ripgrep e com fallback simulado, consulta com hífen, regex, limite, cancelamento, symlink externo, agrupamento com abertura na linha certa e histórico, ações/recentes e atalhos, substituir com confirmação, cancelamento, silêncio sem confirmação e buffer modificado pulado); sessão real em tmux 140x42 buscando arquivo e conteúdo num projeto Java de demonstração, com capturas conferidas visualmente da busca agrupada com preview e do resultado aberto no editor — a sessão pegou e corrigiu preview com altura desencontrada dos resultados; regressão idêntica ao baseline: specs GJ02–GJ07 40/40, api/buffer 189/189, unitários 816 passando, 6 falhas de ambiente root, 7 ignorados. Limitações registradas: busca de símbolos aguarda o LSP da GJ08, múltiplos cursores seguem melhoria opcional posterior (seleção Visual upstream preservada), regex do fallback usa a sintaxe very magic do Vim, e o pipeline Jenkins da GJ01 segue pendente.
 
 ### GJ08 — LSP, Tree-sitter e edição inteligente [MVP]
 
