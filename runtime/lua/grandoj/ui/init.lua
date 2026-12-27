@@ -73,6 +73,68 @@ local function register_actions()
     end,
   })
   register({
+    id = 'grandoj.explorer.refresh',
+    description = 'Atualizar explorador de projeto',
+    optional = true,
+    callback = function()
+      return require('grandoj.ui.explorer').refresh()
+    end,
+  })
+  register({
+    id = 'grandoj.explorer.toggle_hidden',
+    description = 'Mostrar ou ocultar arquivos ocultos no explorador',
+    optional = true,
+    callback = function()
+      return require('grandoj.ui.explorer').toggle_hidden()
+    end,
+  })
+  register({
+    id = 'grandoj.project.root',
+    description = 'Mostrar ou trocar o root do projeto',
+    optional = true,
+    callback = function(root)
+      local explorer = require('grandoj.ui.explorer')
+      if root and root ~= '' then
+        return explorer.set_root(root)
+      end
+      return explorer.root()
+    end,
+  })
+  register({
+    id = 'grandoj.session.save',
+    description = 'Salvar sessão do projeto (somente dados)',
+    optional = true,
+    callback = function()
+      local explorer = require('grandoj.ui.explorer')
+      return require('grandoj.workspace.project').save_session(explorer.root(), {
+        expanded = explorer.expanded(),
+        sidebar_open = layout.state().sidebar_open,
+        bottom_panel = layout.state().bottom_panel,
+      })
+    end,
+  })
+  register({
+    id = 'grandoj.session.restore',
+    description = 'Restaurar sessão do projeto',
+    optional = true,
+    callback = function()
+      local explorer = require('grandoj.ui.explorer')
+      local project = require('grandoj.workspace.project')
+      local session = project.load_session(explorer.root())
+      local ok = project.restore_session(explorer.root())
+      if ok and session and session.extra then
+        if session.extra.expanded then
+          explorer.set_expanded(session.extra.expanded)
+        end
+        if session.extra.sidebar_open then
+          layout.open_sidebar()
+          layout.focus_editor()
+        end
+      end
+      return ok
+    end,
+  })
+  register({
     id = 'grandoj.buffer.close',
     description = 'Fechar buffer com decisão se modificado',
     callback = function()
@@ -115,6 +177,28 @@ local function create_commands(run)
     end,
     desc = 'Tema do GrandoJ (dark, light ou alternar)',
   })
+  vim.api.nvim_create_user_command('GrandoJExplorer', function()
+    run('grandoj.layout.sidebar')
+  end, { desc = 'Explorador de projeto' })
+  vim.api.nvim_create_user_command('GrandoJRoot', function(cmd)
+    local ok, root = run('grandoj.project.root', cmd.fargs[1])
+    vim.api.nvim_echo({ { 'root do projeto: ' .. tostring(root) } }, true, {})
+    return ok
+  end, { nargs = '?', complete = 'dir', desc = 'Root do projeto' })
+  vim.api.nvim_create_user_command('GrandoJSession', function(cmd)
+    local sub = cmd.fargs[1] or 'save'
+    if sub == 'save' or sub == 'restore' then
+      run('grandoj.session.' .. sub)
+    else
+      vim.api.nvim_echo({ { 'Uso: :GrandoJSession [save|restore]', 'ErrorMsg' } }, true, {})
+    end
+  end, {
+    nargs = '?',
+    complete = function()
+      return { 'save', 'restore' }
+    end,
+    desc = 'Sessão do projeto (save|restore)',
+  })
   vim.api.nvim_create_user_command('GrandoJSplash', function()
     run('grandoj.splash.show')
   end, { desc = 'Tela de abertura do GrandoJ' })
@@ -135,6 +219,12 @@ function M.setup(config)
     end
   end
   _G.grandoj_tabline = layout.tabline
+  _G.grandoj_tab_click = function(minwid)
+    if vim.api.nvim_buf_is_valid(minwid) then
+      layout.focus_editor()
+      vim.api.nvim_win_set_buf(0, minwid)
+    end
+  end
   _G.grandoj_statusline = layout.statusline
   vim.o.showtabline = 2
   vim.o.tabline = '%!v:lua.grandoj_tabline()'
@@ -159,6 +249,7 @@ function M.setup(config)
     desc = 'GrandoJ: persistir layout (somente dados)',
     callback = function()
       layout.save()
+      require('grandoj.ui.theme').restore_terminal()
     end,
   })
 
@@ -202,6 +293,7 @@ function M.teardown()
   for _, cmd in ipairs({
     'GrandoJLayout', 'GrandoJSidebar', 'GrandoJBottom',
     'GrandoJPalette', 'GrandoJTheme', 'GrandoJSplash',
+    'GrandoJExplorer', 'GrandoJRoot', 'GrandoJSession',
   }) do
     pcall(vim.api.nvim_del_user_command, cmd)
   end

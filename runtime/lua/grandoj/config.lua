@@ -14,6 +14,7 @@ M.defaults = {
   sidebar_width = 30,
   bottom_height = 10,
   layout_restore = true,
+  explorer_show_hidden = false,
   -- Remapeamento por ID de ação: 'grandoj.editor.save' = '<C-s>'
   -- troca as teclas, false remove os atalhos da ação no perfil.
   keybindings = {},
@@ -30,6 +31,7 @@ local schema = {
   sidebar_width = { type = 'number', min = 16, max = 48 },
   bottom_height = { type = 'number', min = 4, max = 20 },
   layout_restore = { type = 'boolean' },
+  explorer_show_hidden = { type = 'boolean' },
   keybindings = { type = 'table' },
 }
 
