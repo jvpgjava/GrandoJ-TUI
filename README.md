@@ -6,7 +6,7 @@
 
 GrandoJ TUI é uma IDE de terminal de código aberto, baseada no código-fonte do [Neovim](https://github.com/neovim/neovim) (snapshot da v0.13.0, ver "Origem do código"), mantido como fork próprio a partir dessa base, voltada a desenvolvedores que desejam a eficiência de um editor nativo e a produtividade de uma IDE moderna. O projeto prioriza baixo consumo de recursos, atalhos familiares ao IntelliJ IDEA, uma experiência pronta para uso e extensibilidade via Lua.
 
-> Estado: GJ01 em andamento. O baseline do Neovim v0.13.0 está sendo importado e verificado; as demais fases ainda não foram implementadas. Os comandos específicos do GrandoJ descritos neste documento são contratos planejados, não funcionalidades disponíveis hoje.
+> Estado: GJ01 concluída, exceto o pipeline Jenkins, que segue pendente. O baseline do Neovim v0.13.0 foi importado e verificado; as demais fases ainda não foram implementadas. Os comandos específicos do GrandoJ descritos neste documento são contratos planejados, não funcionalidades disponíveis hoje.
 
 > **Origem do código:** o GrandoJ TUI parte de um snapshot do código-fonte do
 > [Neovim](https://github.com/neovim/neovim) na versão estável **v0.13.0**
@@ -304,13 +304,70 @@ Cada fase tem escopo, requisitos, verificação e sugestão de commit. Implement
 
 ### GJ01 — Baseline upstream e ambiente de desenvolvimento [Fundação]
 
-- [ ] Importar snapshot da tag estável v0.13.0 do Neovim (SHA registrado), sem histórico upstream, preservando licenças, build e suíte; listar arquivos não importados e o bit executável perdido, sem exclusão silenciosa.
-- [ ] Registrar a tag, SHA, data, toolchain, SO e dependências selecionados neste README, a decisão de importação sem histórico e a autoria upstream do código-base; configurar remotes sem publicar alterações.
-- [ ] Compilar localmente sem Docker, executar o binário Neovim original e testes upstream aplicáveis; arquivar logs dos testes.
-- [ ] Medir baseline de release: tempo de inicialização, memória ociosa, edição de arquivo, CPU, sessão e buffers. Registrar metodologia e resultados.
+- [x] Importar snapshot da tag estável v0.13.0 do Neovim (SHA registrado), sem histórico upstream, preservando licenças, build e suíte; listar arquivos não importados e o bit executável perdido, sem exclusão silenciosa.
+- [x] Registrar a tag, SHA, data, toolchain, SO e dependências selecionados neste README, a decisão de importação sem histórico e a autoria upstream do código-base; configurar remotes sem publicar alterações.
+- [x] Compilar localmente sem Docker, executar o binário Neovim original e testes upstream aplicáveis; arquivar logs dos testes.
+- [x] Medir baseline de release: tempo de inicialização, memória ociosa, edição de arquivo, CPU, sessão e buffers. Registrar metodologia e resultados.
 - [ ] Definir pipeline inicial Jenkins Linux com checkout, compilação, testes e logs; adaptar às APIs da tag.
 
 **Aceite:** baseline original reproduzível, dependências fixadas, licenças preservadas, versão e SHA confirmados, nenhum teste executado omitido no relatório. Se upstream falhar, identificar se é ambiente ou bug antes de alterar o núcleo.
+
+**Registro da GJ01 (2026-12-27):**
+
+- **Base:** snapshot do Neovim **v0.13.0**, commit upstream
+  `16d7f0183c8213197910de9c444f7e918d30cf30` (2026-12-09), importado sem o
+  histórico de commits do projeto original, em commits por área (infra/build,
+  núcleo `src/`, runtime, testes). Código-base de autoria do projeto Neovim e
+  de seus contribuidores, licenças em `LICENSE.txt` preservadas integralmente.
+- **Importado:** 3.834 arquivos do upstream (3.820 na importação inicial e 14
+  traduções `.po` resgatadas, abaixo), mais este README.
+- **Não importado, sem exclusão silenciosa:** 77 arquivos binários ou em
+  encoding legado que o meio de importação não carrega — 16 fixtures
+  `.mpack` de metadados de API, 18 POCs de crash, 9 samples binários, 8 testes
+  antigos em latin1, 15 keymaps de runtime em encoding legado, 5 fixtures
+  funcionais legadas, 4 ícones do upstream, o dicionário spell compilado
+  `en.utf-8.spl` e `runtime/syntax/hollywood.vim`; a CI `.github/` do upstream
+  (41 arquivos; a CI deste projeto é Jenkins); `AGENTS.md`, `.mailmap` e
+  `.git-blame-ignore-revs`; e o README upstream, substituído por este.
+- **Correções da importação:** as 14 traduções `.po` em encoding legado
+  (incluindo `pt_BR.po`) foram transcodificadas para UTF-8 a partir do
+  charset declarado de cada arquivo, com o cabeçalho atualizado e o conteúdo
+  conferido caractere a caractere. Os 25 arquivos executáveis da tag perderam
+  o bit `+x` na importação; onde isso afetava teste, o setup dos specs
+  `executable`/`exepath` restaura a permissão das fixtures `bin/{true,false,null}`.
+  Scripts manuais devem ser chamados pelo interpretador até a fase de
+  distribuição tratar o assunto.
+- **Ambiente de verificação:** Ubuntu 24.04 x86_64, GCC 13.3, CMake 3.28,
+  sem Docker e sem sudo; `ninja` e `gettext` ausentes e não necessários
+  (Makefile usa Unix Makefiles; traduções são opcionais no build).
+  Dependências bundled fixadas pela tag em `cmake.deps/deps.txt`.
+- **Build do estado importado:** `make -j2 CMAKE_BUILD_TYPE=RelWithDebInfo`
+  concluído com sucesso; `./build/bin/nvim --version` confirma
+  `NVIM v0.13.0`, RelWithDebInfo, LuaJIT 2.1.1795877850. Smoke headless de
+  edição e gravação de arquivo executado.
+- **Testes no estado importado** (subconjunto; a suíte completa não foi
+  executada nesta fase): unitários 816 passaram, 6 falharam e 7 foram
+  skipped; funcionais `api/buffer` 189/189, `vimscript/executable` 8
+  passaram e 3 skipped, `vimscript/exepath` 3 passaram e 1 skipped,
+  `core/startup` 85 passaram e 1 falhou; oldtest de sintaxe com 33 testes
+  executados, 2 skipped. As 7 falhas são do ambiente de verificação, que roda
+  como root: permissão de arquivo e usuário "root" nos unitários, e modeline
+  desligada por padrão para root no funcional de startup. São as mesmas
+  falhas do baseline antes da importação.
+- **Falha conhecida da importação:** `api/version` teve 5 testes aprovados e
+  1 erro de setup, `missing metadata fixture for stable level 0`, porque as
+  fixtures `.mpack` não foram importadas. Antes da importação esse spec
+  passava 13/13. Correção futura registrada: gerar a fixture em runtime no
+  setup do teste. Também conhecidos: `make install` referencia
+  `runtime/nvim.png` ausente (ícone próprio entra nas fases de identidade e
+  distribuição) e o spell em inglês está sem dicionário compilado.
+- **Baseline medido** na máquina de verificação, cache quente, headless,
+  RelWithDebInfo: startup mediano de 14,5 ms (`--clean`, 30 repetições, p95
+  17,2 ms) e 17,7 ms (default); memória ociosa de aproximadamente 11 MiB de
+  RSS; 100 buffers pequenos com aproximadamente 20 MiB de RSS; CPU ociosa de
+  0,20% de um núcleo em 5 s. É baseline comparável nesta máquina, não promessa
+  das metas da seção 7.2.
+- **Pendente da GJ01:** pipeline inicial Jenkins Linux. Próxima fase: GJ02.
 
 **Commit sugerido:** `chore: estabelecido baseline do fork do Neovim`.
 
