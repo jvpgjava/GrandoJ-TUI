@@ -8,7 +8,7 @@ set_target_properties(nvim_bin
   PROPERTIES
   EXPORT_COMPILE_COMMANDS ON
   ENABLE_EXPORTS TRUE
-  OUTPUT_NAME nvim)
+  OUTPUT_NAME grandoj)
 
 #-------------------------------------------------------------------------------
 # Dependencies
@@ -862,7 +862,7 @@ if(NOT PREFER_LUA)
   # install luajit runtime files if bundled
   if(EXISTS ${LUAJIT_RUNTIME_DIR})
     install(DIRECTORY ${LUAJIT_RUNTIME_DIR}
-      DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/nvim/runtime/lua
+      DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/grandoj/runtime/lua
       USE_SOURCE_PERMISSIONS)
   endif()
 endif()
