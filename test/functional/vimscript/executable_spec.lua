@@ -8,7 +8,18 @@ local eval, fn = n.eval, n.fn
 local is_os = t.is_os
 local pcall_err = t.pcall_err
 
+-- The baseline import did not carry the executable bit of these fixtures.
+local function chmod_fixtures()
+  if is_os('win') then
+    return
+  end
+  for _, name in ipairs({ 'true', 'false', 'null' }) do
+    vim.uv.fs_chmod('test/functional/fixtures/bin/' .. name, tonumber('755', 8))
+  end
+end
+
 describe('executable()', function()
+  setup(chmod_fixtures)
   before_each(clear)
 
   it('returns 1 for commands in $PATH', function()

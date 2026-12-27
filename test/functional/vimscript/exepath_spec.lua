@@ -1,7 +1,7 @@
 local t = require('test.testutil')
 local n = require('test.functional.testnvim')()
 
-local describe, it, before_each = t.describe, t.it, t.before_each
+local describe, it, before_each, setup = t.describe, t.it, t.before_each, t.setup
 local eq, clear, call = t.eq, n.clear, n.call
 local command = n.command
 local matches = t.matches
@@ -19,7 +19,18 @@ local find_dummies = function(ext_pat)
   command("let $PATH = '" .. tmp_path .. "'")
 end
 
+-- The baseline import did not carry the executable bit of these fixtures.
+local function chmod_fixtures()
+  if is_os('win') then
+    return
+  end
+  for _, name in ipairs({ 'true', 'false', 'null' }) do
+    vim.uv.fs_chmod('test/functional/fixtures/bin/' .. name, tonumber('755', 8))
+  end
+end
+
 describe('exepath()', function()
+  setup(chmod_fixtures)
   before_each(clear)
 
   it('fails for invalid values', function()
