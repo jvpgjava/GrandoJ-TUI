@@ -8,7 +8,7 @@ local function mode()
 end
 
 local function feed(keys)
-  vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes(keys, true, false, true), 'm', false)
+  vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes(keys, true, false, true), 'mi', false)
 end
 
 local function clipboard_register()
@@ -112,10 +112,18 @@ local function move_line(direction)
 end
 
 local function comment()
+  local toggle = require('vim._comment').toggle_lines
   if mode() == 'v' or mode() == 'V' or mode() == '\22' then
-    feed('gc')
+    local start_line = vim.fn.line('v')
+    local end_line = vim.fn.line('.')
+    if start_line > end_line then
+      start_line, end_line = end_line, start_line
+    end
+    toggle(start_line, end_line, vim.api.nvim_win_get_cursor(0))
+    feed('<Esc>')
   else
-    feed('gcc')
+    local row = vim.api.nvim_win_get_cursor(0)[1]
+    toggle(row, row, vim.api.nvim_win_get_cursor(0))
   end
   return true
 end
