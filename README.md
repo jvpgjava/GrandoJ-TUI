@@ -1,12 +1,74 @@
-# GrandoJ TUI
+<p align="center">
+  <img alt="Logo do GrandoJ TUI" src="assets/grandoj-logo.jpg" width="220" />
+</p>
 
-**Your terminal. Your IDE.**
+<h1 align="center">GrandoJ TUI</h1>
 
-**Repositório oficial:** [jvpgjava/GrandoJ-TUI](https://github.com/jvpgjava/GrandoJ-TUI)
+<p align="center"><strong>Your terminal. Your IDE.</strong></p>
 
-GrandoJ TUI é uma IDE de terminal de código aberto, baseada no código-fonte do [Neovim](https://github.com/neovim/neovim) (snapshot da v0.13.0, ver "Origem do código"), mantido como fork próprio a partir dessa base, voltada a desenvolvedores que desejam a eficiência de um editor nativo e a produtividade de uma IDE moderna. O projeto prioriza baixo consumo de recursos, atalhos familiares ao IntelliJ IDEA, uma experiência pronta para uso e extensibilidade via Lua.
+<p align="center">Uma IDE de terminal leve, com os atalhos de quem vem do IntelliJ e a eficiência de quem vive no Neovim.</p>
 
-> Estado: GJ01 concluída, exceto o pipeline Jenkins, que segue pendente. O baseline do Neovim v0.13.0 foi importado e verificado; as demais fases ainda não foram implementadas. Os comandos específicos do GrandoJ descritos neste documento são contratos planejados, não funcionalidades disponíveis hoje.
+<p align="center">
+  <img alt="Base Neovim v0.13.0" src="https://img.shields.io/badge/base-Neovim_v0.13.0-14532D?style=flat-square" />
+  <img alt="C" src="https://img.shields.io/badge/n%C3%BAcleo-C-14532D?style=flat-square" />
+  <img alt="Lua" src="https://img.shields.io/badge/extens%C3%B5es-Lua-14532D?style=flat-square" />
+  <img alt="Linux primeiro" src="https://img.shields.io/badge/Linux-primeiro-14532D?style=flat-square" />
+  <img alt="Estado GJ01 concluída" src="https://img.shields.io/badge/estado-GJ01_conclu%C3%ADda-22C55E?style=flat-square" />
+</p>
+
+## Sobre
+
+Quem programa em Java ou Angular costuma morar numa IDE pesada: ela conhece o projeto inteiro, refatora com segurança, roda o teste certo com um atalho — e cobra isso em memória, tempo de abertura e uma janela que só funciona no desktop. Quem vai pro terminal ganha leveza e perde quase tudo isso: os atalhos mudam, a navegação vira caça ao arquivo e montar uma configuração decente vira um projeto paralelo.
+
+O GrandoJ TUI existe para fechar essa conta. É uma IDE que roda inteiramente no terminal — inclusive por SSH e dentro do tmux — construída como fork real do código-fonte do [Neovim](https://github.com/neovim/neovim), não como configuração, wrapper ou coleção de plugins. O perfil de atalhos padrão é o familiar ao IntelliJ IDEA (`Ctrl+Shift+N` para abrir arquivo, `Alt+Enter` para correções rápidas, `Shift+F6` para renomear), sem desativar a edição modal: `Esc`, `:w`, `dd`, macros e comandos Ex continuam funcionando, e quem prefere pode trocar para o perfil Vim ou híbrido.
+
+A prioridade de linguagens é Java/Spring Boot e Angular/TypeScript, depois Kotlin e as demais — sempre por servidores LSP e ferramentas do próprio projeto, acionados sob demanda. Abrir um arquivo de texto não sobe JDK, Node nem servidor nenhum. Sem conta, sem telemetria obrigatória, sem Electron, sem navegador embarcado: o editor é um binário nativo com runtime próprio, feito para máquina modesta e para quem trabalha longe da própria mesa.
+
+O GrandoJ TUI é criado e mantido por **João Vitor Prestes Grando**, engenheiro de software.
+
+## Estado atual
+
+O projeto é construído em fases numeradas (GJ01–GJ18), uma por vez, cada uma com testes executados e registro neste README. Hoje:
+
+- **GJ01 concluída** — o baseline do Neovim v0.13.0 foi importado, compilado e verificado; os números estão logo abaixo e o registro completo, na seção da GJ01. Falta só o pipeline Jenkins dessa fase.
+- **GJ02 é a próxima** — nasce o binário `grandoj`, com configuração, dados e runtime próprios, separados dos do Neovim, para os dois conviverem na mesma máquina.
+- **A camada IDE ainda não existe.** O que compila hoje é o editor importado, com o nome e o comportamento do Neovim v0.13.0. Layout de IDE, atalhos IntelliJ, explorador de projetos, busca universal, LSP gerenciado, terminal integrado, Git e depuração são as fases seguintes do roadmap — contratos planejados neste documento, não funcionalidades disponíveis. Nada aqui promete o que ainda não foi entregue.
+
+## Como funciona
+
+O núcleo continua sendo o do Neovim em C, com a TUI, a API `vim.*`, buffers, macros, undo/redo e RPC preservados — compatibilidade com o ecossistema existente é requisito, não enfeite. A camada IDE entra em Lua, em módulos pequenos com responsabilidade clara: registro de ações independente da tecla, perfis de keymap, workspace e sessões, explorador, busca, LSP, tarefas, Git e depuração. Menus, paleta de comandos, atalhos e testes chamam as mesmas ações pelo mesmo identificador.
+
+Dois princípios atravessam o desenho inteiro. O primeiro é **baixo consumo medido**: cada fase compara startup, memória e CPU com o baseline registrado, e recurso pesado só carrega quando é usado. O segundo é **segurança desde a fundação**: abrir um repositório não executa código dele — workspace nasce não confiável, e script de projeto, tarefa, plugin local ou servidor LSP configurado pelo projeto só roda depois de confirmação explícita, revogável. Um editor executa código por design; o GrandoJ trata isso como decisão do usuário, não como surpresa.
+
+O detalhamento — objetivos e limites, arquitetura, interface, keymaps, linguagens, matriz de segurança, qualidade e desempenho — está nas seções seguintes deste documento, junto com o roadmap completo.
+
+## Como compilar e rodar hoje
+
+Pré-requisitos de build conforme o [`BUILD.md`](BUILD.md) da base importada (compilador C, CMake e Make ou Ninja; em Linux, as dependências são compiladas pelo próprio build). Comandos executados e verificados na GJ01, em Ubuntu 24.04 x86_64 com GCC 13.3 e CMake 3.28:
+
+```bash
+git clone https://github.com/jvpgjava/GrandoJ-TUI.git grandoj-tui
+cd grandoj-tui
+make -j2 CMAKE_BUILD_TYPE=RelWithDebInfo
+./build/bin/nvim --version
+./build/bin/nvim arquivo.java
+```
+
+O binário ainda se chama `nvim` porque a GJ02 — binário e instalação independentes — é a próxima fase. Não instale por cima do Neovim que você já usa; rode a partir da árvore de build até lá.
+
+## Números da GJ01
+
+Medidos sobre a árvore exatamente como importada, build `RelWithDebInfo`, cache quente, na máquina de verificação do baseline:
+
+| Medição | Resultado |
+|---|---|
+| Inicialização headless limpa | mediana de 14,5 ms (p95 de 17,2 ms, 30 repetições) |
+| Memória ociosa | ~11 MiB de RSS |
+| Sessão com 100 buffers pequenos | ~20 MiB de RSS |
+| Testes unitários upstream | 816 passando, 6 falhas de ambiente, 7 ignorados |
+| Testes funcionais (subconjuntos) | idênticos ao baseline da tag |
+
+As 6 falhas unitárias e a de startup são do ambiente de verificação, que roda como root — o Neovim muda comportamento para root de propósito — e se repetem iguais na tag original. A única diferença conhecida da importação é um spec de versão que depende de fixtures binárias não importadas, registrado na GJ01 sem teste desabilitado para escondê-la. São esses números que as próximas fases precisam respeitar: a camada IDE tem orçamento de memória e de startup para caber, não carta branca para gastar.
 
 > **Origem do código:** o GrandoJ TUI parte de um snapshot do código-fonte do
 > [Neovim](https://github.com/neovim/neovim) na versão estável **v0.13.0**
@@ -19,6 +81,8 @@ GrandoJ TUI é uma IDE de terminal de código aberto, baseada no código-fonte d
 > consulta, comparação e sincronização futura. Arquivos que a importação não
 > pôde carregar (binários, encodings legados, bit executável) estão listados
 > na GJ01, sem exclusão silenciosa.
+
+---
 
 ## 1. Objetivos e limites
 
