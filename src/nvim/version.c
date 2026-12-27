@@ -46,6 +46,7 @@
   NVIM_VERSION_PRERELEASE
 #endif
 #define NVIM_VERSION_LONG "NVIM " NVIM_VERSION_MEDIUM  // NOLINT(bugprone-suspicious-missing-comma)
+#define GRANDOJ_VERSION "0.1.0-dev"
 
 char *Versions[] = { "8.1", "8.2", "9.0", "9.1", "9.2" };
 char *longVersion = NVIM_VERSION_LONG;
@@ -4101,6 +4102,9 @@ void list_lua_version(void)
 void list_version(void)
 {
   msg_ext_set_kind("list_cmd");
+  msg_puts("GrandoJ TUI " GRANDOJ_VERSION);
+  msg_putchar('\n');
+  msg_puts("Base: ");
   msg_puts(longVersion);
   msg_putchar('\n');
   msg_puts(version_buildtype);
@@ -4146,7 +4150,7 @@ void list_version(void)
   version_msg(p_verbose > 0
               ? "\nRun :checkhealth for more info"
               : (starting
-                 ? "\nRun \"nvim -V1 -v\" for more info"
+                 ? "\nRun \"grandoj -V1 -v\" for more info"
                  : "\nRun \":verbose version\" for more info"));
 }
 

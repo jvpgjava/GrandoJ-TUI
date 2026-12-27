@@ -2342,7 +2342,7 @@ static void usage(void)
   signal_stop();              // kill us with CTRL-C here, if you like
 
   printf(_("Usage:\n"));
-  printf(_("  nvim [options] [file ...]\n"));
+  printf(_("  grandoj [options] [file ...]\n"));
   printf(_("\nOptions:\n"));
   printf(_("  --cmd <cmd>           Execute <cmd> before any config\n"));
   printf(_("  +<cmd>, -c <cmd>      Execute <cmd> after config and first file\n"));
@@ -2372,6 +2372,7 @@ static void usage(void)
   printf(_("  --remote[-subcommand] Execute commands remotely on a server\n"));
   printf(_("  --server <address>    Connect to this Nvim server\n"));
   printf(_("  --startuptime <file>  Write startup timing messages to <file>\n"));
+  printf(_("\nGrandoJ TUI: IDE de terminal baseada no Neovim.\n"));
   printf(_("\nSee \":help startup-options\" for all options.\n"));
 }
 

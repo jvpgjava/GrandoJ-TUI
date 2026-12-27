@@ -62,7 +62,9 @@ static const char *const xdg_defaults[] = {
 #endif
 };
 
-/// Gets the value of $NVIM_APPNAME, or "nvim" if not set.
+/// Gets the value of $NVIM_APPNAME, or "grandoj" if not set.
+/// GrandoJ TUI: default appname isolates config/data/cache/state from Neovim;
+/// $NVIM_APPNAME remains a deliberate override.
 ///
 /// @param namelike Write "name-like" value (no path separators) in `NameBuff`.
 ///
@@ -72,7 +74,7 @@ const char *get_appname(bool namelike)
   const char *env_val = os_getenv_noalloc("NVIM_APPNAME");
 
   if (!env_val) {
-    xstrlcpy(NameBuff, "nvim", sizeof(NameBuff));
+    xstrlcpy(NameBuff, "grandoj", sizeof(NameBuff));
   }
 
   TO_SLASH(NameBuff);
