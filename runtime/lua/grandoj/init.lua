@@ -1,14 +1,18 @@
---- Bootstrap minimo do GrandoJ TUI (GJ02).
---- Sem downloads, sem I/O pesado: apenas identidade e versao.
---- A camada IDE (acoes, keymaps, workspace) entra nas fases seguintes.
+--- GrandoJ TUI: identidade, versao e entrada da camada IDE.
+--- O trabalho vive nos modulos grandoj.core, grandoj.config,
+--- grandoj.workspace.trust e grandoj.health.
 local M = {}
 
 M.version = '0.1.0-dev'
 M.base = 'Neovim v0.13.0'
 
-function M.setup()
-  vim.g.grandoj_version = M.version
-  vim.g.grandoj_base = M.base
+---@param opts table|nil ver grandoj.config (mode, keymap, trust_prompt)
+function M.setup(opts)
+  return require('grandoj.core').setup(opts)
+end
+
+function M.teardown()
+  require('grandoj.core').teardown()
 end
 
 return M
