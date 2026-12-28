@@ -29,6 +29,29 @@
 
 ---
 
+<p align="center">
+  <img alt="GrandoJ TUI rodando um projeto Java: toolbar, explorador, editor com breadcrumbs, terminal integrado e status bar" src="assets/grandoj-ide.png" width="100%" />
+</p>
+
+<p align="center"><em>A IDE em uso, num projeto de exemplo: toolbar com Run/Debug/Buscar, tool windows à esquerda, abas e breadcrumbs no editor, painéis embaixo e status bar completa — tudo no terminal, com mouse e teclado.</em></p>
+
+| Pesquisa universal | Git integrado |
+|---|---|
+| ![Pesquisa universal com arquivos, conteúdo, buffers e preview](assets/grandoj-busca.png) | ![Painel Git com branch, modificados e ações](assets/grandoj-git.png) |
+| Arquivos, conteúdo e buffers numa busca só, com preview | Branch, staged, modificados e conflitos sem sair da IDE |
+
+| Testes | Debug |
+|---|---|
+| ![Painel de testes com suite e caso JUnit reconhecidos](assets/grandoj-testes.png) | ![Painel de debug com breakpoint marcado no editor](assets/grandoj-debug.png) |
+| Suite e caso reconhecidos, execução pela ferramenta do projeto | Breakpoints no editor e sessão pelo adaptador da linguagem |
+
+| Tema claro | Fundo transparente |
+|---|---|
+| ![Tema claro do GrandoJ TUI](assets/grandoj-tema-claro.png) | ![Fundo transparente seguindo o terminal](assets/grandoj-transparente.png) |
+| Claro de verdade, com contraste medido | O fundo segue o seu terminal, com blur se ele tiver |
+
+---
+
 ## Sobre o Projeto
 
 Quem programa — em qualquer linguagem, framework ou stack — costuma morar numa IDE pesada: ela conhece o projeto inteiro, refatora com segurança, roda o teste certo com um atalho — e cobra isso em memória, tempo de abertura e uma janela que só funciona no desktop. Quem vai pro terminal ganha leveza e perde quase tudo isso: os atalhos mudam, a navegação vira caça ao arquivo e montar uma configuração decente vira um projeto paralelo.
@@ -178,6 +201,8 @@ Perfil IntelliJ (padrão). As sequências com vírgula são alternativas de term
 | Duplicar / excluir linha | `Ctrl+D` / `Ctrl+Y` | `,d` / `,x` |
 | Comentar linha | `Ctrl+/` | `,/` |
 | Alternar terminal | `Alt+F12` | `,t` |
+| Alternar explorador de projeto | `Alt+1` | `,E` |
+| Tela inteira do editor (esconde barras e painéis) | `Ctrl+Shift+F12` | `,F` |
 | Executar projeto/testes | `Shift+F10` | `,R` |
 | Teste do arquivo atual | `Ctrl+Shift+F10` | `,T` |
 | Alternar classe e teste (Java) | `Ctrl+Shift+T` | `,j` |
@@ -203,7 +228,7 @@ Nem toda combinação chega a todo terminal: terminais legados não distinguem v
 | `:GrandoJTrust [status\|allow\|deny\|revoke]` | Confiança do workspace |
 | `:GrandoJSearch [everywhere\|files\|content\|actions\|recents\|symbols]` | Pesquisa universal (arquivos, conteúdo, ações, recentes e símbolos) |
 | `:GrandoJPalette` | Paleta de ações (digitar filtra) |
-| `:GrandoJLayout`, `:GrandoJSidebar`, `:GrandoJBottom [terminal\|problemas\|tarefas\|java\|git\|debug\|testes]` | Layout IDE, explorador e painel inferior |
+| `:GrandoJLayout`, `:GrandoJSidebar`, `:GrandoJBottom [terminal\|problemas\|tarefas\|java\|git\|debug\|testes]`, `:GrandoJFullscreen` | Layout IDE, explorador, painel inferior e tela inteira do editor |
 | `:GrandoJExplorer`, `:GrandoJRoot` | Explorador e root do projeto |
 | `:GrandoJSession [save\|restore]` | Sessão do projeto (somente dados) |
 | `:GrandoJSplash` | Tela de abertura |
