@@ -301,6 +301,55 @@ local function create_commands()
   vim.api.nvim_create_user_command('GrandoJTests', function()
     require('grandoj.ui.layout').open_bottom('testes')
   end, { desc = 'Painel de testes do GrandoJ' })
+  vim.api.nvim_create_user_command('GrandoJAI', function(cmd)
+    local ai = require('grandoj.ai')
+    local sub = cmd.fargs[1] or 'panel'
+    if sub == 'panel' then
+      require('grandoj.ui.layout').open_bottom('ia')
+    elseif sub == 'enable' then
+      local ok, err = ai.set_enabled(true)
+      echo(ok and 'IA opcional ligada nesta sessão'
+        or tostring(err), ok and nil or 'WarningMsg')
+      require('grandoj.ui.layout').open_bottom('ia')
+    elseif sub == 'disable' then
+      local ok, err = ai.set_enabled(false)
+      echo(ok and 'IA opcional desligada' or tostring(err),
+        ok and nil or 'WarningMsg')
+    elseif sub == 'status' then
+      show_float('IA opcional', ai.health_lines())
+    elseif sub == 'explain' then
+      require('grandoj.ui.ai').run('explain')
+    elseif sub == 'explain-error' then
+      require('grandoj.ui.ai').run('explain_error')
+    elseif sub == 'test' then
+      require('grandoj.ui.ai').run('test')
+    elseif sub == 'refactor' then
+      require('grandoj.ui.ai').run('refactor')
+    elseif sub == 'complete' then
+      require('grandoj.ui.ai').run('complete')
+    elseif sub == 'chat' then
+      require('grandoj.ui.layout').open_bottom('ia')
+      require('grandoj.ui.ai').chat_prompt()
+    elseif sub == 'cancel' then
+      echo(ai.cancel() and 'pedido de IA cancelado'
+        or 'nenhum pedido de IA em andamento')
+    elseif sub == 'apply' then
+      local ok, message = ai.apply_preview()
+      echo(tostring(message), ok and nil or 'WarningMsg')
+    elseif sub == 'discard' then
+      echo(ai.discard_preview() and 'preview descartado'
+        or 'nenhum preview aguardando')
+    else
+      echo('Uso: :GrandoJAI [panel|enable|disable|status|explain'
+        .. '|explain-error|test|refactor|complete|chat|cancel|apply|discard]',
+        'ErrorMsg')
+    end
+  end, { nargs = '?', desc = 'IA opcional do GrandoJ (desligada por padrão)',
+    complete = function()
+      return { 'panel', 'enable', 'disable', 'status', 'explain',
+        'explain-error', 'test', 'refactor', 'complete', 'chat',
+        'cancel', 'apply', 'discard' }
+    end })
   vim.api.nvim_create_user_command('GrandoJPlugins', function(cmd)
     local plugins = require('grandoj.plugins')
     local sub = cmd.fargs[1] or 'list'
@@ -590,6 +639,9 @@ function M.teardown()
   if package.loaded['grandoj.tasks'] then
     require('grandoj.tasks').teardown()
   end
+  if package.loaded['grandoj.ai'] then
+    require('grandoj.ai').teardown()
+  end
   require('grandoj.editing').teardown()
   require('grandoj.lsp').teardown()
   require('grandoj.perf').teardown()
@@ -598,7 +650,7 @@ function M.teardown()
   require('grandoj.ui').teardown()
   pcall(vim.api.nvim_del_augroup_by_name, 'grandoj_core')
   pcall(vim.api.nvim_del_augroup_by_name, 'grandoj_lazy')
-  for _, cmd in ipairs({ 'GrandoJHealth', 'GrandoJActions', 'GrandoJTrust', 'GrandoJLsp', 'GrandoJJava', 'GrandoJAngular', 'GrandoJKotlin', 'GrandoJLang', 'GrandoJGit', 'GrandoJDebug', 'GrandoJTests', 'GrandoJPlugins', 'GrandoJConfig', 'GrandoJPerf' }) do
+  for _, cmd in ipairs({ 'GrandoJHealth', 'GrandoJActions', 'GrandoJTrust', 'GrandoJLsp', 'GrandoJJava', 'GrandoJAngular', 'GrandoJKotlin', 'GrandoJLang', 'GrandoJGit', 'GrandoJDebug', 'GrandoJTests', 'GrandoJAI', 'GrandoJPlugins', 'GrandoJConfig', 'GrandoJPerf' }) do
     pcall(vim.api.nvim_del_user_command, cmd)
   end
   require('grandoj.core.actions').clear()

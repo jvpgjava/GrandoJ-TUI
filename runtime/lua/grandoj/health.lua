@@ -82,6 +82,9 @@ function M.report()
   end
   lines[#lines + 1] = 'terminal integrado: shell ' .. require('grandoj.ui.terminal').shell()
     .. ', sessões ' .. #require('grandoj.ui.terminal').list()
+  for _, line in ipairs(require('grandoj.ai').health_lines()) do
+    lines[#lines + 1] = line
+  end
   for _, line in ipairs(require('grandoj.perf').health_lines()) do
     lines[#lines + 1] = line
   end

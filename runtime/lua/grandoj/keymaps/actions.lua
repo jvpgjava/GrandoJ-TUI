@@ -517,6 +517,48 @@ function M.register_all()
   for _, item in ipairs(debug_actions) do
     register({ id = item[1], description = item[2], context = 'editor', callback = item[3] })
   end
+  -- IA opcional: desligada por padrão e fora do Lite (optional).
+  -- As ações aparecem na paleta mesmo desligada, para o painel
+  -- explicar como ligar; pedido nenhum sai sem opt-in+consentimento.
+  local ai_actions = {
+    { 'grandoj.ai.panel', 'Painel de IA opcional (desligada por padrão)', function()
+      return require('grandoj.ui.layout').open_bottom('ia')
+    end },
+    { 'grandoj.ai.toggle', 'Ligar/desligar IA opcional nesta sessão', function()
+      require('grandoj.ui.layout').open_bottom('ia')
+      return require('grandoj.ui.ai').toggle()
+    end },
+    { 'grandoj.ai.explain', 'IA: explicar seleção ou erro', function()
+      return require('grandoj.ui.ai').run('explain')
+    end },
+    { 'grandoj.ai.explain_error', 'IA: explicar erro atual', function()
+      return require('grandoj.ui.ai').run('explain_error')
+    end },
+    { 'grandoj.ai.generate_test', 'IA: gerar teste da seleção ou arquivo', function()
+      return require('grandoj.ui.ai').run('test')
+    end },
+    { 'grandoj.ai.refactor', 'IA: refatorar seleção com preview', function()
+      return require('grandoj.ui.ai').run('refactor')
+    end },
+    { 'grandoj.ai.complete', 'IA: completar sob demanda no cursor', function()
+      return require('grandoj.ui.ai').run('complete')
+    end },
+    { 'grandoj.ai.chat', 'IA: chat com contexto escolhido', function()
+      require('grandoj.ui.layout').open_bottom('ia')
+      return require('grandoj.ui.ai').chat_prompt()
+    end },
+    { 'grandoj.ai.cancel', 'IA: cancelar pedido em andamento', function()
+      return require('grandoj.ai').cancel()
+    end },
+    { 'grandoj.ai.apply_preview', 'IA: aplicar preview confirmado', function()
+      local ok, message = require('grandoj.ai').apply_preview()
+      return ok and message or notify(message)
+    end },
+  }
+  for _, item in ipairs(ai_actions) do
+    register({ id = item[1], description = item[2], context = 'editor',
+      optional = true, callback = item[3] })
+  end
 end
 
 return M

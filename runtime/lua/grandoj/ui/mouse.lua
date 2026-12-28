@@ -36,6 +36,9 @@ local routes = {
   ['grandoj-debug'] = function(pos)
     require('grandoj.ui.debug').click(pos)
   end,
+  ['grandoj-ia'] = function(pos)
+    require('grandoj.ui.ai').click(pos)
+  end,
   ['grandoj-problemas'] = function(pos)
     require('grandoj.ui.layout').problemas_click(pos)
   end,
