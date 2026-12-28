@@ -1,0 +1,55 @@
+GrandoJ TUI
+Copyright 2026 João Vitor Prestes Grando
+
+Your terminal. Your IDE.
+
+O GrandoJ TUI é uma IDE de terminal criada e mantida por
+João Vitor Prestes Grando, construída como fork do código-fonte do
+Neovim (versão estável v0.13.0). Este arquivo separa o que é código
+original do GrandoJ do que veio da base, e qual licença vale para
+cada parte.
+
+PARTES ORIGINAIS DO GRANDOJ — Apache License 2.0 (arquivo LICENSE)
+
+Copyright 2026 João Vitor Prestes Grando. Licenciadas sob a Apache
+License, Version 2.0; você pode usar, copiar, modificar, personalizar
+e distribuir essas partes, inclusive comercialmente, nos termos da
+licença em LICENSE, mantendo os avisos de copyright e este NOTICE.
+
+São partes originais do GrandoJ, entre outras:
+
+  - a camada IDE em Lua: runtime/lua/grandoj/ e os arquivos de
+    inicialização, temas e sintaxe próprios do GrandoJ em runtime/;
+  - os scripts de build, empacotamento, instalação e benchmark em
+    scripts/grandoj/, o Jenkinsfile e a automação de release em
+    .github/workflows/;
+  - os testes próprios em test/functional/grandoj/;
+  - a documentação do projeto (README.md, CHANGELOG.md,
+    CONTRIBUTING.md e este NOTICE) e os ajustes de identidade,
+    nome do binário e padrões do editor feitos sobre a base.
+
+Contribuições aceitas neste repositório são licenciadas sob a mesma
+Apache License 2.0, mantendo a autoria de quem contribuiu
+(veja CONTRIBUTING.md).
+
+BASE HERDADA DO NEOVIM — licenças em LICENSE.txt, preservadas
+
+O restante do código vem do projeto Neovim e de seus contribuidores,
+importado como snapshot da versão v0.13.0 sem o histórico de commits
+do projeto original. Essa base é licenciada sob a Apache License 2.0,
+exceto as partes contribuídas sob a Vim license e as bibliotecas
+externas listadas, cada uma com sua licença. O texto completo e
+integral dessas licenças está em LICENSE.txt e continua valendo para
+o código herdado; nada neste repositório relicencia esse código nem
+transfere sua autoria. Os commits de importação estarem no nome do
+mantenedor deste repositório não muda a autoria da base.
+
+MARCA
+
+O nome "GrandoJ", o slogan "Your terminal. Your IDE." e a logo do
+projeto são marcas de João Vitor Prestes Grando e não são licenciados
+pela Apache License 2.0 nem pelas licenças da base. Veja TRADEMARK.md
+para o que pode e o que não pode ser feito com a identidade do
+projeto. Em resumo: o código é livre para usar e modificar; a
+identidade é do projeto — forks e versões modificadas devem usar
+nome e logo próprios, sem se apresentar como o GrandoJ oficial.
