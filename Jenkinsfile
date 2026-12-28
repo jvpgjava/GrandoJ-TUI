@@ -7,15 +7,15 @@
 // Credencial de assinatura/publicacao, quando existir, entra pelo
 // cofre do Jenkins (credentials binding), nunca neste arquivo.
 //
-// Agentes esperados (labels declarados; o job so roda onde houver agente):
-//   linux    - obrigatorio: build completo, testes e empacotamento
-//   macos    - opcional, desligado por padrao (parametro abaixo)
-//   windows  - opcional, desligado por padrao (parametro abaixo)
+// Agente principal: qualquer no Linux com cmake/ninja/make/gcc/gettext
+// (o Jenkins do projeto roda no no embutido, sem label). macOS e
+// Windows sao opcionais, desligados por padrao (parametros abaixo) e
+// so rodam onde houver agente com o label correspondente.
 // macOS e Windows nativo ainda nao sao validados: as etapas deles so
 // compilam e fazem smoke quando um agente real existir e o parametro
 // for ligado conscientemente. WSL usa o caminho Linux (tarball/.deb).
 pipeline {
-    agent { label 'linux' }
+    agent any
 
     options {
         timeout(time: 60, unit: 'MINUTES')
