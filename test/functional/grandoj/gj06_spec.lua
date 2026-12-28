@@ -49,10 +49,15 @@ describe('GrandoJ TUI GJ06', function()
     eq(root, lua(([[return require('grandoj.workspace.project').find_root(%q)]])
       :format(root .. '/src/main/Main.java')))
     local plain = lua([[
-      local dir = vim.fn.tempname()
+      -- fora da arvore do repo: tempname() pode cair dentro de build/,
+      -- cujos ancestrais tem marcadores e mascaram o fallback
+      local base = vim.fn.has('win32') == 1 and vim.fn.expand('$TEMP') or '/tmp'
+      local dir = base .. '/grandoj-sem-marcador-' .. vim.fn.getpid()
+        .. '-' .. math.floor(vim.uv.hrtime() / 1000)
       vim.fn.mkdir(dir, 'p')
       vim.cmd('cd ' .. vim.fn.fnameescape(dir))
       local found, detected = require('grandoj.workspace.project').find_root(dir)
+      vim.fn.delete(dir, 'rf')
       return { found, detected }
     ]])
     eq(false, plain[2])
