@@ -973,11 +973,19 @@ local function enclosing_symbol(buf, lnum)
     'fn%s+([%w_]+)%s*%(',
     '[%w_<>%[%]]+%s+([%w_]+)%s*%([^)]*%)%s*{',
   }
+  if vim.b[buf].grandoj_large_file then
+    return nil, nil
+  end
   local first = math.max(1, lnum - 300)
   local lines = vim.api.nvim_buf_get_lines(buf, first - 1, lnum, false)
   local found = {}
   for i = #lines, 1, -1 do
     local line = lines[i]
+    if #line > 1000 then
+      -- Linha minificada: padrão textual nela é quadrático e trava
+      -- o redraw. Breadcrumb é enfeite; nunca custa a edição.
+      line = ''
+    end
     for pi, pattern in ipairs(patterns) do
       local name = line:match(pattern)
       if name and name ~= 'if' and name ~= 'for' and name ~= 'while'

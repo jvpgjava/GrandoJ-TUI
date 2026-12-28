@@ -41,6 +41,20 @@ function M.classify_path(path)
     return ('arquivo de %.1f MiB (limite %.1f MiB)'):format(
       stat.size / 1048576, M.limits().large_file_bytes / 1048576)
   end
+  if stat and stat.type == 'file' then
+    -- Amostra do início: linha longa denuncia minificado antes de
+    -- carregar, para a degradação valer já no BufReadPre.
+    local fd = vim.uv.fs_open(path, 'r', 438)
+    if fd then
+      local chunk = vim.uv.fs_read(fd, 65536, 0) or ''
+      vim.uv.fs_close(fd)
+      local first_line = chunk:match('^[^\n]*') or ''
+      if #first_line > M.limits().long_line_bytes then
+        return ('linha de %d bytes (limite %d, provável minificado)'):format(
+          #first_line, M.limits().long_line_bytes)
+      end
+    end
+  end
   return nil
 end
 
