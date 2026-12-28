@@ -29,6 +29,29 @@
 
 ---
 
+<p align="center">
+  <img alt="GrandoJ TUI rodando um projeto Java: toolbar, explorador, editor com breadcrumbs, terminal integrado e status bar" src="assets/grandoj-ide.png" width="100%" />
+</p>
+
+<p align="center"><em>A IDE em uso, num projeto de exemplo: toolbar com Run/Debug/Buscar, tool windows à esquerda, abas e breadcrumbs no editor, painéis embaixo e status bar completa — tudo no terminal, com mouse e teclado.</em></p>
+
+| Pesquisa universal | Git integrado |
+|---|---|
+| ![Pesquisa universal com arquivos, conteúdo, buffers e preview](assets/grandoj-busca.png) | ![Painel Git com branch, modificados e ações](assets/grandoj-git.png) |
+| Arquivos, conteúdo e buffers numa busca só, com preview | Branch, staged, modificados e conflitos sem sair da IDE |
+
+| Testes | Debug |
+|---|---|
+| ![Painel de testes com suite e caso JUnit reconhecidos](assets/grandoj-testes.png) | ![Painel de debug com breakpoint marcado no editor](assets/grandoj-debug.png) |
+| Suite e caso reconhecidos, execução pela ferramenta do projeto | Breakpoints no editor e sessão pelo adaptador da linguagem |
+
+| Tema claro | Fundo transparente |
+|---|---|
+| ![Tema claro do GrandoJ TUI](assets/grandoj-tema-claro.png) | ![Fundo transparente seguindo o terminal](assets/grandoj-transparente.png) |
+| Claro de verdade, com contraste medido | O fundo segue o seu terminal, com blur se ele tiver |
+
+---
+
 ## Sobre o Projeto
 
 Quem programa — em qualquer linguagem, framework ou stack — costuma morar numa IDE pesada: ela conhece o projeto inteiro, refatora com segurança, roda o teste certo com um atalho — e cobra isso em memória, tempo de abertura e uma janela que só funciona no desktop. Quem vai pro terminal ganha leveza e perde quase tudo isso: os atalhos mudam, a navegação vira caça ao arquivo e montar uma configuração decente vira um projeto paralelo.
@@ -69,7 +92,7 @@ O GrandoJ TUI é criado e mantido por **João Vitor Prestes Grando**, engenheiro
 ## Destaques por área
 
 - **Atalhos do IntelliJ, Vim e híbrido** — três perfis sobre um registro de ações independente da tecla: salvar, desfazer, copiar/colar, duplicar e excluir linha, comentar, buscar, paleta de ações, pesquisa universal, declaração, referências, renomear com preview e correções rápidas. Troca de perfil sem reiniciar (`:GrandoJKeymap`), ajuda de atalhos e conflitos, remapeamento sem editar internos e mapeamento do usuário nunca sobrescrito.
-- **Layout de IDE no terminal** — na linguagem visual das IDEs modernas, com identidade verde própria: toolbar superior com projeto, branch e botões Run/Debug/Buscar/Git/Terminal clicáveis, faixa de tool windows à esquerda (Projeto, Buscar, Git, Run, Debug, Problemas, Terminal, Testes), explorador, abas de editor com ícone, indicador de modificado e fechar, breadcrumbs de caminho/classe/método, painéis inferiores com abas, status bar com branch, diagnósticos, indentação, fim de linha e posição, paleta flutuante de ações, temas escuro e claro originais e layout que se adapta de 80×24 a telas largas. Cada barra pode ser desligada na configuração.
+- **Layout de IDE no terminal** — na linguagem visual das IDEs modernas, com identidade verde própria: toolbar superior com projeto, branch e botões Run/Debug/Buscar/Git/Terminal clicáveis, faixa de tool windows à esquerda (Projeto, Buscar, Git, Run, Debug, Problemas, Terminal, Testes), explorador, abas de editor com ícone, indicador de modificado e fechar, breadcrumbs de caminho/classe/método clicáveis, painéis inferiores com abas clicáveis — tudo respondendo no primeiro clique, sem clique só para focar —, status bar com branch, diagnósticos, indentação, fim de linha e posição, paleta flutuante de ações, temas escuro e claro originais e layout que se adapta de 80×24 a telas largas. Cada barra pode ser desligada na configuração.
 - **Explorador com clique** — root do projeto por marcadores, gitignore respeitado, status Git por arquivo, clicar expande pastas e abre arquivos (teclado completo também), criar/renomear/mover/excluir com confirmação, atualização automática quando arquivos mudam, sessões e recentes salvos como dados.
 - **Pesquisa universal** — uma entrada só para arquivos por nome, conteúdo no projeto, ações, buffers abertos e recentes, agrupados e com preview; motor ripgrep quando presente e fallback interno quando não, substituir no projeto só com preview e confirmação por arquivo.
 - **LSP e Tree-sitter** — cliente sobre o `vim.lsp` upstream com registro extensível de servidores conhecidos por linguagem, ativação automática só quando o binário já existe na máquina, diagnóstico honesto com instrução de instalação quando falta e nenhum download automático. Declaração, referências, renomear multifile com preview, formatar, code actions, hover, assinatura, símbolos na pesquisa universal e diagnósticos no painel de problemas. Tree-sitter sob demanda quando há parser, sintaxe clássica como fallback declarado, pares automáticos e snippets do usuário.
