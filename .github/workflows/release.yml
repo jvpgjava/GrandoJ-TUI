@@ -89,7 +89,17 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           ./build/bin/grandoj --version
-          TEST_FILE=test/functional/grandoj/ make functionaltest
+          set +e
+          TEST_FILE=test/functional/grandoj/ make functionaltest > testes-linux.log 2>&1
+          codigo=$?
+          tail -n 100 testes-linux.log
+          if [ "$codigo" -ne 0 ]; then
+            resumo=$(grep -E 'FAILED|ERROR|tests from|FAIL' testes-linux.log | tail -n 40)
+            [ -n "$resumo" ] || resumo=$(tail -n 40 testes-linux.log)
+            escapado=$(printf '%s' "$resumo" | sed -e 's/%/%25/g' -e 's/\r/%0D/g' | awk '{printf "%s%%0A", $0}')
+            echo "::error title=Testes Linux::$escapado"
+            exit "$codigo"
+          fi
       - name: Empacotar (Linux)
         if: runner.os == 'Linux'
         run: |
