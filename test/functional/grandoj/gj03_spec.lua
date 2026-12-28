@@ -69,7 +69,8 @@ describe('GrandoJ TUI GJ03', function()
 
   it('lifecycle repetido nao duplica autocmds nem acoes', function()
     lua([[require('grandoj').setup(); require('grandoj').setup()]])
-    eq(1, lua([[return #vim.api.nvim_get_autocmds({ group = 'grandoj_core' })]]))
+    -- DirChanged + FileType properties/yaml (GJ10): estavel, sem duplicar
+    eq(3, lua([[return #vim.api.nvim_get_autocmds({ group = 'grandoj_core' })]]))
     local count = lua([[return #require('grandoj.core.actions').list()]])
     lua([[require('grandoj').setup()]])
     eq(count, lua([[return #require('grandoj.core.actions').list()]]))
