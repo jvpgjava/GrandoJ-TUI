@@ -1,0 +1,199 @@
+# Release automatica do GrandoJ TUI.
+#
+# Cada push na main (merge de PR incluso) compila, testa e empacota
+# Linux, Windows e macOS em maquinas nativas de cada sistema e publica
+# uma release do GitHub com os instaladores e checksums. Se qualquer
+# build ou teste falhar, nada e publicado.
+#
+# Versao: o arquivo VERSION e a fonte unica (ex. 0.1.0-dev); a tag da
+# release acrescenta o numero sequencial da execucao (v0.1.0-dev.42),
+# unica por merge e ordenavel. Os nomes dos arquivos de download sao
+# estaveis entre releases para os links releases/latest do README
+# nunca quebrarem; a versao vai dentro do pacote e no titulo da
+# release.
+#
+# O Jenkins do projeto continua validando Linux (build, testes,
+# pacote, smoke) e arquivando o artefato dele; quem publica a release
+# multiplataforma e este workflow. Sem segredo alem do GITHUB_TOKEN
+# padrao, e so o job de publicacao tem permissao de escrita.
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  versao:
+    name: Versao da release
+    runs-on: ubuntu-latest
+    outputs:
+      versao: ${{ steps.calcular.outputs.versao }}
+      tag: ${{ steps.calcular.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: calcular
+        shell: bash
+        run: |
+          base=$(tr -d ' \t\r\n' < VERSION)
+          case "$base" in
+            [0-9]*.[0-9]*.[0-9]*) ;;
+            *) echo "VERSION invalido: '$base'" >&2; exit 1 ;;
+          esac
+          versao="$base.${{ github.run_number }}"
+          echo "versao=$versao" >> "$GITHUB_OUTPUT"
+          echo "tag=v$versao" >> "$GITHUB_OUTPUT"
+          echo "Release v$versao a partir de ${{ github.sha }}"
+
+  build:
+    name: Build ${{ matrix.rotulo }}
+    needs: versao
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            rotulo: Linux
+          - os: windows-latest
+            rotulo: Windows
+          - os: macos-latest
+            rotulo: macOS
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      # --- Linux: dependencias de build, suite propria completa ---
+      - name: Dependencias (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build gettext cmake build-essential
+      - name: Compilar (Linux)
+        if: runner.os == 'Linux'
+        run: make -j4 CMAKE_BUILD_TYPE=Release
+      - name: Smoke e testes (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          ./build/bin/grandoj --version
+          TEST_FILE=test/functional/grandoj/ make functionaltest
+      - name: Empacotar (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          scripts/grandoj/package.sh --out dist
+          cd dist
+          # Nomes estaveis para os links releases/latest do README.
+          mv grandoj-*-linux-x86_64.tar.gz grandoj-linux-x86_64.tar.gz
+          mv grandoj_*_amd64.deb grandoj-linux-amd64.deb
+          rm -f SHA256SUMS
+
+      # --- macOS: Homebrew, smoke (suite completa roda no Linux) ---
+      - name: Dependencias (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ninja gettext cmake
+      - name: Compilar (macOS)
+        if: runner.os == 'macOS'
+        run: make -j4 CMAKE_BUILD_TYPE=Release
+      - name: Smoke (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          ./build/bin/grandoj --version
+          ./build/bin/grandoj --headless '+lua assert(vim.g.grandoj_version ~= nil)' '+qa'
+      - name: Empacotar (macOS)
+        if: runner.os == 'macOS'
+        run: scripts/grandoj/package-macos.sh --out dist
+
+      # --- Windows: MSVC + Ninja, smoke ---
+      - name: Ambiente MSVC (Windows)
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: Dependencias (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: choco install ninja -y --no-progress
+      - name: Compilar (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          cmake -S cmake.deps -B .deps -G Ninja -D CMAKE_BUILD_TYPE=Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build .deps --config Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake -B build -G Ninja -D CMAKE_BUILD_TYPE=Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmake --build build --config Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Smoke (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          .\build\bin\grandoj.exe --version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .\build\bin\grandoj.exe --headless "+lua assert(vim.g.grandoj_version ~= nil)" "+qa"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Empacotar (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: .\scripts\grandoj\package-windows.ps1 -Out dist
+
+      - name: Guardar artefatos
+        uses: actions/upload-artifact@v4
+        with:
+          name: grandoj-${{ matrix.rotulo }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: Publicar release
+    needs: [versao, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Baixar artefatos das tres plataformas
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums de todos os artefatos
+        working-directory: dist
+        run: |
+          ls -la
+          sha256sum grandoj-* > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          cat SHA256SUMS
+      - name: Criar release com notas dos commits
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.versao.outputs.tag }}
+          VERSAO: ${{ needs.versao.outputs.versao }}
+        run: |
+          cat > notas.md <<EOF
+          GrandoJ TUI $VERSAO — IDE de terminal leve, fork real do Neovim com atalhos familiares ao IntelliJ.
+
+          Instaladores gerados automaticamente deste merge, compilados e testados em maquinas nativas de cada sistema:
+
+          - **Linux x86_64**: \`grandoj-linux-x86_64.tar.gz\` (qualquer prefixo, sem sudo) ou \`grandoj-linux-amd64.deb\` (Debian/Ubuntu)
+          - **Windows x86_64**: \`grandoj-windows-x86_64.zip\` (descompacte e rode \`bin\\grandoj.exe\`)
+          - **macOS Apple Silicon**: \`grandoj-macos-arm64.tar.gz\` (descompacte e rode \`bin/grandoj\`)
+
+          Confira o \`SHA256SUMS\` antes de instalar. Instrucoes completas no README do repositorio.
+          EOF
+          gh release create "$TAG" \
+            --title "GrandoJ TUI $VERSAO" \
+            --notes-file notas.md \
+            --generate-notes \
+            dist/grandoj-* dist/SHA256SUMS
