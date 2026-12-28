@@ -1,6 +1,6 @@
 --- Confiança de workspace: default deny para código do projeto.
 --- A decisão persistida e a do mecanismo upstream (vim.secure.trust,
---- banco em stdpath('state')/trust), sempre pelo root canonico:
+--- banco em stdpath('state')/trust), sempre pelo root canônico:
 --- symlink ou alias não contorna a decisão.
 local M = {}
 
@@ -8,14 +8,14 @@ local M = {}
 ---@return string|nil canonical, string|nil err
 function M.canonical(root)
   if type(root) ~= 'string' or root == '' then
-    return nil, 'root invalido'
+    return nil, 'root inválido'
   end
   local real = vim.uv.fs_realpath(vim.fs.normalize(root))
   if not real then
     return nil, 'caminho não existe: ' .. root
   end
   if real:find('%c') then
-    return nil, 'caminho contem carátere de controle'
+    return nil, 'caminho contém caractere de controle'
   end
   return vim.fs.normalize(real), nil
 end
@@ -57,6 +57,14 @@ end
 
 ---@param root string
 ---@return boolean
+---@param status string
+---@return string rótulo em português para a interface
+function M.status_label(status)
+  return ({ trusted = 'confiável', denied = 'confiança negada',
+    untrusted = 'não confiável', invalid = 'caminho inválido' })[status]
+    or tostring(status)
+end
+
 function M.is_trusted(root)
   return M.status(root) == 'trusted'
 end
@@ -83,7 +91,7 @@ function M.revoke(root)
   return decide(root, 'remove')
 end
 
---- Executa fn somente se o workspace for confiavel. Sem prompt:
+--- Executa fn somente se o workspace for confiável. Sem prompt:
 --- quem chama decide como pedir confirmação ao usuário.
 ---@param root string
 ---@param fn function
@@ -92,7 +100,7 @@ function M.guard(root, fn)
   local status, canonical = M.status(root)
   if status ~= 'trusted' then
     return false,
-      ('workspace não confiavel (%s): %s'):format(status, tostring(canonical))
+      ('workspace %s: %s'):format(M.status_label(status), tostring(canonical))
   end
   local ok, result = pcall(fn, canonical)
   if not ok then
@@ -101,7 +109,7 @@ function M.guard(root, fn)
   return true, result
 end
 
---- Pede confirmação explicita e, se aprovada, persiste e executa.
+--- Pede confirmação explícita e, se aprovada, persiste e executa.
 ---@param root string
 ---@param fn function
 ---@param what string descrição do que será executado
@@ -116,9 +124,9 @@ function M.confirm_and_run(root, fn, what)
   end
   local display = require('grandoj.security').display
   local choice = vim.fn.confirm(
-    ('Workspace não confiavel:\n%s\n\nExecutar %s?')
+    ('Workspace não confiável:\n%s\n\nExecutar %s?')
       :format(display(canonical), display(what)),
-    '&Confiar e executar\n&Cancelar',
+    '&Confiar e executar\n&Não confiar',
     2
   )
   if choice ~= 1 then

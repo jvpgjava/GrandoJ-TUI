@@ -1,5 +1,5 @@
 --- Configuração do GrandoJ: defaults tipados, validação e fallback.
---- Config invalida nunca derruba o editor: o campo invalido volta ao
+--- Configuração inválida nunca derruba o editor: o campo inválido volta ao
 --- default e o problema fica registrado para o :GrandoJHealth.
 local M = {}
 
@@ -89,7 +89,8 @@ function M.validate(opts)
     return config, errors
   end
   if type(opts) ~= 'table' then
-    errors[#errors + 1] = 'configuração deve ser uma tabela, recebido ' .. type(opts)
+    errors[#errors + 1] = 'configuração deve ser uma tabela, recebido '
+      .. ({ string = 'texto', number = 'número', boolean = 'booleano' })[type(opts)] or type(opts)
     return config, errors
   end
   for key, value in pairs(opts) do
@@ -97,10 +98,12 @@ function M.validate(opts)
     if not rule then
       errors[#errors + 1] = ('opção desconhecida ignorada: %s'):format(tostring(key))
     elseif type(value) ~= rule.type then
+      local type_names = { string = 'texto', number = 'número',
+        boolean = 'booleano', table = 'tabela' }
       errors[#errors + 1] = ('opção %s deve ser %s, recebido %s; usando padrão %s'):format(
         key,
-        rule.type,
-        type(value),
+        type_names[rule.type] or rule.type,
+        type_names[type(value)] or type(value),
         vim.inspect(M.defaults[key])
       )
     elseif rule.type == 'number'
@@ -109,7 +112,7 @@ function M.validate(opts)
       errors[#errors + 1] = ('opção %s deve ser número inteiro finito: %s; usando padrão %s'):format(
         key, vim.inspect(value), vim.inspect(M.defaults[key]))
     elseif rule.type == 'string' and value:find('%c') then
-      errors[#errors + 1] = ('opção %s contém carátere de controle; usando padrão %s'):format(
+      errors[#errors + 1] = ('opção %s contém caractere de controle; usando padrão %s'):format(
         key, vim.inspect(M.defaults[key]))
     elseif rule.min and (value < rule.min or value > rule.max) then
       errors[#errors + 1] = ('opção %s fora do intervalo %d-%d: %s; usando padrão %s'):format(
@@ -122,7 +125,7 @@ function M.validate(opts)
     elseif rule.values and not rule.values[value] then
       local allowed = vim.tbl_keys(rule.values)
       table.sort(allowed)
-      errors[#errors + 1] = ('opção %s invalida: %s (esperado %s); usando padrão %s'):format(
+      errors[#errors + 1] = ('opção %s inválida: %s (esperado %s); usando padrão %s'):format(
         key,
         vim.inspect(value),
         table.concat(allowed, '|'),
@@ -146,7 +149,7 @@ function M.validate(opts)
   return config, errors
 end
 
---- Le <stdpath config>/grandoj.lua, se existir. E código do próprio
+--- Lê <stdpath config>/grandoj.lua, se existir. É código do próprio
 --- usuário, na pasta dele, como o init.lua; erro vira diagnóstico.
 ---@return table|nil opts, string|nil err
 function M.load_user_file()
