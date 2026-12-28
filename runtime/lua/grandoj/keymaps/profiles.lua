@@ -40,7 +40,9 @@ local function intellij_bindings(hybrid)
     binding('grandoj.buffer.next', { '<C-Tab>', '<A-Right>' }, NIV, { ',]' }),
     binding('grandoj.buffer.previous', { '<C-S-Tab>', '<A-Left>' }, NIV, { ',[' }),
     -- Navegação e código (tabela da seção 4 do README)
-    binding('grandoj.palette.open', { '<C-S-a>', '<F4>' }, NIV, { ',a', ',s' }),
+    binding('grandoj.palette.open', { '<C-S-a>' }, NIV, { ',a' }),
+    binding('grandoj.search.everywhere', { '<F4>' }, NIV, { ',s' }),
+    binding('grandoj.search.replace_project', { '<C-S-h>' }, NIV, { ',h' }),
     binding('grandoj.search.open_file', { '<C-S-n>' }, NIV, { ',f' }),
     binding('grandoj.search.project', { '<C-S-f>' }, NIV, { ',g' }),
     binding('grandoj.search.recent', { '<C-e>' }, NIV, { ',r' }),

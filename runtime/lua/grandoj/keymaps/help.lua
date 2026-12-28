@@ -55,13 +55,13 @@ function M.lines()
     out[#out + 1] = ('%-14s %s%s%s'):format(keys, desc, fallback, state)
   end
   out[#out + 1] = ''
-  out[#out + 1] = 'Semantica de teclas sensiveis:'
+  out[#out + 1] = 'Semântica de teclas sensíveis:'
   out[#out + 1] = '  Ctrl+C copia a seleção no Visual; em Insert/Normal e no terminal integrado não e interceptado.'
   out[#out + 1] = '  Ctrl+V cola em Insert (e no Visual do perfil IntelliJ; no hibrido o bloco Visual nativo fica).'
   out[#out + 1] = '  Ctrl+Z desfaz; Ctrl+Shift+Z ou ,z refaz. Ctrl+S salva (se o terminal travar com'
   out[#out + 1] = '  controle de fluxo XON/XOFF, desative-o no terminal ou use :w).'
   out[#out + 1] = '  Shift duas vezes não é detectável na maioria dos terminais e não é prometido:'
-  out[#out + 1] = '  use F4 ou ,s para a paleta (pesquisa universal e a GJ07).'
+  out[#out + 1] = '  use F4 ou ,s para a pesquisa universal (arquivos, conteúdo, ações e recentes).'
   out[#out + 1] = '  macOS: Command normalmente não chega a um TUI; os perfis usam Ctrl/Alt como no Linux'
   out[#out + 1] = '  (não validado em Mac).'
   out[#out + 1] = ''

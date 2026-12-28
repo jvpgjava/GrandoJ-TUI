@@ -26,6 +26,8 @@ function M.report()
   else
     lines[#lines + 1] = 'configuração: ok'
   end
+  lines[#lines + 1] = 'busca de conteúdo: '
+    .. (vim.fn.executable('rg') == 1 and 'ripgrep' or 'fallback interno limitado (ripgrep ausente)')
   lines[#lines + 1] = 'ferramentas no PATH:'
   for _, tool in ipairs(tools) do
     local found = vim.fn.executable(tool) == 1

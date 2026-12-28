@@ -15,6 +15,9 @@ M.defaults = {
   bottom_height = 10,
   layout_restore = true,
   explorer_show_hidden = false,
+  search_show_hidden = false,
+  search_limit = 200,
+  search_timeout_ms = 10000,
   -- Remapeamento por ID de ação: 'grandoj.editor.save' = '<C-s>'
   -- troca as teclas, false remove os atalhos da ação no perfil.
   keybindings = {},
@@ -32,6 +35,9 @@ local schema = {
   bottom_height = { type = 'number', min = 4, max = 20 },
   layout_restore = { type = 'boolean' },
   explorer_show_hidden = { type = 'boolean' },
+  search_show_hidden = { type = 'boolean' },
+  search_limit = { type = 'number', min = 10, max = 2000 },
+  search_timeout_ms = { type = 'number', min = 500, max = 60000 },
   keybindings = { type = 'table' },
 }
 

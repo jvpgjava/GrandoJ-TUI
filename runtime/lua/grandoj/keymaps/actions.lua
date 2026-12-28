@@ -143,27 +143,6 @@ local function goto_line(args)
   return 'aguardando linha'
 end
 
-local function recent_files()
-  local files = {}
-  for _, path in ipairs(vim.v.oldfiles or {}) do
-    if vim.fn.filereadable(path) == 1 then
-      files[#files + 1] = path
-    end
-    if #files >= 30 then
-      break
-    end
-  end
-  if #files == 0 then
-    return notify('nenhum arquivo recente ainda')
-  end
-  vim.ui.select(files, { prompt = 'Arquivos recentes' }, function(choice)
-    if choice then
-      vim.cmd('edit ' .. vim.fn.fnameescape(choice))
-    end
-  end)
-  return #files
-end
-
 local function unavailable(id, description, capability, phase)
   return {
     id = id,
@@ -203,11 +182,16 @@ function M.register_all()
     { 'grandoj.editor.goto_line', 'Ir para a linha', goto_line },
     { 'grandoj.buffer.next', 'Próximo buffer', function() return pcall(vim.cmd, 'bnext') end },
     { 'grandoj.buffer.previous', 'Buffer anterior', function() return pcall(vim.cmd, 'bprevious') end },
-    { 'grandoj.search.open_file', 'Abrir arquivo por nome (nativo :find, universal na GJ07)',
-      function() feed('<Esc>:find ') return true end },
-    { 'grandoj.search.project', 'Pesquisar texto no projeto (nativo :grep, universal na GJ07)',
-      function() feed('<Esc>:grep ') return true end },
-    { 'grandoj.search.recent', 'Arquivos recentes', recent_files },
+    { 'grandoj.search.everywhere', 'Pesquisa universal (arquivos, conteúdo, ações, recentes)',
+      function() return require('grandoj.ui.search').open('everywhere') end },
+    { 'grandoj.search.open_file', 'Abrir arquivo por nome (pesquisa universal)',
+      function() return require('grandoj.ui.search').open('files') end },
+    { 'grandoj.search.project', 'Pesquisar texto no projeto (pesquisa universal)',
+      function() return require('grandoj.ui.search').open('content') end },
+    { 'grandoj.search.recent', 'Arquivos recentes (pesquisa universal)',
+      function() return require('grandoj.ui.search').open('recents') end },
+    { 'grandoj.search.replace_project', 'Substituir no projeto com confirmação por arquivo',
+      function() return require('grandoj.ui.search').replace_prompt() end },
     { 'grandoj.code.declaration', 'Ir para a declaração (LSP ou gd nativo)', function()
       if lsp_client() then
         vim.lsp.buf.definition()

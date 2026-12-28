@@ -26,7 +26,7 @@ describe('GrandoJ TUI GJ05', function()
     eq('intellij', lua([[return require('grandoj.keymaps.registry').current()]]))
     eq('GrandoJ: Salvar arquivo',
       lua([[return vim.fn.maparg('<C-s>', 'i', false, true).desc]]))
-    eq('GrandoJ: Abrir arquivo por nome (nativo :find, universal na GJ07)',
+    eq('GrandoJ: Abrir arquivo por nome (pesquisa universal)',
       lua([[return vim.fn.maparg(',f', 'n', false, true).desc]]))
     eq('', lua([[return vim.fn.maparg('<leader>e', 'n')]]))
     eq(0, lua([[return #require('grandoj.keymaps.registry').conflicts()]]))
