@@ -10,6 +10,9 @@ M.known = {
   jdtls = {
     cmd = { 'jdtls' },
     filetypes = { 'java' },
+    -- o jdtls importa e constrói o projeto: só em workspace
+    -- confiável; a configuração completa vem de grandoj.java
+    requires_trust = true,
     install = 'instale o Eclipse JDT LS e deixe o comando jdtls no PATH',
   },
   typescript = {
@@ -208,41 +211,63 @@ function M.maybe_start(bufnr)
   local names = vim.tbl_keys(servers)
   table.sort(names)
   local absent = nil
+  local blocked = nil
   for _, server_name in ipairs(names) do
     local spec = servers[server_name]
     if vim.tbl_contains(spec.filetypes or {}, filetype) then
-      if spec.from_project and not trust.is_trusted(root) then
-        set_status(server_name, root, 'bloqueado',
-          'servidor do projeto em workspace não confiável; use :GrandoJTrust allow')
-        return nil, 'bloqueado'
-      end
-      local binary = spec.cmd and spec.cmd[1]
-      if not binary or vim.fn.executable(binary) ~= 1 then
-        -- Ausente não bloqueia outro servidor disponível para o
-        -- mesmo filetype; o diagnóstico fica registrado.
-        local hint = spec.install or ('instale o servidor ' .. server_name .. ' e deixe-o no PATH')
-        set_status(server_name, root, 'ausente', hint)
-        absent = absent or { name = server_name, hint = hint }
+      if (spec.from_project or spec.requires_trust) and not trust.is_trusted(root) then
+        -- bloqueado não impede outro servidor disponível para o
+        -- mesmo filetype; o diagnóstico fica registrado
+        local detail = spec.from_project
+          and 'servidor do projeto em workspace não confiável; use :GrandoJTrust allow'
+          or 'servidor que importa/constrói o projeto só roda em workspace'
+            .. ' confiável; use :GrandoJTrust allow'
+        set_status(server_name, root, 'bloqueado', detail)
+        blocked = blocked or server_name
       else
-        set_status(server_name, root, 'iniciando', table.concat(spec.cmd, ' '))
-        local client_id = vim.lsp.start({
-          name = server_name,
-          cmd = spec.cmd,
-          root_dir = root,
-          capabilities = vim.lsp.protocol.make_client_capabilities(),
-          on_attach = on_attach,
-          on_exit = function(code)
-            set_status(server_name, root, code == 0 and 'parado' or 'falhou',
-              'código de saída ' .. tostring(code))
-          end,
-        }, { bufnr = bufnr })
-        if not client_id then
-          set_status(server_name, root, 'falhou', 'vim.lsp.start recusou o servidor')
-          return nil, 'falhou'
+        local binary = spec.cmd and spec.cmd[1]
+        if not binary or vim.fn.executable(binary) ~= 1 then
+          -- Ausente não bloqueia outro servidor disponível para o
+          -- mesmo filetype; o diagnóstico fica registrado.
+          local hint = spec.install or ('instale o servidor ' .. server_name .. ' e deixe-o no PATH')
+          set_status(server_name, root, 'ausente', hint)
+          absent = absent or { name = server_name, hint = hint }
+        else
+          local cmd, settings, init_options, cmd_env =
+            spec.cmd, spec.settings, spec.init_options, spec.cmd_env
+          if server_name == 'jdtls' and not spec.from_project
+              and not spec.settings then
+            local jdtls = require('grandoj.java').jdtls_config(root)
+            cmd = spec.cmd[1] == 'jdtls' and jdtls.cmd or spec.cmd
+            settings, init_options, cmd_env =
+              jdtls.settings, jdtls.init_options, jdtls.cmd_env
+          end
+          set_status(server_name, root, 'iniciando', table.concat(cmd, ' '))
+          local client_id = vim.lsp.start({
+            name = server_name,
+            cmd = cmd,
+            cmd_env = cmd_env,
+            settings = settings,
+            init_options = init_options,
+            root_dir = root,
+            capabilities = vim.lsp.protocol.make_client_capabilities(),
+            on_attach = on_attach,
+            on_exit = function(code)
+              set_status(server_name, root, code == 0 and 'parado' or 'falhou',
+                'código de saída ' .. tostring(code))
+            end,
+          }, { bufnr = bufnr })
+          if not client_id then
+            set_status(server_name, root, 'falhou', 'vim.lsp.start recusou o servidor')
+            return nil, 'falhou'
+          end
+          return client_id, 'iniciando'
         end
-        return client_id, 'iniciando'
       end
     end
+  end
+  if blocked and not absent then
+    return nil, 'bloqueado'
   end
   if absent then
     local key = absent.name .. '@' .. root
