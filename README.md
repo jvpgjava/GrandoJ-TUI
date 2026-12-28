@@ -6,28 +6,66 @@
 
 <p align="center"><strong>Your terminal. Your IDE.</strong></p>
 
-<p align="center">Uma IDE de terminal leve, com os atalhos de quem vem do IntelliJ e a eficiência de quem vive no Neovim.</p>
+<p align="center"><strong>Uma IDE completa que roda inteiramente no terminal — com os atalhos de quem vem do IntelliJ, a eficiência de quem vive no Neovim e leveza para PC fraco.</strong></p>
 
 <p align="center">
-  <img alt="Base Neovim v0.13.0" src="https://img.shields.io/badge/base-Neovim_v0.13.0-14532D?style=flat-square" />
-  <img alt="C" src="https://img.shields.io/badge/n%C3%BAcleo-C-14532D?style=flat-square" />
-  <img alt="Lua" src="https://img.shields.io/badge/extens%C3%B5es-Lua-14532D?style=flat-square" />
+  <a href="https://github.com/jvpgjava/GrandoJ-TUI/releases/latest"><img alt="Release mais recente" src="https://img.shields.io/github/v/release/jvpgjava/GrandoJ-TUI?style=flat-square&color=14532D&label=release" /></a>
+  <a href="https://github.com/jvpgjava/GrandoJ-TUI/actions/workflows/release.yml"><img alt="Build e release" src="https://github.com/jvpgjava/GrandoJ-TUI/actions/workflows/release.yml/badge.svg" /></a>
   <img alt="Linux, Windows e macOS" src="https://img.shields.io/badge/Linux%20%7C%20Windows%20%7C%20macOS-14532D?style=flat-square" />
+  <img alt="Base Neovim v0.13.0" src="https://img.shields.io/badge/base-Neovim_v0.13.0-14532D?style=flat-square" />
+  <a href="LICENSE.txt"><img alt="Licenças" src="https://img.shields.io/badge/licen%C3%A7as-LICENSE.txt-14532D?style=flat-square" /></a>
 </p>
 
-## Sobre
+<p align="center">
+  <a href="#sobre-o-projeto">Sobre</a> ·
+  <a href="#como-o-grandoj-ajuda-no-dia-a-dia">No dia a dia</a> ·
+  <a href="#leveza-medida">Leveza</a> ·
+  <a href="#instalação">Instalação</a> ·
+  <a href="#primeiros-passos">Primeiros passos</a> ·
+  <a href="#arquitetura-e-detalhes-técnicos">Arquitetura</a> ·
+  <a href="#limitações">Limitações</a>
+</p>
+
+---
+
+## Sobre o Projeto
 
 Quem programa em Java ou Angular costuma morar numa IDE pesada: ela conhece o projeto inteiro, refatora com segurança, roda o teste certo com um atalho — e cobra isso em memória, tempo de abertura e uma janela que só funciona no desktop. Quem vai pro terminal ganha leveza e perde quase tudo isso: os atalhos mudam, a navegação vira caça ao arquivo e montar uma configuração decente vira um projeto paralelo.
 
 O GrandoJ TUI existe para fechar essa conta. É uma IDE que roda **inteiramente no terminal** — inclusive por SSH e dentro do tmux — construída como fork real do código-fonte do [Neovim](https://github.com/neovim/neovim), não como configuração, wrapper ou coleção de plugins. O perfil de atalhos padrão é o familiar ao IntelliJ IDEA (`Ctrl+Shift+N` para abrir arquivo, `Alt+Enter` para correções rápidas, `Shift+F6` para renomear), sem desativar a edição modal: `Esc`, `:w`, `dd`, macros e comandos Ex continuam funcionando, e quem prefere pode trocar para o perfil Vim ou híbrido.
 
+| | IDE de desktop | Editor de terminal cru | GrandoJ TUI |
+|---|---|---|---|
+| Conhece o projeto (LSP, refatoração, testes) | Sim | Só montando na mão | Sim, pronto |
+| Atalhos do IntelliJ | Sim | Não | Sim, é o padrão |
+| Roda por SSH/tmux | Não | Sim | Sim |
+| Abertura e memória | Segundos, centenas de MB | Instantâneo, poucos MB | ~33 ms, ~15 MiB medidos |
+| PC fraco | Sofre | Roda | Roda, com modo Lite |
+
 A prioridade é Java/Spring Boot e Angular/TypeScript, depois Kotlin e as demais linguagens — sempre pelos servidores LSP e pelas ferramentas do próprio projeto, acionados sob demanda. Abrir um arquivo de texto não sobe JDK, Node nem servidor nenhum. Sem conta, sem telemetria obrigatória, sem Electron, sem navegador embarcado: o editor é um binário nativo com runtime próprio, feito para máquina modesta e para quem trabalha longe da própria mesa.
 
 O GrandoJ TUI é criado e mantido por **João Vitor Prestes Grando**, engenheiro de software.
 
-> **Estado do projeto:** em desenvolvimento ativo, versão `0.1.0-dev`. O que está descrito abaixo como funcional existe e é testado; o que ainda não existe está declarado nas limitações, sem promessa antecipada.
+> **Estado do projeto:** em desenvolvimento ativo, versão `0.1.0-dev`. O que está descrito abaixo como funcional existe e é testado; o que ainda não existe está declarado nas [limitações](#limitações), sem promessa antecipada.
 
-## O que ele faz hoje
+---
+
+## Como o GrandoJ ajuda no dia a dia
+
+- **Você não reaprende a editar**: atalhos do IntelliJ por padrão, perfis Vim e híbrido a um comando de distância (`:GrandoJKeymap`), ajuda de atalhos e conflitos, e mapeamento seu nunca sobrescrito.
+- **O projeto inteiro a um atalho**: pesquisa universal para arquivos, conteúdo, ações, buffers e recentes numa entrada só, com preview; substituir no projeto só com preview e confirmação por arquivo.
+- **Explorador que responde ao mouse**: clicar expande pasta e abre arquivo, com root por marcadores, gitignore respeitado, status Git por arquivo e teclado completo para quem não tira a mão dele.
+- **Inteligência de código de verdade**: LSP com declaração, referências, renomear multifile com preview, formatar, correções rápidas, hover, símbolos e diagnósticos no painel de problemas — servidor só sobe se já estiver instalado, sem download silencioso.
+- **Java e Spring sem sair do terminal**: Maven/Gradle multi-módulo, endpoints e beans navegáveis, classe↔teste, criar tipo com pacote correto, perfis de `application.properties/yml` e tarefas com filtro por classe e método.
+- **Angular, Kotlin e o resto**: componente↔template/estilo/teste, rotas, `tsconfig paths`, source sets KMP, e suporte a Go, Python, Rust, C/C++, C#, PHP, Ruby e Scala pelas ferramentas de cada projeto.
+- **Rodar, testar e depurar no mesmo lugar**: terminal integrado, tarefas descobertas automaticamente (Maven, Gradle, npm, Make, Cargo, Go, pytest, Compose), erros clicáveis para arquivo:linha, painel de testes e depuração DAP com breakpoints persistidos.
+- **Git sem trocar de janela**: status, diff por hunk com stage/unstage, commit, log, branches, stash, blame e histórico — fetch, pull e push só por ação explícita, com a credencial do seu Git.
+- **Qualquer arquivo do projeto abre direito**: `.properties`, `.env`, YAML de CI e compose, `Dockerfile`, `Jenkinsfile`, Terraform, TOML, XML, SQL, Markdown e dezenas de outros formatos com destaque e comentário corretos. Valor de `.env` nunca vai para log e pode ficar mascarado na tela.
+- **Abrir repositório de estranho não executa código dele**: workspace nasce não confiável; tarefa, script, binário do projeto e servidor que constrói o projeto só rodam depois da sua aprovação explícita e revogável (`:GrandoJTrust`).
+
+---
+
+## Destaques por área
 
 - **Atalhos do IntelliJ, Vim e híbrido** — três perfis sobre um registro de ações independente da tecla: salvar, desfazer, copiar/colar, duplicar e excluir linha, comentar, buscar, paleta de ações, pesquisa universal, declaração, referências, renomear com preview e correções rápidas. Troca de perfil sem reiniciar (`:GrandoJKeymap`), ajuda de atalhos e conflitos, remapeamento sem editar internos e mapeamento do usuário nunca sobrescrito.
 - **Layout de IDE no terminal** — explorador de projeto, abas de buffers, statusline própria, painel inferior com terminal, problemas, tarefas, painel Java e painel Git, paleta flutuante de ações, temas escuro e claro originais com o verde da logo, tela de abertura `GJ_` e layout que se adapta de 80×24 a telas largas.
@@ -46,6 +84,8 @@ O GrandoJ TUI é criado e mantido por **João Vitor Prestes Grando**, engenheiro
 - **Segurança por padrão** — workspace nasce não confiável: abrir um repositório não executa código dele. Tarefa, depuração, script, binário do projeto (wrapper, `node_modules/.bin`, prettier local), servidor configurado pelo projeto e servidor conhecido que importa/constrói o projeto (JDT LS, Angular, TypeScript, rust-analyzer, Metals, entre outros) só rodam depois de aprovação explícita e revogável (`:GrandoJTrust`); symlink ou alias não contorna a decisão. Nem o Git escapa: em repositório não confiável, hooks, fsmonitor, pager, diff externo, filtros, credential helper, `sshCommand` e transporte `ext::` apontados pelo `.git/config` do projeto são neutralizados. Nome de arquivo, branch e saída de processo com sequência ANSI ou caractere de controle são exibidos como dado inofensivo, valor de `.env` é mascarado em busca/preview/comando exibido e o estado do editor (sessão, recentes, histórico) é gravado privado e de forma atômica. Configuração inválida — do usuário ou do projeto — vira diagnóstico com fallback, não editor quebrado nem execução silenciosa.
 - **Leve para PC fraco, com modo Lite** — módulos de linguagem, Git, debug, tarefas, terminal e painéis carregam sob demanda: abrir um texto não sobe nada disso. O modo Lite (`mode = 'lite'`) desliga LSP automático, Tree-sitter, plugins, tela de abertura e restauração de layout, mantendo edição, atalhos, busca e explorador sob demanda — e nunca desliga confiança de workspace, swap/undo ou confirmações. Arquivo grande ou minificado degrada destaque/LSP com aviso, sem travar a edição. Os números medidos estão em [Leveza medida](#leveza-medida).
 
+---
+
 ## Leveza medida
 
 Medições na máquina de desenvolvimento do projeto, build `RelWithDebInfo`, cache quente, sem LSP, mediana de 30 aberturas headless — reproduzíveis com `python3 scripts/grandoj/benchmark.py`:
@@ -62,6 +102,8 @@ Medições na máquina de desenvolvimento do projeto, build `RelWithDebInfo`, ca
 O orçamento é regressivo: o script de benchmark sai com erro se algum cenário estourar. Servidor de linguagem pesado (JDT LS, Angular) consome o que consome — o orçamento vale para o editor sem LSP, e o `:GrandoJPerf` mostra limites, módulos carregados e buffers degradados.
 
 Limites que seguram máquina fraca e repositório grande, todos configuráveis: arquivo acima de 2 MiB, 100 mil linhas ou linha acima de 10 mil bytes (minificado) abre sem destaque/Tree-sitter/LSP/pares automáticos, com aviso — edição, busca no buffer, undo e swap normais. Explorador lista até 2.000 entradas e declara o corte; busca de conteúdo para no limite de resultados (padrão 200) com timeout e cancelamento, sem guardar a saída inteira do ripgrep na memória. Nada é baixado ou instalado sem consentimento.
+
+---
 
 ## Instalação
 
@@ -95,29 +137,25 @@ tar -xzf grandoj-macos-arm64.tar.gz
 grandoj --version
 ```
 
-O binário macOS ainda não é assinado/notarizado: na primeira execução o Gatekeeper pode pedir confirmação em Ajustes do Sistema → Privacidade e Segurança.
+Os pacotes ainda não são assinados: no macOS o Gatekeeper pode pedir confirmação em Ajustes do Sistema → Privacidade e Segurança na primeira execução, e no Windows o SmartScreen pode avisar.
 
 Instalar de novo por cima é seguro (idempotente) e serve como atualização manual: baixe o pacote novo, confira o checksum e instale; para voltar, instale o pacote anterior do mesmo jeito. Não há atualização automática silenciosa. Os pacotes Linux são gerados de forma reproduzível por `scripts/grandoj/package.sh`; o pipeline Jenkins do projeto (`Jenkinsfile`) valida build, testes, pacote e smoke de instalação limpa no Linux e arquiva o artefato dele, enquanto a publicação multiplataforma é do GitHub Actions (`.github/workflows/release.yml`). AppImage não é oferecido por enquanto: a ferramenta oficial não vem nas distribuições e o projeto não baixa nada por você.
 
 A versão tem fonte única no arquivo [`VERSION`](VERSION): binário, camada Lua, pacotes e [`CHANGELOG.md`](CHANGELOG.md) leem ou conferem o mesmo valor, e a tag de cada release acrescenta o número sequencial da publicação (ex. `v0.1.0-dev.42`). O `--version` mostra também a base Neovim.
 
-## Como compilar e rodar
+---
 
-Pré-requisitos de build conforme o [`BUILD.md`](BUILD.md) (compilador C, CMake e Make ou Ninja; em Linux, as dependências são compiladas pelo próprio build). Verificado em Ubuntu 24.04 x86_64 com GCC 13.3 e CMake 3.28:
+## Primeiros passos
 
 ```bash
-git clone https://github.com/jvpgjava/GrandoJ-TUI.git grandoj-tui
-cd grandoj-tui
-make -j2 CMAKE_BUILD_TYPE=RelWithDebInfo
-./build/bin/grandoj --version
-./build/bin/grandoj arquivo.java
-cmake --install build --prefix ~/.local
-~/.local/bin/grandoj .
+grandoj .                 # abre o projeto da pasta atual
+grandoj arquivo.java      # abre um arquivo
+grandoj --version         # versão do GrandoJ e da base Neovim
 ```
 
-O `--version` mostra as duas versões: `GrandoJ TUI 0.1.0-dev` e a base `NVIM v0.13.0`. A instalação coloca binário, runtime (`share/grandoj/runtime`), página de manual `grandoj.1`, entrada de desktop e ícone próprios — nada por cima do Neovim que você já usa. Configuração, dados, cache e estado ficam em diretórios próprios (`~/.config/grandoj` e equivalentes XDG), separados dos do Neovim; `NVIM_APPNAME` continua valendo como override deliberado. `--clean` e `-u NONE` abrem sem a camada IDE, como no upstream.
+Ao abrir um projeto novo, o workspace nasce **não confiável**: você navega, edita e busca normalmente, mas nada do projeto executa até você aprovar com `:GrandoJTrust`. Para conferir o que a sua máquina tem (JDK, servidores de linguagem, ferramentas) e o que falta, rode `:GrandoJHealth` — ele diz o que instalar, sem baixar nada sozinho.
 
-## Atalhos principais
+### Atalhos essenciais
 
 Perfil IntelliJ (padrão). As sequências com vírgula são alternativas de terminal e valem só em modo normal, para não interceptar digitação.
 
@@ -154,7 +192,7 @@ Além da tabela: desfazer `Ctrl+Z`, refazer `Ctrl+Shift+Z`, recortar/copiar/cola
 
 Nem toda combinação chega a todo terminal: terminais legados não distinguem várias combinações Ctrl/Shift, `Ctrl+S` pode sofrer controle de fluxo e tmux/SSH podem alterar sequências. Por isso toda ação importante tem alternativa, e a ajuda (`:GrandoJKeymap help`) mostra o que o seu terminal entrega. Depuração: `Shift+F9` inicia/continua, `Ctrl+F8` alterna breakpoint, `F8`/`F7`/`Shift+F8` fazem step over/into/out quando o adaptador da linguagem está instalado.
 
-## Comandos
+### Comandos
 
 | Comando | O que faz |
 |---|---|
@@ -176,6 +214,8 @@ Nem toda combinação chega a todo terminal: terminais legados não distinguem v
 | `:GrandoJConfig export\|import <arquivo>` | Configuração como dados |
 | `:GrandoJActions` | Todas as ações registradas |
 | `:GrandoJPerf [status\|lite\|modules]` | Orçamento, limites, modo Lite e módulos carregados |
+
+---
 
 ## Configuração
 
@@ -206,6 +246,8 @@ return {
 
 Tarefas e servidores definidos **pelo projeto** (`.grandoj/tasks.json`, `.grandoj/lsp.json`) só executam em workspace confiável.
 
+---
+
 ## Linguagens e formatos
 
 O editor não conhece cada framework ou biblioteca — quem conhece é o servidor da linguagem lendo os arquivos do projeto (`pom.xml`, `package.json`, `angular.json`, `Cargo.toml` e afins). O GrandoJ garante detecção, root por marcadores, destaque, comentário correto, tarefas e ativação automática do servidor conhecido quando ele já está instalado; quando falta, o `:GrandoJHealth` diz o que instalar, sem baixar nada sozinho.
@@ -226,7 +268,17 @@ O editor não conhece cada framework ou biblioteca — quem conhece é o servido
 | HTML/CSS/SCSS/JSON/YAML | Servidores conhecidos, formatar com prettier, validar JSON/YAML |
 | Configs e infra | `.properties`, `.env`, YAML de CI/compose, Dockerfile, Jenkinsfile, TOML, INI, XML, Terraform, shell, Makefile/CMake, SQL, GraphQL, Proto, HTTP, Markdown/AsciiDoc, CSV |
 
-## Arquitetura
+---
+
+## Arquitetura e Detalhes Técnicos
+
+O GrandoJ TUI é um **fork do código-fonte do Neovim**, organizado em núcleo herdado e camada IDE própria:
+
+| Parte | Stack | Responsabilidade |
+|---|---|---|
+| Núcleo do editor | C, libuv, Tree-sitter | TUI, buffers, edição modal, API `vim.*`, macros, undo/redo, RPC — compatibilidade com o ecossistema Neovim preservada |
+| Camada IDE | Lua, módulos sob demanda | Ações, keymaps, workspace e confiança, explorador, pesquisa, LSP, tarefas, terminal, Git, depuração e um módulo por linguagem com profundidade própria |
+| Distribuição | CMake, GitHub Actions, Jenkins | Build e testes nativos em Linux/Windows/macOS a cada merge, pacotes com checksum e release automática |
 
 O núcleo é o do Neovim em C, com TUI, API `vim.*`, buffers, macros, undo/redo e RPC preservados — compatibilidade com o ecossistema existente é requisito. A camada IDE vive em Lua, em módulos pequenos e carregados sob demanda: núcleo e registro de ações, keymaps, workspace e confiança, explorador, pesquisa, LSP, tarefas, terminal e um módulo por linguagem com profundidade própria. Menus, paleta, atalhos e testes chamam as mesmas ações pelo mesmo identificador.
 
@@ -234,19 +286,40 @@ Dois princípios atravessam o desenho. **Baixo consumo medido:** recurso pesado 
 
 Sem backend obrigatório, conta, telemetria, Electron, navegador embarcado, servidor web ou JVM para a interface. Linux, Windows e macOS com instalador a cada merge, gerado e testado em máquina nativa de cada sistema.
 
-## Limitações e próximos passos
+### Qualidade
+
+A suíte própria do GrandoJ cobre bootstrap e isolamento de diretórios, configuração e confiança de workspace, layout e temas, perfis de atalhos, explorador e clique, pesquisa universal, LSP com servidor de teste falando o protocolo de verdade, terminal e tarefas, Java/Spring, Angular/Kotlin e demais linguagens, Git integrado com repositório e remoto locais de teste, depuração DAP com adaptador de teste falando o protocolo e uma bateria de segurança/robustez: testes negativos de confiança e symlink, injeção ANSI/Ex/shell, fuzz de arquivos de configuração do projeto, segredo mascarado, plugin adulterado barrado pelo SHA-256, compatibilidade com plugin no estilo upstream e `--clean` intacto, contraste WCAG AA medido nos temas, modo ASCII sem Nerd Font, layout em 80×24 só com teclado e recuperação de sessão corrompida. São mais de noventa testes funcionais próprios sobre a infraestrutura de testes upstream, ao lado dos testes unitários e funcionais herdados da base. Defeito encontrado em sessão real de uso vira correção com captura de prova, não nota de rodapé.
+
+---
+
+## Limitações
 
 O que ainda não existe, declarado sem maquiagem:
 
+- **Uma tarefa por vez**: o painel de tarefas executa uma tarefa de cada vez; rodar build e testes em paralelo ainda não existe.
 - **Ecossistema de plugins** ainda pequeno: manifesto, permissões declaradas, SHA-256 conferido a cada carga e rollback existem, mas plugin continua sendo código Lua com acesso local total — permissões são contrato e transparência, não sandbox.
 - **Servidor de linguagem que só lê** (pyright, clangd e afins) pode iniciar sem confiança quando o binário já existe no PATH: ele lê os arquivos do projeto para diagnosticar, como em qualquer editor. Quem importa, constrói ou carrega código do projeto exige confiança, e download de schema JSON/YAML fica desligado.
 - **Distribuição**: cada merge publica instaladores Linux (tarball e `.deb`, testados instalando e removendo de verdade), Windows (zip) e macOS (tarball), compilados e com smoke test em máquina nativa de cada sistema. Ainda sem AppImage, sem assinatura/notarização de pacote e sem atualização automática — atualização é manual, com checksum conferido. Windows e macOS são o caminho mais novo: a prova contínua é a automação verde a cada merge, e uso real nessas plataformas ainda está amadurecendo.
 - Servidores de linguagem e parsers Tree-sitter além dos embarcados dependem do que você instalar — o editor diagnostica e instrui, nunca baixa sozinho. Alvos iOS de KMP compilam só em macOS com Xcode.
 - Reconhecimentos textuais (endpoints Spring, rotas Angular) têm limite declarado: constantes e montagens em runtime quem resolve é o servidor da linguagem.
 
-## Qualidade
+---
 
-A suíte própria do GrandoJ cobre bootstrap e isolamento de diretórios, configuração e confiança de workspace, layout e temas, perfis de atalhos, explorador e clique, pesquisa universal, LSP com servidor de teste falando o protocolo de verdade, terminal e tarefas, Java/Spring, Angular/Kotlin e demais linguagens, Git integrado com repositório e remoto locais de teste, depuração DAP com adaptador de teste falando o protocolo e uma bateria de segurança/robustez: testes negativos de confiança e symlink, injeção ANSI/Ex/shell, fuzz de arquivos de configuração do projeto, segredo mascarado, plugin adulterado barrado pelo SHA-256, compatibilidade com plugin no estilo upstream e `--clean` intacto, contraste WCAG AA medido nos temas, modo ASCII sem Nerd Font, layout em 80×24 só com teclado e recuperação de sessão corrompida. São mais de noventa testes funcionais próprios sobre a infraestrutura de testes upstream, ao lado dos testes unitários e funcionais herdados da base. Defeito encontrado em sessão real de uso vira correção com captura de prova, não nota de rodapé.
+## Desenvolvimento
+
+Pré-requisitos de build conforme o [`BUILD.md`](BUILD.md) (compilador C, CMake e Make ou Ninja; em Linux, as dependências são compiladas pelo próprio build). Verificado em Ubuntu 24.04 x86_64 com GCC 13.3 e CMake 3.28:
+
+```bash
+git clone https://github.com/jvpgjava/GrandoJ-TUI.git grandoj-tui
+cd grandoj-tui
+make -j2 CMAKE_BUILD_TYPE=RelWithDebInfo
+./build/bin/grandoj --version
+./build/bin/grandoj arquivo.java
+cmake --install build --prefix ~/.local
+~/.local/bin/grandoj .
+```
+
+O `--version` mostra as duas versões: `GrandoJ TUI 0.1.0-dev` e a base `NVIM v0.13.0`. A instalação coloca binário, runtime (`share/grandoj/runtime`), página de manual `grandoj.1`, entrada de desktop e ícone próprios — nada por cima do Neovim que você já usa. Configuração, dados, cache e estado ficam em diretórios próprios (`~/.config/grandoj` e equivalentes XDG), separados dos do Neovim; `NVIM_APPNAME` continua valendo como override deliberado. `--clean` e `-u NONE` abrem sem a camada IDE, como no upstream. Os testes próprios ficam em `test/functional/grandoj/` e rodam sobre a infraestrutura de testes upstream; o benchmark de leveza é `python3 scripts/grandoj/benchmark.py`.
 
 ## Origem do código
 
