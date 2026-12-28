@@ -38,6 +38,12 @@ M.defaults = {
   java_profiles = '',
   terminal_shell = '',
   terminal_scrollback = 10000,
+  -- Limites de performance (arquivo grande degrada destaque/LSP,
+  -- nunca edição; explorador corta e declara o corte)
+  large_file_bytes = 2 * 1024 * 1024,
+  large_file_lines = 100000,
+  long_line_bytes = 10000,
+  explorer_limit = 2000,
 }
 
 local schema = {
@@ -48,13 +54,13 @@ local schema = {
   theme = { type = 'string', values = { grandoj = true, ['grandoj-light'] = true, none = true } },
   splash = { type = 'boolean' },
   icons = { type = 'string', values = { unicode = true, ascii = true } },
-  sidebar_width = { type = 'number', min = 16, max = 48 },
-  bottom_height = { type = 'number', min = 4, max = 20 },
+  sidebar_width = { type = 'number', integer = true, min = 16, max = 48 },
+  bottom_height = { type = 'number', integer = true, min = 4, max = 20 },
   layout_restore = { type = 'boolean' },
   explorer_show_hidden = { type = 'boolean' },
   search_show_hidden = { type = 'boolean' },
-  search_limit = { type = 'number', min = 10, max = 2000 },
-  search_timeout_ms = { type = 'number', min = 500, max = 60000 },
+  search_limit = { type = 'number', integer = true, min = 10, max = 2000 },
+  search_timeout_ms = { type = 'number', integer = true, min = 500, max = 60000 },
   keybindings = { type = 'table' },
   lsp_enabled = { type = 'boolean' },
   lsp_servers = { type = 'table' },
@@ -63,11 +69,15 @@ local schema = {
   env_mask = { type = 'boolean' },
   snippets = { type = 'table' },
   tasks = { type = 'table' },
-  tasks_timeout_ms = { type = 'number', min = 0, max = 3600000 },
+  tasks_timeout_ms = { type = 'number', integer = true, min = 0, max = 3600000 },
   jdk_home = { type = 'string' },
   java_profiles = { type = 'string' },
   terminal_shell = { type = 'string' },
-  terminal_scrollback = { type = 'number', min = 100, max = 100000 },
+  terminal_scrollback = { type = 'number', integer = true, min = 100, max = 100000 },
+  large_file_bytes = { type = 'number', integer = true, min = 65536, max = 67108864 },
+  large_file_lines = { type = 'number', integer = true, min = 1000, max = 10000000 },
+  long_line_bytes = { type = 'number', integer = true, min = 500, max = 1000000 },
+  explorer_limit = { type = 'number', integer = true, min = 100, max = 20000 },
 }
 
 ---@param opts table|nil
@@ -93,6 +103,14 @@ function M.validate(opts)
         type(value),
         vim.inspect(M.defaults[key])
       )
+    elseif rule.type == 'number'
+        and (value ~= value or value == math.huge or value == -math.huge
+          or (rule.integer and value % 1 ~= 0)) then
+      errors[#errors + 1] = ('opção %s deve ser número inteiro finito: %s; usando padrão %s'):format(
+        key, vim.inspect(value), vim.inspect(M.defaults[key]))
+    elseif rule.type == 'string' and value:find('%c') then
+      errors[#errors + 1] = ('opção %s contém carátere de controle; usando padrão %s'):format(
+        key, vim.inspect(M.defaults[key]))
     elseif rule.min and (value < rule.min or value > rule.max) then
       errors[#errors + 1] = ('opção %s fora do intervalo %d-%d: %s; usando padrão %s'):format(
         key,
@@ -115,7 +133,15 @@ function M.validate(opts)
     end
   end
   if config.mode == 'lite' then
+    -- Lite desliga integração opcional por padrão; o que o usuário
+    -- ligou explicitamente na configuração continua valendo.
+    -- Proteções (confiança, swap/undo, confirmações) não entram aqui.
     config.optional_features = false
+    local explicit = type(opts) == 'table' and opts or {}
+    if explicit.splash == nil then config.splash = false end
+    if explicit.layout_restore == nil then config.layout_restore = false end
+    if explicit.lsp_enabled == nil then config.lsp_enabled = false end
+    if explicit.treesitter == nil then config.treesitter = false end
   end
   return config, errors
 end

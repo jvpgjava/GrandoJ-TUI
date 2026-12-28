@@ -138,12 +138,14 @@ function M.setup(cfg)
     group = group,
     desc = 'GrandoJ: Tree-sitter sob demanda e pares automáticos',
     callback = function(args)
-      if vim.bo[args.buf].buftype == '' then
+      if vim.bo[args.buf].buftype == ''
+          and not require('grandoj.perf').is_large(args.buf) then
         try_treesitter(args.buf)
         setup_pairs(args.buf)
-        if vim.bo[args.buf].filetype == 'dotenv' and config.env_mask then
-          require('grandoj.filetypes').mask_env(args.buf, true)
-        end
+      end
+      if vim.bo[args.buf].buftype == ''
+          and vim.bo[args.buf].filetype == 'dotenv' and config.env_mask then
+        require('grandoj.filetypes').mask_env(args.buf, true)
       end
     end,
   })
