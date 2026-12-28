@@ -176,7 +176,7 @@ function M.set_expanded(expanded)
   if type(expanded) == 'table' then
     for path, open in pairs(expanded) do
       if type(path) == 'string' and open == true
-          and inside_root(path) then
+          and require('grandoj.security').inside_root(M.root(), path) then
         clean[path] = true
       end
     end
@@ -424,32 +424,25 @@ function M.attach(buf, win)
   vim.keymap.set('n', '<CR>', function()
     M.open_at()
   end, opts)
-  -- Global: o primeiro clique com foco no editor também expande/abre,
-  -- sem exigir um clique só para focar a sidebar.
-  vim.keymap.set('n', '<LeftMouse>', function()
-    local pos = vim.fn.getmousepos()
-    if pos.winid == state.win and pos.line > 0 then
-      vim.schedule(function()
-        if state.win and vim.api.nvim_win_is_valid(state.win) then
-          vim.api.nvim_set_current_win(state.win)
-          vim.api.nvim_win_set_cursor(state.win, { pos.line, 0 })
-          M.open_at(pos.line)
-        end
-      end)
-      return ''
-    end
-    return '<LeftMouse>'
-  end, { expr = true, silent = true, desc = 'GrandoJ: clique no explorador' })
-  vim.keymap.set('n', '<2-LeftMouse>', function()
-    local pos = vim.fn.getmousepos()
-    if pos.winid == state.win and pos.line > 0 then
-      M.open_at(pos.line)
-    end
-  end, opts)
+  -- Roteador central: primeiro clique com foco no editor também
+  -- expande/abre, sem clique só para focar (ver ui/mouse.lua).
+  require('grandoj.ui.mouse').install()
+  -- clique: roteador central em ui/mouse.lua (primeiro clique age)
   vim.keymap.set('n', 'r', M.refresh, opts)
   vim.keymap.set('n', '.', M.toggle_hidden, opts)
   M.refresh()
   M.watch()
+end
+
+---@param pos table getmousepos()
+function M.click(pos)
+  if pos.winid == state.win and pos.line > 0
+      and vim.api.nvim_win_is_valid(state.win) then
+    vim.api.nvim_set_current_win(state.win)
+    local last = vim.api.nvim_buf_line_count(state.buf)
+    vim.api.nvim_win_set_cursor(state.win, { math.min(pos.line, last), 0 })
+    M.open_at(pos.line)
+  end
 end
 
 function M.detach()
@@ -458,7 +451,7 @@ function M.detach()
 end
 
 function M.teardown()
-  pcall(vim.keymap.del, 'n', '<LeftMouse>')
+  require('grandoj.ui.mouse').teardown()
   M.unwatch()
   state.buf, state.win, state.entries = nil, nil, {}
 end

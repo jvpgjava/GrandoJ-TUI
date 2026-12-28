@@ -15,16 +15,22 @@ function M.attach(buf)
   vim.keymap.set('n', '<CR>', function()
     M.activate()
   end, opts)
-  vim.keymap.set('n', '<LeftMouse>', function()
-    local pos = vim.fn.getmousepos()
-    if pos.line > 0 then
-      vim.api.nvim_win_set_cursor(0, { pos.line, 0 })
-      M.activate(pos.line)
-    end
-  end, opts)
+  -- clique: roteador central em ui/mouse.lua (primeiro clique age)
   vim.keymap.set('n', 'R', function()
     M.refresh()
   end, opts)
+end
+
+---@param pos table getmousepos()
+function M.click(pos)
+  if pos.line > 0 and state.buf and vim.api.nvim_buf_is_valid(state.buf)
+      and pos.line <= vim.api.nvim_buf_line_count(state.buf) then
+    if vim.api.nvim_win_is_valid(pos.winid) then
+      vim.api.nvim_set_current_win(pos.winid)
+      vim.api.nvim_win_set_cursor(pos.winid, { pos.line, 0 })
+    end
+    M.activate(pos.line)
+  end
 end
 
 function M.refresh()

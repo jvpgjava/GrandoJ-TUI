@@ -293,6 +293,7 @@ function M.open_selected()
   end
   local query, scope = state.query, state.scope
   M.close()
+  vim.cmd('stopinsert')
   require('grandoj.search').record_history(query, scope)
   if item.kind == 'action' then
     local ok, err = require('grandoj.core.actions').run(item.action_id, {
@@ -333,6 +334,19 @@ end
 
 ---@param scope string|nil everywhere|files|content|actions|recents
 ---@param query string|nil consulta inicial
+---@param pos table getmousepos()
+function M.click(pos)
+  if pos.winid == state.results_win and pos.line > 0 then
+    for index, line in pairs(state.line_of or {}) do
+      if line == pos.line then
+        state.selected = index
+        M.open_selected()
+        return
+      end
+    end
+  end
+end
+
 function M.open(scope, query)
   M.close()
   state.scope = scopes[scope] and scope or 'everywhere'
@@ -459,18 +473,7 @@ function M.open(scope, query)
   end, ropts)
   vim.keymap.set('n', '<Esc>', M.close, ropts)
   vim.keymap.set('n', 'q', M.close, ropts)
-  vim.keymap.set('n', '<LeftMouse>', function()
-    local pos = vim.fn.getmousepos()
-    if pos.winid == state.results_win and pos.line > 0 then
-      for index, line in pairs(state.line_of or {}) do
-        if line == pos.line then
-          state.selected = index
-          M.open_selected()
-          return
-        end
-      end
-    end
-  end, ropts)
+  -- clique: roteador central em ui/mouse.lua (primeiro clique age)
 
   vim.api.nvim_set_current_win(state.input_win)
   vim.cmd('startinsert!')

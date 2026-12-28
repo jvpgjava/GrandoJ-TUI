@@ -113,13 +113,7 @@ function M.open()
   render()
   local opts = { buffer = state.buf, silent = true, nowait = true }
   vim.keymap.set('n', '<CR>', run_selected, opts)
-  vim.keymap.set('n', '<LeftMouse>', function()
-    local pos = vim.fn.getmousepos()
-    if pos.winid == state.win and pos.line > 0 then
-      vim.api.nvim_win_set_cursor(state.win, { pos.line, 0 })
-      run_selected()
-    end
-  end, opts)
+  -- clique: roteador central em ui/mouse.lua (primeiro clique age)
   vim.keymap.set('n', '<Esc>', close, opts)
   -- Digitar filtra de verdade: cada tecla imprimível entra no
   -- filtro (o buffer é somente leitura; nada vaza nem dá E21).
@@ -150,6 +144,16 @@ function M.open()
   end, opts)
   vim.api.nvim_win_set_cursor(state.win, { 2, 0 })
   return state.win
+end
+
+---@param pos table getmousepos()
+function M.click(pos)
+  if state.win and pos.winid == state.win and pos.line > 0
+      and vim.api.nvim_win_is_valid(state.win) then
+    local last = vim.api.nvim_buf_line_count(state.buf)
+    vim.api.nvim_win_set_cursor(state.win, { math.min(pos.line, last), 0 })
+    run_selected()
+  end
 end
 
 function M.close()

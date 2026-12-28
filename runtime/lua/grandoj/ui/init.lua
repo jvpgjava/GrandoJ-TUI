@@ -348,6 +348,9 @@ function M.setup(config)
   end
   _G.grandoj_statusline = layout.statusline
   _G.grandoj_toolbar_click = layout.toolbar_click
+  _G.grandoj_bottom_click = layout.bottom_click
+  _G.grandoj_breadcrumb_click = layout.breadcrumb_click
+  require('grandoj.ui.mouse').install()
   -- intro do Neovim upstream nunca aparece (Lite incluso)
   vim.opt.shortmess:append('I')
   vim.o.showtabline = 2

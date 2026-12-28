@@ -272,11 +272,6 @@ function M.open_strip()
     vim.keymap.set('n', '<CR>', activate,
       { buffer = state.strip_buf, silent = true,
         desc = 'GrandoJ: abrir ferramenta' })
-    vim.keymap.set('n', '<LeftMouse>', function()
-      vim.cmd([[execute "normal! \<LeftMouse>"]])
-      activate()
-    end, { buffer = state.strip_buf, silent = true,
-      desc = 'GrandoJ: abrir ferramenta com clique' })
   end
   vim.cmd('topleft vertical 6split')
   state.strip_win = vim.api.nvim_get_current_win()
@@ -293,6 +288,14 @@ function M.open_strip()
     .. 'EndOfBuffer:GrandoJToolWindowBar'
   M.refresh_strip()
   return state.strip_win
+end
+
+---@param pos table getmousepos()
+function M.strip_click(pos)
+  local id = strip_item_at_line(pos.line)
+  if id then
+    M.strip_activate(id)
+  end
 end
 
 function M.close_strip()
@@ -420,12 +423,7 @@ local function panel_buffer(panel)
     end
     if panel == 'problemas' then
       vim.keymap.set('n', '<CR>', function()
-        local item = problemas_items[vim.api.nvim_win_get_cursor(0)[1]]
-        if item then
-          M.focus_editor()
-          vim.api.nvim_win_set_buf(0, item.bufnr)
-          vim.api.nvim_win_set_cursor(0, { item.lnum + 1, item.col })
-        end
+        M.problemas_click({ line = vim.api.nvim_win_get_cursor(0)[1] })
       end, { buffer = buf, desc = 'GrandoJ: ir ao problema' })
     end
   end
@@ -458,6 +456,16 @@ local function refresh_problemas()
   vim.bo[buf].modifiable = true
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
   vim.bo[buf].modifiable = false
+end
+
+---@param pos table getmousepos() ou { line = n }
+function M.problemas_click(pos)
+  local item = problemas_items[pos.line]
+  if item then
+    M.focus_editor()
+    vim.api.nvim_win_set_buf(0, item.bufnr)
+    vim.api.nvim_win_set_cursor(0, { item.lnum + 1, item.col })
+  end
 end
 
 local bottom_winbar
@@ -542,7 +550,7 @@ local panel_labels = {
 bottom_winbar = function(active)
   local ic = icons()
   local parts = {}
-  for _, panel in ipairs(panels) do
+  for index, panel in ipairs(panels) do
     local meta = panel_labels[panel]
     local label = ic[meta[1]] .. ' ' .. meta[2]
     local panel_width = valid_win(state.bottom_win)
@@ -556,11 +564,9 @@ bottom_winbar = function(active)
         label = ic[meta[1]] .. ' ' .. short
       end
     end
-    if panel == active then
-      parts[#parts + 1] = '%#GrandoJPanelTitle# ' .. label .. ' %*'
-    else
-      parts[#parts + 1] = '%#GrandoJMuted# ' .. label .. ' %*'
-    end
+    local hl = panel == active and '%#GrandoJPanelTitle#' or '%#GrandoJMuted#'
+    parts[#parts + 1] = '%' .. (920000 + index)
+      .. '@v:lua.grandoj_bottom_click@' .. hl .. ' ' .. label .. ' %*%X'
   end
   local bar = table.concat(parts, ' ')
   if active == 'terminal' then
@@ -577,6 +583,14 @@ bottom_winbar = function(active)
     end
   end
   return bar
+end
+
+---@param code integer 920001.. na ordem de panels
+function M.bottom_click(code)
+  local panel = panels[code - 920000]
+  if panel then
+    M.open_bottom(panel)
+  end
 end
 
 ---@param panel string|nil terminal|problemas|tarefas|java|git|debug|testes
@@ -963,6 +977,52 @@ end
 -- cache por buffer/linha: nada de LSP a cada tecla.
 
 local breadcrumb_cache = {}
+local breadcrumb_targets = {}
+
+---@param code integer buf * 1000 + indice do segmento
+function M.breadcrumb_click(code)
+  local buf = math.floor(code / 1000)
+  local target = (breadcrumb_targets[buf] or {})[code % 1000]
+  if not target or not vim.api.nvim_buf_is_valid(buf) then
+    return
+  end
+  if target.symbol then
+    M.focus_editor()
+    vim.api.nvim_win_set_buf(0, buf)
+    local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+    for i, line in ipairs(lines) do
+      if line:find(target.symbol, 1, true) then
+        vim.api.nvim_win_set_cursor(0, { i, 0 })
+        break
+      end
+    end
+  elseif target.file then
+    M.focus_editor()
+    vim.api.nvim_win_set_buf(0, buf)
+  elseif target.dir then
+    M.open_sidebar()
+    local explorer = require('grandoj.ui.explorer')
+    local expanded = explorer.expanded()
+    local root = explorer.root()
+    local rel = target.dir:sub(#root + 2)
+    local acc = root
+    for part in rel:gmatch('[^/]+') do
+      acc = acc .. '/' .. part
+      expanded[acc] = true
+    end
+    explorer.set_expanded(expanded)
+    explorer.refresh()
+    if valid_win(state.sidebar_win) then
+      vim.api.nvim_set_current_win(state.sidebar_win)
+      for line, entry in ipairs(explorer.entries()) do
+        if entry and entry.path == target.dir then
+          vim.api.nvim_win_set_cursor(state.sidebar_win, { line, 0 })
+          break
+        end
+      end
+    end
+  end
+end
 
 local function enclosing_symbol(buf, lnum)
   local patterns = {
@@ -1022,22 +1082,35 @@ function M.breadcrumbs(buf)
   local rel = vim.fn.fnamemodify(name, ':~:.')
   local segments = vim.split(rel, '/', { plain = true })
   local parts = {}
+  local targets = {}
+  local acc = vim.fn.fnamemodify(name, ':h')
+  local dirs = {}
+  for i = #segments - 1, 1, -1 do
+    dirs[i] = acc
+    acc = vim.fn.fnamemodify(acc, ':h')
+  end
   for i, segment in ipairs(segments) do
     local hl = i == #segments and '%#GrandoJBreadcrumbFile#'
       or '%#GrandoJBreadcrumb#'
-    parts[#parts + 1] = hl .. ' '
+    targets[#targets + 1] = i == #segments and { file = name }
+      or { dir = dirs[i] }
+    parts[#parts + 1] = '%' .. (buf * 1000 + #targets)
+      .. '@v:lua.grandoj_breadcrumb_click@' .. hl .. ' '
       .. require('grandoj.security').display(segment):gsub('%%', '%%%%')
-      .. ' %*'
+      .. ' %*%X'
   end
   local type_name, method = enclosing_symbol(buf, lnum)
   for _, symbol in ipairs({ type_name, method }) do
     if symbol then
+      targets[#targets + 1] = { symbol = symbol }
       parts[#parts + 1] = '%#GrandoJBreadcrumb#' .. ic.sep .. '%*'
-        .. '%#GrandoJBreadcrumb# '
+        .. '%' .. (buf * 1000 + #targets)
+        .. '@v:lua.grandoj_breadcrumb_click@%#GrandoJBreadcrumb# '
         .. require('grandoj.security').display(symbol):gsub('%%', '%%%%')
-        .. ' %*'
+        .. ' %*%X'
     end
   end
+  breadcrumb_targets[buf] = targets
   local value = table.concat(parts, '')
   breadcrumb_cache = { key = key, value = value }
   return value
@@ -1196,6 +1269,7 @@ function M.close_buffer(buf)
   buf = buf or vim.api.nvim_get_current_buf()
   if not vim.bo[buf].modified then
     vim.api.nvim_buf_delete(buf, {})
+    vim.cmd('redrawtabline')
     return true
   end
   local name = vim.api.nvim_buf_get_name(buf)
@@ -1209,8 +1283,10 @@ function M.close_buffer(buf)
           vim.cmd('write')
         end)
         vim.api.nvim_buf_delete(buf, {})
+        vim.cmd('redrawtabline')
       elseif choice == 'Descartar alteráções' then
         vim.api.nvim_buf_delete(buf, { force = true })
+        vim.cmd('redrawtabline')
       end
     end
   )

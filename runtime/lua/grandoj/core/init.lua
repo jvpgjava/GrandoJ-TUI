@@ -30,7 +30,9 @@ local function default_actions()
       for _, action in ipairs(actions.list()) do
         lines[#lines + 1] = ('%s - %s'):format(action.id, action.description)
       end
-      require('grandoj.ui.float').open('Ações do GrandoJ', lines)
+      -- lista clicável/executável é a paleta; o retorno segue
+      -- sendo as linhas para quem chama programaticamente
+      require('grandoj.ui.palette').open()
       return lines
     end,
   })

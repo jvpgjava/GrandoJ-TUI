@@ -126,6 +126,23 @@ function M.start_or_continue()
   return start_with(nil, file, root)
 end
 
+---@param pos table getmousepos()
+function M.click(pos)
+  if pos.line > 0 and state.buf and vim.api.nvim_buf_is_valid(state.buf)
+      and pos.line <= vim.api.nvim_buf_line_count(state.buf) then
+    if vim.api.nvim_win_is_valid(pos.winid) then
+      vim.api.nvim_set_current_win(pos.winid)
+      vim.api.nvim_win_set_cursor(pos.winid, { pos.line, 0 })
+    end
+    local target = state.line_target[pos.line]
+    if target and target.file then
+      require('grandoj.ui.layout').focus_editor()
+      vim.cmd('edit ' .. vim.fn.fnameescape(target.file))
+      pcall(vim.api.nvim_win_set_cursor, 0, { target.line, 0 })
+    end
+  end
+end
+
 ---@param buf integer
 function M.attach(buf)
   state.buf = buf
@@ -142,6 +159,7 @@ function M.attach(buf)
       pcall(vim.api.nvim_win_set_cursor, 0, { target.line, 0 })
     end
   end, 'GrandoJ Debug: ir ao local')
+  -- clique: roteador central em ui/mouse.lua (primeiro clique age)
   map('<F5>', function() M.start_or_continue() end, 'GrandoJ Debug: iniciar/continuar')
   map('<S-F5>', function() dap().disconnect() M.refresh() end, 'GrandoJ Debug: parar')
   map('<F6>', function() dap().pause() end, 'GrandoJ Debug: pausar')
