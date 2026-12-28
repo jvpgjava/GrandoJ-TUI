@@ -62,9 +62,11 @@ function M.list_files(root, opts)
   root = project().normalize(root)
   local rules = project().gitignore_rules(root)
   local files, skipped, truncated = {}, 0, false
-  local queue = { '' }
-  while #queue > 0 do
-    local rel_dir = table.remove(queue, 1)
+  local cap = (opts.limit or MAX_FILES_SCAN) + 1 -- +1 prova o corte
+  local queue, qhead = { '' }, 1
+  while qhead <= #queue do
+    local rel_dir = queue[qhead]
+    qhead = qhead + 1
     local abs_dir = rel_dir == '' and root or (root .. '/' .. rel_dir)
     local handle = vim.uv.fs_scandir(abs_dir)
     if handle then
@@ -108,12 +110,18 @@ function M.list_files(root, opts)
             files[#files + 1] = rel
           end
         end
-        if #files >= (opts.limit or MAX_FILES_SCAN) then
+        if #files >= cap then
           truncated = true
-          queue = {}
+          qhead = #queue + 1
           break
         end
       end
+    end
+  end
+  if #files > cap - 1 then
+    truncated = true
+    while #files > cap - 1 do
+      table.remove(files)
     end
   end
   return { files = files, truncated = truncated, skipped_symlinks = skipped }
@@ -271,6 +279,18 @@ local function rg_args(root, query, opts)
   return args
 end
 
+local function short_detail(text, rel)
+  -- valor de .env nunca aparece em resultado/preview de busca
+  if rel and require('grandoj.security').is_env_file(rel) then
+    text = require('grandoj.security').mask_env_line(vim.trim(text))
+  end
+  text = require('grandoj.security').display(vim.trim(text))
+  if #text > 300 then
+    text = text:sub(1, 300) .. '…'
+  end
+  return text
+end
+
 local function parse_rg(root, stdout, limit)
   local items, truncated = {}, false
   for line in (stdout or ''):gmatch('[^\n]+') do
@@ -286,7 +306,7 @@ local function parse_rg(root, stdout, limit)
       items[#items + 1] = {
         kind = 'content',
         label = ('%s:%s'):format(rel, lnum),
-        detail = vim.trim(text),
+        detail = short_detail(text, rel),
         path = root .. '/' .. rel,
         rel = rel,
         lnum = tonumber(lnum),
@@ -367,7 +387,7 @@ local function fallback_scan(root, query, opts, on_done)
                 items[#items + 1] = {
                   kind = 'content',
                   label = ('%s:%d'):format(rel, lnum),
-                  detail = vim.trim(line),
+                  detail = short_detail(line, rel),
                   path = abs,
                   rel = rel,
                   lnum = lnum,
@@ -402,7 +422,27 @@ function M.content_search_async(root, query, opts, on_done)
   end
   if M.has_ripgrep() and not opts.force_fallback then
     local done = false
-    local proc = vim.system(rg_args(root, query, opts), { text = true }, function(result)
+    local limit = opts.limit or 200
+    local chunks, bytes, line_count, capped = {}, 0, 0, false
+    local proc
+    proc = vim.system(rg_args(root, query, opts), {
+      text = true,
+      stdout = function(_, data)
+        if not data or capped then
+          return
+        end
+        bytes = bytes + #data
+        local _, newlines = data:gsub('\n', '')
+        line_count = line_count + newlines
+        chunks[#chunks + 1] = data
+        if line_count > limit or bytes > 4 * 1024 * 1024 then
+          capped = true -- já há resultado bastante: para o processo
+          pcall(function()
+            proc:kill('sigterm')
+          end)
+        end
+      end,
+    }, function(result)
       if done then
         return
       end
@@ -411,10 +451,10 @@ function M.content_search_async(root, query, opts, on_done)
         if handle.cancelled then
           return on_done({ items = {}, engine = 'ripgrep', cancelled = true })
         end
-        local items, truncated = parse_rg(root, result.stdout, opts.limit or 200)
+        local items, truncated = parse_rg(root, table.concat(chunks), limit)
         on_done({
           items = items,
-          truncated = truncated,
+          truncated = truncated or capped,
           engine = 'ripgrep',
           timed_out = handle.timed_out or false,
         })
@@ -469,14 +509,23 @@ local function history_file()
 end
 
 function M.history()
-  local f = io.open(history_file(), 'r')
-  if not f then
+  local content = require('grandoj.security').read_limited(history_file())
+  if not content then
     return {}
   end
-  local content = f:read('*a')
-  f:close()
   local ok, data = pcall(vim.json.decode, content)
-  return ok and type(data) == 'table' and data or {}
+  if not ok or type(data) ~= 'table' then
+    return {}
+  end
+  local clean = {}
+  for _, item in ipairs(data) do
+    if type(item) == 'table' and type(item.query) == 'string'
+        and #clean < 20 then
+      clean[#clean + 1] = { query = item.query,
+        scope = type(item.scope) == 'string' and item.scope or 'everywhere' }
+    end
+  end
+  return clean
 end
 
 function M.record_history(query, scope)
@@ -489,12 +538,9 @@ function M.record_history(query, scope)
       out[#out + 1] = item
     end
   end
-  vim.fn.mkdir(vim.fn.stdpath('state'), 'p')
-  local f = io.open(history_file(), 'w')
-  if f then
-    f:write(vim.json.encode(out))
-    f:close()
-  end
+  -- consulta pode ser o próprio segredo procurado: estado privado
+  require('grandoj.security').write_private(history_file(),
+    vim.json.encode(out))
 end
 
 -- Substituir no projeto ---------------------------------------------------
@@ -621,6 +667,12 @@ function M.replace_in_project(root, query, replacement, opts)
       for _, line in ipairs(lines) do
         count = count + count_occurrences(line, query, opts)
       end
+      if not require('grandoj.security').inside_root(root, path) then
+        -- symlink trocado entre busca e escrita não sai do projeto
+        summary.skipped_modified[#summary.skipped_modified + 1] =
+          by_file[path].rel .. ' (fora do projeto)'
+        goto next_file
+      end
       local decision = count > 0 and opts.confirm(by_file[path].rel, count, by_file[path].preview)
       if decision == 'cancel' then
         summary.cancelled = true
@@ -643,6 +695,7 @@ function M.replace_in_project(root, query, replacement, opts)
         summary.replacements = summary.replacements + count
       end
     end
+    ::next_file::
   end
   return summary
 end

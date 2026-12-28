@@ -18,11 +18,13 @@ M.known = {
   typescript = {
     cmd = { 'typescript-language-server', '--stdio' },
     filetypes = { 'typescript', 'typescriptreact', 'javascript', 'javascriptreact' },
+    requires_trust = true, -- importa/constroi/carrega o projeto
     install = 'instale typescript-language-server (npm) e deixe-o no PATH',
   },
   angular = {
     cmd = { 'ngserver', '--stdio' },
     filetypes = { 'htmlangular', 'html', 'typescript', 'typescriptreact' },
+    requires_trust = true, -- importa/constroi/carrega o projeto
     install = 'instale @angular/language-server e deixe o comando ngserver no PATH',
   },
   python = {
@@ -38,21 +40,25 @@ M.known = {
   rust = {
     cmd = { 'rust-analyzer' },
     filetypes = { 'rust' },
+    requires_trust = true, -- importa/constroi/carrega o projeto
     install = 'instale o rust-analyzer e deixe-o no PATH',
   },
   go = {
     cmd = { 'gopls' },
     filetypes = { 'go', 'gomod' },
+    requires_trust = true, -- importa/constroi/carrega o projeto
     install = 'instale o gopls e deixe-o no PATH',
   },
   lua = {
     cmd = { 'lua-language-server' },
     filetypes = { 'lua' },
+    requires_trust = true, -- importa/constroi/carrega o projeto
     install = 'instale o lua-language-server e deixe-o no PATH',
   },
   kotlin = {
     cmd = { 'kotlin-language-server' },
     filetypes = { 'kotlin' },
+    requires_trust = true, -- importa/constroi/carrega o projeto
     install = 'instale o kotlin-language-server e deixe-o no PATH',
   },
   clangd = {
@@ -63,11 +69,13 @@ M.known = {
   csharp = {
     cmd = { 'csharp-ls' },
     filetypes = { 'cs' },
+    requires_trust = true, -- importa/constroi/carrega o projeto
     install = 'instale o csharp-ls (dotnet tool) e deixe-o no PATH',
   },
   omnisharp = {
     cmd = { 'OmniSharp', '--languageserver' },
     filetypes = { 'cs' },
+    requires_trust = true, -- importa/constroi/carrega o projeto
     install = 'alternativa: instale o OmniSharp e deixe-o no PATH',
   },
   php = {
@@ -78,20 +86,25 @@ M.known = {
   ruby = {
     cmd = { 'ruby-lsp' },
     filetypes = { 'ruby' },
+    requires_trust = true, -- importa/constroi/carrega o projeto
     install = 'instale a gem ruby-lsp e deixe ruby-lsp no PATH',
   },
   scala = {
     cmd = { 'metals' },
     filetypes = { 'scala', 'sbt' },
+    requires_trust = true, -- importa/constroi/carrega o projeto
     install = 'instale o Metals e deixe o comando metals no PATH',
   },
   yaml = {
     cmd = { 'yaml-language-server', '--stdio' },
+    settings = { yaml = { schemaStore = { enable = false },
+      schemas = {} } },
     filetypes = { 'yaml', 'yaml.docker-compose', 'yaml.github', 'yaml.gitlab' },
     install = 'instale yaml-language-server (npm) e deixe-o no PATH',
   },
   json = {
     cmd = { 'vscode-json-language-server', '--stdio' },
+    settings = { json = { schemaDownload = { enable = false } } },
     filetypes = { 'json', 'jsonc' },
     install = 'instale vscode-langservers-extracted (npm) e deixe-o no PATH',
   },
@@ -103,6 +116,7 @@ M.known = {
   terraform = {
     cmd = { 'terraform-ls', 'serve' },
     filetypes = { 'terraform' },
+    requires_trust = true, -- importa/constroi/carrega o projeto
     install = 'instale o terraform-ls e deixe-o no PATH',
   },
   bash = {
@@ -123,6 +137,7 @@ M.known = {
   xml = {
     cmd = { 'lemminx' },
     filetypes = { 'xml' },
+    requires_trust = true, -- pode baixar schema remoto do arquivo
     install = 'instale o LemMinx e deixe o comando lemminx no PATH',
   },
   groovy = {
@@ -158,19 +173,48 @@ end
 
 --- Servidores definidos pelo projeto em .grandoj/lsp.json.
 --- Retorna tabela vazia se o arquivo não existir ou for inválido.
+local function string_list(value, cap)
+  if type(value) ~= 'table' or #value == 0 or #value > (cap or 32) then
+    return nil
+  end
+  local out = {}
+  for _, item in ipairs(value) do
+    if type(item) ~= 'string' or item == '' or item:find('%z') then
+      return nil
+    end
+    out[#out + 1] = item
+  end
+  return out
+end
+
 local function project_servers(root)
   local path = root .. '/.grandoj/lsp.json'
   if vim.fn.filereadable(path) ~= 1 then
     return {}, false
   end
-  local ok, decoded = pcall(vim.json.decode, table.concat(vim.fn.readfile(path), '\n'))
+  local content = require('grandoj.security').read_limited(path)
+  local ok, decoded = false, nil
+  if content then
+    ok, decoded = pcall(vim.json.decode, content)
+  end
   if not ok or type(decoded) ~= 'table' or type(decoded.servers) ~= 'table' then
     return {}, true
   end
   local servers = {}
+  local count = 0
   for name, spec in pairs(decoded.servers) do
-    if type(spec) == 'table' and type(spec.cmd) == 'table' and type(spec.filetypes) == 'table' then
-      servers[name] = { cmd = spec.cmd, filetypes = spec.filetypes, from_project = true }
+    count = count + 1
+    if count > 32 then
+      break
+    end
+    if type(name) == 'string' and name:match('^[%w][%w%._%-]*$')
+        and type(spec) == 'table' then
+      local cmd = string_list(spec.cmd, 16)
+      local filetypes = string_list(spec.filetypes, 32)
+      if cmd and filetypes then
+        servers[name] = { cmd = cmd, filetypes = filetypes,
+          from_project = true }
+      end
     end
   end
   return servers, true
@@ -182,7 +226,15 @@ function M.servers_for(root)
   local servers = vim.deepcopy(M.known)
   for name, spec in pairs(config.lsp_servers or {}) do
     if type(spec) == 'table' and spec.cmd then
-      servers[name] = vim.tbl_extend('force', servers[name] or {}, spec)
+      local clean = vim.tbl_extend('force', servers[name] or {}, spec)
+      clean.cmd = string_list(spec.cmd, 16) or clean.cmd
+      if spec.filetypes ~= nil then
+        clean.filetypes = string_list(spec.filetypes, 32)
+          or (servers[name] and servers[name].filetypes) or {}
+      end
+      if type(clean.cmd) == 'table' then
+        servers[name] = clean
+      end
     elseif spec == false then
       servers[name] = nil
     end
@@ -209,6 +261,9 @@ function M.maybe_start(bufnr)
   if not bufnr or bufnr == 0 then bufnr = vim.api.nvim_get_current_buf() end
   if config.lsp_enabled == false or not vim.api.nvim_buf_is_valid(bufnr) then
     return nil, 'desligado'
+  end
+  if require('grandoj.perf').is_large(bufnr) then
+    return nil, 'arquivo grande (LSP desligado neste buffer)'
   end
   local filetype = vim.bo[bufnr].filetype
   if filetype == '' or vim.bo[bufnr].buftype ~= '' then
@@ -240,7 +295,16 @@ function M.maybe_start(bufnr)
         blocked = blocked or server_name
       else
         local binary = spec.cmd and spec.cmd[1]
-        if not binary or vim.fn.executable(binary) ~= 1 then
+        local resolved = binary and vim.fn.exepath(binary) or ''
+        if resolved ~= '' and not trust.is_trusted(root)
+            and require('grandoj.security').inside_root(root, resolved) then
+          -- binário de dentro do projeto (PATH relativo ou cmd
+          -- apontando para o repo) é código do projeto
+          set_status(server_name, root, 'bloqueado',
+            'binário dentro do projeto em workspace não confiável; '
+              .. 'use :GrandoJTrust allow')
+          blocked = blocked or server_name
+        elseif not binary or vim.fn.executable(binary) ~= 1 then
           -- Ausente não bloqueia outro servidor disponível para o
           -- mesmo filetype; o diagnóstico fica registrado.
           local hint = spec.install or ('instale o servidor ' .. server_name .. ' e deixe-o no PATH')
@@ -261,7 +325,8 @@ function M.maybe_start(bufnr)
             settings, init_options, cmd_env =
               jdtls.settings, jdtls.init_options, jdtls.cmd_env
           end
-          set_status(server_name, root, 'iniciando', table.concat(cmd, ' '))
+          set_status(server_name, root, 'iniciando',
+            require('grandoj.security').display_cmd(cmd))
           local client_id = vim.lsp.start({
             name = server_name,
             cmd = cmd,
@@ -447,7 +512,45 @@ function M.rename_preview(new_name)
   return edit, { files = files, edits = edits, lines = lines }
 end
 
-function M.apply_edit(edit)
+--- Edição do servidor só dentro do projeto: rename/code action
+--- não escreve, cria nem apaga arquivo fora do root sem decisão
+--- explícita de quem chama (opts.allow_outside).
+---@param edit table
+---@param opts table|nil
+---@return boolean ok, string|nil err
+function M.apply_edit(edit, opts)
+  opts = opts or {}
+  if type(edit) ~= 'table' then
+    return false, 'edição inválida do servidor'
+  end
+  if not opts.allow_outside then
+    local root = require('grandoj.workspace.project').root()
+    local security = require('grandoj.security')
+    local uris = {}
+    for uri in pairs(edit.changes or {}) do
+      uris[#uris + 1] = uri
+    end
+    for _, change in ipairs(edit.documentChanges or {}) do
+      if type(change) == 'table' then
+        if change.textDocument and change.textDocument.uri then
+          uris[#uris + 1] = change.textDocument.uri
+        end
+        if change.uri then uris[#uris + 1] = change.uri end
+        if change.oldUri then uris[#uris + 1] = change.oldUri end
+        if change.newUri then uris[#uris + 1] = change.newUri end
+      end
+    end
+    for _, uri in ipairs(uris) do
+      if type(uri) ~= 'string' or uri:sub(1, 7) ~= 'file://' then
+        return false, 'edição do servidor fora de arquivo local recusada'
+      end
+      local path = vim.uri_to_fname(uri)
+      if not security.inside_root(root, path) then
+        return false, 'edição do servidor fora do projeto recusada: '
+          .. security.display(path)
+      end
+    end
+  end
   vim.lsp.util.apply_workspace_edit(edit, 'utf-16')
   return true
 end
@@ -480,6 +583,9 @@ end
 
 local function flatten_symbols(symbols, uri, out, prefix)
   for _, symbol in ipairs(symbols or {}) do
+    if type(symbol) ~= 'table' or type(symbol.name) ~= 'string' then
+      goto continue
+    end
     local range = symbol.range or (symbol.location and symbol.location.range)
     local symbol_uri = (symbol.location and symbol.location.uri) or uri
     local name = prefix and (prefix .. '.' .. symbol.name) or symbol.name
@@ -494,6 +600,7 @@ local function flatten_symbols(symbols, uri, out, prefix)
       }
     end
     flatten_symbols(symbol.children, uri, out, name)
+    ::continue::
   end
   return out
 end
@@ -534,7 +641,9 @@ function M.health_lines()
   local clients = vim.lsp.get_clients()
   lines[#lines + 1] = 'LSP: ' .. (#clients > 0 and (#clients .. ' cliente(s) rodando') or 'nenhum cliente rodando')
   for _, status in ipairs(M.statuses()) do
-    lines[#lines + 1] = ('  %s em %s: %s (%s)'):format(status.name, status.root, status.state, status.detail or '')
+    lines[#lines + 1] = require('grandoj.security').display(
+      ('  %s em %s: %s (%s)'):format(status.name, status.root,
+        status.state, status.detail or ''))
   end
   if #M.statuses() == 0 then
     lines[#lines + 1] = '  nenhum servidor tentado ainda; abra um arquivo de linguagem conhecida'

@@ -232,7 +232,8 @@ function M.substitute(arg, vars)
 end
 
 local function user_task(raw, root, source, errors)
-  if type(raw) ~= 'table' or type(raw.name) ~= 'string' or raw.name == '' then
+  if type(raw) ~= 'table' or type(raw.name) ~= 'string' or raw.name == ''
+      or raw.name:find('%c') or #raw.name > 200 then
     errors[#errors + 1] = 'tarefa sem nome ignorada (' .. source .. ')'
     return nil
   end
@@ -242,8 +243,8 @@ local function user_task(raw, root, source, errors)
   end
   local cmd = {}
   for _, part in ipairs(raw.cmd) do
-    if type(part) ~= 'string' then
-      errors[#errors + 1] = ('tarefa "%s" com argumento não textual; ignorada'):format(raw.name)
+    if type(part) ~= 'string' or part:find('%z') then
+      errors[#errors + 1] = ('tarefa "%s" com argumento inválido; ignorada'):format(raw.name)
       return nil
     end
     cmd[#cmd + 1] = part
@@ -251,7 +252,8 @@ local function user_task(raw, root, source, errors)
   local env = {}
   if type(raw.env) == 'table' then
     for key, value in pairs(raw.env) do
-      if type(key) == 'string' and type(value) == 'string' then
+      if type(key) == 'string' and key:match('^[%a_][%w_]*$')
+          and type(value) == 'string' and not value:find('%z') then
         env[key] = value
       end
     end
@@ -259,23 +261,39 @@ local function user_task(raw, root, source, errors)
   local cwd = root
   if type(raw.cwd) == 'string' and raw.cwd ~= '' then
     cwd = raw.cwd:sub(1, 1) == '/' and raw.cwd or (root .. '/' .. raw.cwd)
+    cwd = vim.fs.normalize(cwd)
+    -- tarefa definida pelo projeto não sai do projeto nem por
+    -- symlink; tarefa da configuração do usuário é decisão dele
+    if source == 'projeto'
+        and not require('grandoj.security').inside_root(root, cwd) then
+      errors[#errors + 1] = ('tarefa "%s" com cwd fora do projeto; ignorada')
+        :format(raw.name)
+      return nil
+    end
+  end
+  local timeout = nil
+  if type(raw.timeout_ms) == 'number' and raw.timeout_ms == raw.timeout_ms
+      and raw.timeout_ms >= 0 and raw.timeout_ms <= 3600000 then
+    timeout = math.floor(raw.timeout_ms)
   end
   return {
     id = source .. ':' .. raw.name,
     name = raw.name,
     source = source,
     root = root,
-    kind = type(raw.kind) == 'string' and raw.kind or nil,
+    kind = ({ run = true, build = true, test = true, clean = true,
+      other = true })[raw.kind] and raw.kind or nil,
     cmd = cmd,
     cwd = vim.fs.normalize(cwd),
     env = env,
     destructive = raw.destructive == true,
-    timeout_ms = type(raw.timeout_ms) == 'number' and raw.timeout_ms or nil,
+    timeout_ms = timeout,
   }
 end
 
 local function discover_user(root, list, errors)
-  local content = read_file(root .. '/.grandoj/tasks.json')
+  local content = require('grandoj.security')
+    .read_limited(root .. '/.grandoj/tasks.json')
   if content then
     local ok, data = pcall(vim.json.decode, content)
     if not ok or type(data) ~= 'table' then
@@ -283,7 +301,11 @@ local function discover_user(root, list, errors)
     else
       local items = data.tasks or data
       if type(items) == 'table' then
-        for _, raw in ipairs(items) do
+        for index, raw in ipairs(items) do
+          if index > 200 then
+            errors[#errors + 1] = '.grandoj/tasks.json com tarefas demais; excedente ignorado'
+            break
+          end
           local task = user_task(raw, root, 'projeto', errors)
           if task then
             add(list, task)
@@ -381,7 +403,7 @@ local function configs_path()
 end
 
 local function read_configs()
-  local content = read_file(configs_path())
+  local content = require('grandoj.security').read_limited(configs_path())
   if not content then
     return {}
   end
@@ -390,11 +412,9 @@ local function read_configs()
 end
 
 local function write_configs(data)
-  vim.fn.mkdir(vim.fn.stdpath('state'), 'p')
-  local f = io.open(configs_path(), 'w')
-  if f then
-    f:write(vim.json.encode(data))
-    f:close()
+  local ok, encoded = pcall(vim.json.encode, data)
+  if ok then
+    require('grandoj.security').write_private(configs_path(), encoded)
   end
 end
 
@@ -402,16 +422,17 @@ end
 ---@return table { selected?: string, recents?: string[] }
 function M.run_config(root)
   local key = vim.fn.sha256(root):sub(1, 16)
-  return read_configs()[key] or {}
+  local entry = read_configs()[key]
+  return type(entry) == 'table' and entry or {}
 end
 
 local function save_run_config(root, task_id)
   local configs = read_configs()
   local key = vim.fn.sha256(root):sub(1, 16)
-  local entry = configs[key] or {}
+  local entry = type(configs[key]) == 'table' and configs[key] or {}
   entry.selected = task_id
   local recents = { task_id }
-  for _, id in ipairs(entry.recents or {}) do
+  for _, id in ipairs(type(entry.recents) == 'table' and entry.recents or {}) do
     if id ~= task_id and #recents < 10 then
       recents[#recents + 1] = id
     end
@@ -429,7 +450,7 @@ end
 function M.save_profiles(root, profiles)
   local configs = read_configs()
   local key = vim.fn.sha256(root):sub(1, 16)
-  local entry = configs[key] or {}
+  local entry = type(configs[key]) == 'table' and configs[key] or {}
   entry.profiles = profiles
   configs[key] = entry
   write_configs(configs)
@@ -540,8 +561,9 @@ function M.display_cmd(task)
   for _, key in ipairs(keys) do
     parts[#parts + 1] = key .. '=•••'
   end
-  for _, arg in ipairs(task.cmd or {}) do
-    parts[#parts + 1] = arg:match('%s') and ('"' .. arg .. '"') or arg
+  local shown = require('grandoj.security').display_cmd(task.cmd or {})
+  if shown ~= '' then
+    parts[#parts + 1] = shown
   end
   return table.concat(parts, ' ')
 end
@@ -557,7 +579,10 @@ local function append_output(run, data)
     return
   end
   for _, chunk in ipairs(data) do
-    local line = (run.partial or '') .. chunk
+    -- saída de processo é dado não confiável: ANSI/controle fora
+    -- antes de painel, parse de erro e resumo
+    local line = require('grandoj.security')
+      .display((run.partial or '') .. chunk)
     run.partial = nil
     -- jobstart entrega '' no fim de cada linha completa; a última
     -- entrada pode ser parcial e continua na próxima chamada
@@ -617,12 +642,13 @@ function M.run(task, opts)
   if status ~= 'trusted' then
     local allowed = false
     if opts.confirm then
+      local display = require('grandoj.security').display
       allowed = opts.confirm(('Workspace não confiável (%s): %s\nExecutar a tarefa "%s"?')
-        :format(status, task.root, task.name)) == true
+        :format(status, display(task.root), display(task.name))) == true
       if allowed then
         trust.allow(task.root)
       end
-    elseif state.config and state.config.trust_prompt then
+    elseif (state.config or require('grandoj.core').state().config).trust_prompt then
       local ok = trust.confirm_and_run(task.root, function()
         return true
       end, ('a tarefa "%s"'):format(task.name))
@@ -690,7 +716,7 @@ function M.run(task, opts)
   save_run_config(task.root, task.id)
 
   local timeout = task.timeout_ms
-    or (state.config and state.config.tasks_timeout_ms)
+    or (state.config or require('grandoj.core').state().config).tasks_timeout_ms
     or 0
   local timer = nil
   local function finish(code)
