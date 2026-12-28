@@ -73,12 +73,8 @@ function M.save()
       or config().bottom_height,
     theme = vim.g.colors_name,
   }
-  vim.fn.mkdir(vim.fn.stdpath('state'), 'p')
-  local f = io.open(layout_path(), 'w')
-  if f then
-    f:write(vim.json.encode(data))
-    f:close()
-  end
+  require('grandoj.security').write_private(layout_path(),
+    vim.json.encode(data))
 end
 
 ---@return table|nil
@@ -89,6 +85,9 @@ function M.load_saved()
   end
   local content = f:read('*a')
   f:close()
+  if #content > 1024 * 1024 then
+    return nil
+  end
   local ok, data = pcall(vim.json.decode, content)
   if not ok or type(data) ~= 'table' then
     return nil
@@ -223,7 +222,7 @@ local function refresh_problemas()
         names[d.severity] or '?',
         vim.fn.fnamemodify(file, ':~:.'),
         d.lnum + 1,
-        d.message:gsub('\n', ' ')
+        require('grandoj.security').display(d.message)
       )
     end
   end
@@ -320,7 +319,8 @@ bottom_winbar = function(active)
   elseif active == 'tarefas' then
     local run = require('grandoj.tasks').last_run()
     if run then
-      bar = bar .. '  %#GrandoJMuted# ' .. run.task.name:gsub('%%', '%%%%')
+      bar = bar .. '  %#GrandoJMuted# '
+        .. require('grandoj.security').display(run.task.name):gsub('%%', '%%%%')
         .. ' [' .. run.status .. '] %*'
     end
   end
@@ -490,7 +490,7 @@ function M.tabline()
     end
     local group = buf.bufnr == current and '%#GrandoJTabActive#' or '%#GrandoJTabInactive#'
     parts[#parts + 1] = '%' .. buf.bufnr .. '@v:lua.grandoj_tab_click@'
-      .. group .. ' ' .. truncate(name, 28):gsub('%%', '%%%%') .. ' %*%X'
+      .. group .. ' ' .. truncate(require('grandoj.security').display(name), 28):gsub('%%', '%%%%') .. ' %*%X'
     ::continue::
   end
   if #parts == 0 then
@@ -499,7 +499,13 @@ function M.tabline()
   return table.concat(parts, '')
 end
 
+local branch_cache = { cwd = nil, value = nil, at = 0 }
 local function git_branch()
+  -- statusline redesenha a cada tecla: branch vem de cache curto
+  local now = vim.uv.now()
+  if branch_cache.cwd == vim.fn.getcwd() and now - branch_cache.at < 2000 then
+    return branch_cache.value
+  end
   local dir = vim.fn.getcwd()
   for _ = 1, 12 do
     local head = dir .. '/.git/HEAD'
@@ -508,7 +514,9 @@ local function git_branch()
       local content = f:read('*l') or ''
       f:close()
       local branch = content:match('ref: refs/heads/(.+)$')
-      return branch or content:sub(1, 7)
+      branch_cache = { cwd = vim.fn.getcwd(),
+        value = branch or content:sub(1, 7), at = now }
+      return branch_cache.value
     end
     local parent = vim.fn.fnamemodify(dir, ':h')
     if parent == dir then
@@ -516,6 +524,7 @@ local function git_branch()
     end
     dir = parent
   end
+  branch_cache = { cwd = vim.fn.getcwd(), value = nil, at = now }
   return nil
 end
 
@@ -545,25 +554,53 @@ function M.statusline()
   if filetype == 'grandoj-splash' then
     name, filetype = 'GrandoJ', 'início'
   end
+  -- 80 colunas: segmentos opcionais saem antes de cortar o modo
+  local columns = vim.o.columns
+  local right = (' %s | %s | %s | %d:%d '):format(
+    filetype, encoding, lsp, pos[1], pos[2] + 1)
+  if columns < 100 then
+    right = (' %s | %s | %d:%d '):format(filetype, lsp, pos[1], pos[2] + 1)
+  end
+  local fixed = #mode + 2 + vim.fn.strdisplaywidth(right) + #flags + 2
+  local extras = {}
+  if branch then
+    local label = ' ' .. icons().branch
+      .. truncate(require('grandoj.security').display(branch), 24) .. ' '
+    extras[#extras + 1] = { text = label,
+      hl = '%#GrandoJStatusAccent#' .. label:gsub('%%', '%%%%') .. '%*' }
+  end
+  local term = package.loaded['grandoj.ui.terminal']
+    and require('grandoj.ui.terminal').statusline() or nil
+  if term then
+    local label = ' ' .. truncate(
+      require('grandoj.security').display(term),
+      columns >= 100 and 40 or 16) .. ' '
+    extras[#extras + 1] = { text = label, hl = label:gsub('%%', '%%%%') }
+  end
+  local run = package.loaded['grandoj.tasks']
+    and require('grandoj.tasks').last_run() or nil
+  if run and run.status == 'running' then
+    local label = ' tarefa: '
+      .. truncate(require('grandoj.security').display(run.task.name), 20)
+      .. ' rodando '
+    extras[#extras + 1] = { text = label,
+      hl = '%#GrandoJStatusAccent#' .. label:gsub('%%', '%%%%') .. '%*' }
+  end
+  local extras_width = 0
+  for _, extra in ipairs(extras) do
+    extras_width = extras_width + vim.fn.strdisplaywidth(extra.text)
+  end
+  local name_width = math.max(8, columns - fixed - extras_width)
   local parts = {
     '%#GrandoJStatusMode# ' .. mode .. ' %*',
-    ' ' .. truncate(name, math.max(12, vim.o.columns - 46)):gsub('%%', '%%%%') .. flags .. ' ',
+    ' ' .. truncate(require('grandoj.security').display(name),
+      name_width):gsub('%%', '%%%%') .. flags .. ' ',
   }
-  if branch then
-    parts[#parts + 1] = '%#GrandoJStatusAccent# ' .. icons().branch
-      .. branch:gsub('%%', '%%%%') .. ' %*'
-  end
-  local term = require('grandoj.ui.terminal').statusline()
-  if term then
-    parts[#parts + 1] = ' ' .. term:gsub('%%', '%%%%') .. ' '
-  end
-  local run = require('grandoj.tasks').last_run()
-  if run and run.status == 'running' then
-    parts[#parts + 1] = '%#GrandoJStatusAccent# tarefa: '
-      .. run.task.name:gsub('%%', '%%%%') .. ' rodando %*'
+  for _, extra in ipairs(extras) do
+    parts[#parts + 1] = extra.hl
   end
   parts[#parts + 1] = '%='
-  parts[#parts + 1] = (' %s | %s | %s | %d:%d '):format(filetype, encoding, lsp, pos[1], pos[2] + 1)
+  parts[#parts + 1] = right
   return table.concat(parts, '')
 end
 
@@ -606,8 +643,12 @@ function M.state()
 end
 
 function M.teardown()
-  require('grandoj.ui.explorer').teardown()
-  require('grandoj.ui.tasks').teardown()
+  if package.loaded['grandoj.ui.explorer'] then
+    require('grandoj.ui.explorer').teardown()
+  end
+  if package.loaded['grandoj.ui.tasks'] then
+    require('grandoj.ui.tasks').teardown()
+  end
   if package.loaded['grandoj.ui.java'] then
     require('grandoj.ui.java').teardown()
   end
@@ -620,7 +661,9 @@ function M.teardown()
   if package.loaded['grandoj.ui.tests'] then
     require('grandoj.ui.tests').teardown()
   end
-  require('grandoj.ui.terminal').teardown()
+  if package.loaded['grandoj.ui.terminal'] then
+    require('grandoj.ui.terminal').teardown()
+  end
   M.close_ide()
   state.bottom_bufs = {}
   state.sidebar_buf = nil

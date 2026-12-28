@@ -11,13 +11,17 @@ local state = {
   config = nil,
 }
 
+local function cfg()
+  return state.config or require('grandoj.core').state().config
+end
+
 local function valid_buf(buf)
   return buf ~= nil and vim.api.nvim_buf_is_valid(buf)
 end
 
 ---@return string shell detectado do usuário
 function M.shell()
-  local configured = state.config and state.config.terminal_shell
+  local configured = cfg().terminal_shell
   if configured and configured ~= '' and vim.fn.executable(configured) == 1 then
     return configured
   end
@@ -43,7 +47,9 @@ end
 ---@return table session
 function M.create(name, cwd)
   state.counter = state.counter + 1
-  name = name and name ~= '' and name or ('terminal ' .. state.counter)
+  name = name and name ~= ''
+      and require('grandoj.security').display(name)
+    or ('terminal ' .. state.counter)
   cwd = cwd or require('grandoj.ui.explorer').root()
   local buf = vim.api.nvim_create_buf(false, true)
   vim.bo[buf].bufhidden = 'hide'
@@ -83,7 +89,7 @@ function M.create(name, cwd)
     vim.bo[buf].swapfile = false
   end
   pcall(vim.api.nvim_buf_set_name, buf, 'grandoj://terminal/' .. name)
-  local scrollback = state.config and state.config.terminal_scrollback or 10000
+  local scrollback = cfg().terminal_scrollback or 10000
   pcall(function()
     vim.bo[buf].scrollback = scrollback
   end)
@@ -174,7 +180,7 @@ function M.rename(name)
   if not name or name == '' then
     return false
   end
-  session.name = name
+  session.name = require('grandoj.security').display(name)
   pcall(vim.api.nvim_buf_set_name, session.buf, 'grandoj://terminal/' .. name)
   require('grandoj.ui.layout').refresh_bottom()
   return true

@@ -13,7 +13,7 @@ M.adapters = {
       if vim.fn.executable('debugpy-adapter') == 1 then
         return { 'debugpy-adapter' }
       end
-      return { 'python3', '-m', 'debugpy.adapter' }
+      return { 'python3', '-I', '-m', 'debugpy.adapter' } -- -I: cwd do projeto fora do sys.path
     end,
     install = 'pip install debugpy (no venv do projeto)',
     launch = function(file, root)
@@ -99,21 +99,35 @@ local function state_file()
 end
 
 local function load_breakpoints()
-  local f = io.open(state_file(), 'r')
-  if not f then return end
-  local ok, data = pcall(vim.json.decode, f:read('*a'))
-  f:close()
-  if ok and type(data) == 'table' then
-    breakpoints = data
+  local content = require('grandoj.security').read_limited(state_file())
+  if not content then return end
+  local ok, data = pcall(vim.json.decode, content)
+  if not ok or type(data) ~= 'table' then
+    return -- estado corrompido: começa vazio, nunca derruba
   end
+  local clean = {}
+  for root, files in pairs(data) do
+    if type(root) == 'string' and type(files) == 'table' then
+      clean[root] = {}
+      for file, lines in pairs(files) do
+        if type(file) == 'string' and type(lines) == 'table' then
+          clean[root][file] = {}
+          for line, active in pairs(lines) do
+            if tonumber(line) and active == true then
+              clean[root][file][tostring(math.floor(tonumber(line)))] = true
+            end
+          end
+        end
+      end
+    end
+  end
+  breakpoints = clean
 end
 
 local function save_breakpoints()
-  vim.fn.mkdir(vim.fn.stdpath('state'), 'p')
-  local f = io.open(state_file(), 'w')
-  if f then
-    f:write(vim.json.encode(breakpoints))
-    f:close()
+  local ok, encoded = pcall(vim.json.encode, breakpoints)
+  if ok then
+    require('grandoj.security').write_private(state_file(), encoded)
   end
 end
 
@@ -161,7 +175,14 @@ function M.list_breakpoints(root)
   return out
 end
 
+local function ensure_sign()
+  -- setup não é mais eager: o sinal nasce no primeiro uso
+  vim.fn.sign_define('GrandoJBreakpoint',
+    { text = '●', texthl = 'DiagnosticError', linehl = '' })
+end
+
 function M.refresh_signs(file)
+  ensure_sign()
   local bufs = file and { vim.fn.bufnr(file) } or vim.api.nvim_list_bufs()
   for _, buf in ipairs(bufs) do
     if buf > 0 and vim.api.nvim_buf_is_valid(buf) then
@@ -180,8 +201,7 @@ function M.refresh_signs(file)
 end
 
 function M.setup()
-  vim.fn.sign_define('GrandoJBreakpoint',
-    { text = '●', texthl = 'DiagnosticError', linehl = '' })
+  ensure_sign()
   load_breakpoints()
 end
 
@@ -210,6 +230,7 @@ end
 M.request = request
 
 local function console(line)
+  line = require('grandoj.security').display(line)
   if session then
     session.console[#session.console + 1] = line
     while #session.console > 500 do
@@ -266,12 +287,19 @@ end
 
 local function feed_data(chunk)
   session.buffer = session.buffer .. chunk
+  if #session.buffer > 16 * 1024 * 1024 then
+    -- adaptador quebrado/hostil não enche a memória do editor
+    session.buffer = ''
+    console('adaptador enviou mensagem grande demais; sessão encerrada')
+    M.disconnect(true)
+    return
+  end
   while true do
     local header_end = session.buffer:find('\r\n\r\n', 1, true)
     if not header_end then return end
     local header = session.buffer:sub(1, header_end)
     local length = tonumber(header:match('Content%-Length: (%d+)'))
-    if not length then
+    if not length or length > 16 * 1024 * 1024 then
       session.buffer = ''
       return
     end
@@ -305,6 +333,60 @@ end
 
 ---@param root string
 ---@return table[]|nil configs, string|nil err
+--- Valida uma configuração de launch/attach vinda de dados.
+---@param root string
+---@param cfg table
+---@return string|nil err
+local function validate_config(root, cfg)
+  if type(cfg) ~= 'table' or type(cfg.type) ~= 'string' or cfg.type == ''
+      or (cfg.request ~= 'launch' and cfg.request ~= 'attach') then
+    return 'configuração de launch inválida (type/request)'
+  end
+  for _, field in ipairs({ 'name', 'program', 'cwd', 'host', 'mainClass' }) do
+    if cfg[field] ~= nil and type(cfg[field]) ~= 'string' then
+      return 'campo ' .. field .. ' deve ser texto na configuração de launch'
+    end
+  end
+  if cfg.port ~= nil and (type(cfg.port) ~= 'number'
+      or cfg.port % 1 ~= 0 or cfg.port < 1 or cfg.port > 65535) then
+    return 'porta inválida na configuração de launch'
+  end
+  if cfg.args ~= nil then
+    if type(cfg.args) ~= 'table' then
+      return 'args deve ser lista de textos na configuração de launch'
+    end
+    for _, arg in ipairs(cfg.args) do
+      if type(arg) ~= 'string' then
+        return 'args deve ser lista de textos na configuração de launch'
+      end
+    end
+  end
+  if cfg.env ~= nil then
+    if type(cfg.env) ~= 'table' then
+      return 'env deve ser tabela texto=texto na configuração de launch'
+    end
+    for key, value in pairs(cfg.env) do
+      if type(key) ~= 'string' or type(value) ~= 'string' then
+        return 'env deve ser tabela texto=texto na configuração de launch'
+      end
+    end
+  end
+  if cfg.cwd and cfg.cwd ~= '' then
+    local cwd = cfg.cwd:sub(1, 1) == '/' and cfg.cwd
+      or (root .. '/' .. cfg.cwd)
+    if not require('grandoj.security').inside_root(root, cwd) then
+      return 'cwd fora do projeto na configuração de launch'
+    end
+    cfg.cwd = vim.fs.normalize(cwd)
+  end
+  if cfg.request == 'attach' and cfg.host
+      and cfg.host ~= '127.0.0.1' and cfg.host ~= 'localhost'
+      and cfg.host ~= '::1' then
+    return 'attach remoto negado: só localhost'
+  end
+  return nil
+end
+
 function M.launch_configs(root)
   local file = root .. '/.grandoj/launch.json'
   if not vim.uv.fs_stat(file) then
@@ -313,9 +395,11 @@ function M.launch_configs(root)
   if not require('grandoj.workspace.trust').is_trusted(root) then
     return nil, 'launch.json do projeto só roda em workspace confiável'
   end
-  local f = io.open(file, 'r')
-  local ok, data = pcall(vim.json.decode, f:read('*a'))
-  f:close()
+  local content, read_err = require('grandoj.security').read_limited(file)
+  if not content then
+    return nil, read_err
+  end
+  local ok, data = pcall(vim.json.decode, content)
   if not ok or type(data) ~= 'table' then
     return nil, 'launch.json inválido'
   end
@@ -323,19 +407,13 @@ function M.launch_configs(root)
   if type(configs) ~= 'table' then
     return nil, 'launch.json sem configurations'
   end
+  if #configs > 100 then
+    return nil, 'launch.json com configurações demais'
+  end
   for _, cfg in ipairs(configs) do
-    if type(cfg) ~= 'table' or type(cfg.type) ~= 'string'
-        or (cfg.request ~= 'launch' and cfg.request ~= 'attach') then
-      return nil, 'configuração de launch inválida (type/request)'
-    end
-    if cfg.cwd and cfg.cwd:sub(1, 1) == '/'
-        and cfg.cwd:sub(1, #root + 1) ~= root .. '/'
-        and cfg.cwd ~= root then
-      return nil, 'cwd fora do projeto na configuração de launch'
-    end
-    if cfg.request == 'attach' and cfg.port
-        and cfg.host and cfg.host ~= '127.0.0.1' and cfg.host ~= 'localhost' then
-      return nil, 'attach remoto negado: só localhost'
+    local err = validate_config(root, cfg)
+    if err then
+      return nil, err
     end
   end
   return configs
@@ -376,14 +454,37 @@ function M.start(opts)
     config = config or adapter.launch(file, root)
   end
   config = config or {}
-  -- preview validado: cwd dentro do projeto, attach só localhost
-  if config.cwd and config.cwd:sub(1, #root + 1) ~= root .. '/'
-      and config.cwd ~= root then
-    return false, 'cwd fora do projeto'
+  if config.type == nil then
+    config.type = filetype
   end
-  if config.request == 'attach' and config.host
-      and config.host ~= '127.0.0.1' and config.host ~= 'localhost' then
-    return false, 'attach remoto negado: só localhost'
+  if config.request == nil then
+    config.request = 'launch'
+  end
+  -- preview validado: cwd dentro do projeto, attach só localhost
+  local cfg_err = validate_config(root, config)
+  if cfg_err then
+    return false, cfg_err
+  end
+  -- depurar executa o programa do projeto: mesma confiança das
+  -- tarefas, com consentimento explícito e revogável
+  local trust = require('grandoj.workspace.trust')
+  if not trust.is_trusted(root) then
+    local display = require('grandoj.security').display
+    local allowed
+    if opts.confirm then
+      allowed = opts.confirm(('Workspace não confiável: %s\n'
+        .. 'Depurar executa o programa do projeto. Confiar e depurar?')
+        :format(display(root))) == true
+      if allowed then
+        trust.allow(root)
+      end
+    else
+      allowed = trust.confirm_and_run(root, function() return true end,
+        'a depuração (executa o programa do projeto)')
+    end
+    if not allowed then
+      return false, 'depuração não iniciada: workspace não confiável'
+    end
   end
   local stdin = vim.uv.new_pipe(false)
   local stdout = vim.uv.new_pipe(false)
