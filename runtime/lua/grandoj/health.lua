@@ -70,11 +70,17 @@ function M.report()
   for _, line in ipairs(require('grandoj.dap').health_lines()) do
     lines[#lines + 1] = line
   end
+  for _, line in ipairs(require('grandoj.plugins').health_lines()) do
+    lines[#lines + 1] = line
+  end
   lines[#lines + 1] = 'terminal integrado: shell ' .. require('grandoj.ui.terminal').shell()
     .. ', sessões ' .. #require('grandoj.ui.terminal').list()
+  for _, line in ipairs(require('grandoj.perf').health_lines()) do
+    lines[#lines + 1] = line
+  end
   local ts_state, ts_lang = require('grandoj.editing').treesitter_status(0)
   lines[#lines + 1] = ('tree-sitter no buffer atual: %s (%s)'):format(ts_state, ts_lang or 'sem linguagem')
-  return lines
+  return require('grandoj.security').lines(lines)
 end
 
 function M.check()
