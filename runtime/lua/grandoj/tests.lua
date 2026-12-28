@@ -154,7 +154,9 @@ function M.run_task(root, suite, case)
   end
   return {
     name = 'Teste: ' .. suite.name .. (name and ('.' .. name) or ''),
-    cmd = cmd, cwd = root, root = root, id = 'teste-' .. suite.name, env = {}, destructive = false,
+    cmd = cmd, cwd = root, root = root, id = 'teste-' .. suite.name,
+    env = suite.lang == 'python' and { PYTHONPATH = root } or {},
+    destructive = false,
     available = vim.fn.executable(cmd[1]) == 1
       or vim.uv.fs_stat(cmd[1]) ~= nil,
     missing = vim.fn.executable(cmd[1]) ~= 1 and cmd[1] or nil,
