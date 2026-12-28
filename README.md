@@ -132,6 +132,12 @@ Limites que seguram máquina fraca e repositório grande, todos configuráveis: 
 
 ## Instalação
 
+### Portátil: baixar, descompactar e usar — sem instalar
+
+O jeito mais simples de espalhar e usar em qualquer máquina, inclusive PC empresarial sem permissão de instalar: baixe o pacote do seu sistema na [release mais recente](https://github.com/jvpgjava/GrandoJ-TUI/releases/latest), descompacte em qualquer pasta ou pendrive e rode direto — `bin/grandoj` no Linux/macOS, `bin\grandoj.exe` no Windows. Nada é instalado, nada vai para o registro e nada escreve na sua home: o arquivo `portable` que vem na pasta faz configuração, estado, cache, plugins e sessões viverem em `data/` dentro da própria pasta. Leve a pasta para outra máquina e sua IDE vai junto; apagar a pasta remove tudo. Quer usar as pastas normais do sistema a partir da pasta extraída? Apague o arquivo `portable`. Também dá para forçar com `GRANDOJ_PORTABLE=1`. Limite honesto: política de empresa pode bloquear executável desconhecido mesmo portátil — nesse caso, rode o GrandoJ num servidor e acesse por SSH, que no PC só fica o terminal.
+
+### Instalado
+
 Cada merge na `main` gera automaticamente uma versão nova: o GitHub Actions compila, testa e empacota em máquinas nativas de Linux, Windows e macOS e publica a [release mais recente](https://github.com/jvpgjava/GrandoJ-TUI/releases/latest) com os instaladores e o `SHA256SUMS`. Se qualquer build ou teste falhar, nada é publicado. Confira sempre o checksum antes de instalar. Os pacotes trazem binário e runtime completo — sem precisar de Neovim instalado e sem tocar na configuração dele.
 
 **Linux x86_64** — [tarball](https://github.com/jvpgjava/GrandoJ-TUI/releases/latest/download/grandoj-linux-x86_64.tar.gz) ou [.deb](https://github.com/jvpgjava/GrandoJ-TUI/releases/latest/download/grandoj-linux-amd64.deb) (Debian/Ubuntu):

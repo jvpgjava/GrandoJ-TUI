@@ -10,7 +10,10 @@ function M.report()
   local state = core.state()
   local lines = {
     'GrandoJ TUI ' .. require('grandoj').version .. ' (base ' .. require('grandoj').base .. ')',
-    'modo: ' .. state.config.mode,
+    'modo: ' .. state.config.mode
+      .. (vim.env.GRANDOJ_PORTABLE_ROOT
+        and (' (portátil: config e estado em ' .. vim.env.GRANDOJ_PORTABLE_ROOT .. '/data)')
+        or ''),
     'keymap: ' .. state.config.keymap,
     'recursos opcionais: ' .. (state.config.optional_features and 'ligados' or 'desligados'),
     'ações registradas: ' .. #require('grandoj.core.actions').list(),

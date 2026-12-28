@@ -62,6 +62,65 @@ static const char *const xdg_defaults[] = {
 #endif
 };
 
+/// Modo portátil do GrandoJ: arquivo "portable" na raiz do pacote
+/// (ao lado de bin/) ou GRANDOJ_PORTABLE=1. Config, dados, estado e
+/// cache vivem em <raiz>/data/, nada escreve na home nem no registro.
+/// Sem marcador, o comportamento instalado é o de sempre.
+static char *portable_root(void)
+{
+  static char *cached = NULL;
+  static bool checked = false;
+  if (checked) {
+    return cached;
+  }
+  checked = true;
+  char exepath[MAXPATHL] = { 0 };
+  size_t len = MAXPATHL;
+  if (os_exepath(exepath, &len) != 0 || len == 0) {
+    return NULL;
+  }
+  TO_SLASH(exepath);
+  // raiz = pai de bin/ quando o executável está em bin/, senão a
+  // própria pasta do executável
+  char *slash = strrchr(exepath, '/');
+  if (!slash) {
+    return NULL;
+  }
+  *slash = NUL;
+  char *base = strrchr(exepath, '/');
+  char root[MAXPATHL];
+  if (base && strcmp(base + 1, "bin") == 0) {
+    *base = NUL;
+    xstrlcpy(root, exepath, sizeof(root));
+  } else {
+    xstrlcpy(root, exepath, sizeof(root));
+  }
+  const char *env = os_getenv_noalloc("GRANDOJ_PORTABLE");
+  bool forced = env && strcmp(env, "1") == 0;
+  char marker[MAXPATHL];
+  snprintf(marker, sizeof(marker), "%s/portable", root);
+  FILE *f = fopen(marker, "r");
+  bool marked = f != NULL;
+  if (f) {
+    fclose(f);
+  }
+  if (!forced && !marked) {
+    // marcador também aceito ao lado do executável (bin/portable)
+    snprintf(marker, sizeof(marker), "%s/portable", exepath);
+    f = fopen(marker, "r");
+    marked = f != NULL;
+    if (f) {
+      fclose(f);
+    }
+  }
+  if (!forced && !marked) {
+    return NULL;
+  }
+  cached = xstrdup(root);
+  os_setenv("GRANDOJ_PORTABLE_ROOT", root, 1);
+  return cached;
+}
+
 /// Gets the value of $NVIM_APPNAME, or "grandoj" if not set.
 /// GrandoJ TUI: default appname isolates config/data/cache/state from Neovim;
 /// $NVIM_APPNAME remains a deliberate override.
@@ -153,6 +212,18 @@ static char *xdg_remove_duplicate(char *ret, const char *sep)
 char *stdpaths_get_xdg_var(const XDGVarType idx)
   FUNC_ATTR_WARN_UNUSED_RESULT
 {
+  if (idx == kXDGConfigHome || idx == kXDGDataHome
+      || idx == kXDGCacheHome || idx == kXDGStateHome) {
+    char *root = portable_root();
+    if (root) {
+      const char *kind = idx == kXDGConfigHome ? "config"
+                         : idx == kXDGDataHome ? "data"
+                         : idx == kXDGCacheHome ? "cache" : "state";
+      char buf[MAXPATHL];
+      snprintf(buf, sizeof(buf), "%s/data/%s", root, kind);
+      return xstrdup(buf);
+    }
+  }
   const char *const env = xdg_env_vars[idx];
   const char *const fallback = xdg_defaults[idx];
 

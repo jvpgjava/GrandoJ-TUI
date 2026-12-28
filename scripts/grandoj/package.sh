@@ -85,6 +85,9 @@ mkdir -p "$pkg"
 cmake --install build --prefix "$pkg" > /dev/null
 strip --strip-unneeded "$pkg/bin/grandoj"
 cp LICENSE.txt README.md CHANGELOG.md VERSION "$pkg/"
+# Marcador portatil: rodar da pasta extraida guarda tudo nela;
+# install.sh nao copia o marcador, instalado segue normal.
+printf 'GrandoJ portatil: config e estado ficam em data/ nesta pasta. Apague este arquivo para usar as pastas do sistema.\n' > "$pkg/portable"
 cp scripts/grandoj/install.sh scripts/grandoj/uninstall.sh "$pkg/"
 chmod +x "$pkg/install.sh" "$pkg/uninstall.sh" "$pkg/bin/grandoj"
 
