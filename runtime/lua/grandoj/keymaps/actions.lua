@@ -517,12 +517,12 @@ function M.register_all()
   for _, item in ipairs(debug_actions) do
     register({ id = item[1], description = item[2], context = 'editor', callback = item[3] })
   end
-  -- IA opcional: desligada por padrão e fora do Lite (optional).
-  -- As ações aparecem na paleta mesmo desligada, para o painel
-  -- explicar como ligar; pedido nenhum sai sem opt-in+consentimento.
+  -- IA CreatingJ: ligada apontando a instância e fora do Lite
+  -- (optional). Entrar nela sem sessão pede login direto; sem
+  -- login e consentimento nenhum pedido sai.
   local ai_actions = {
-    { 'grandoj.ai.panel', 'Painel de IA opcional (desligada por padrão)', function()
-      return require('grandoj.ui.layout').open_bottom('ia')
+    { 'grandoj.ai.panel', 'Painel de IA (CreatingJ, login ao entrar)', function()
+      return require('grandoj.ui.ai').open()
     end },
     { 'grandoj.ai.toggle', 'Ligar/desligar IA opcional nesta sessão', function()
       require('grandoj.ui.layout').open_bottom('ia')
@@ -544,8 +544,10 @@ function M.register_all()
       return require('grandoj.ui.ai').run('complete')
     end },
     { 'grandoj.ai.chat', 'IA: chat com contexto escolhido', function()
-      require('grandoj.ui.layout').open_bottom('ia')
-      return require('grandoj.ui.ai').chat_prompt()
+      local _, login_pedido = require('grandoj.ui.ai').open()
+      if not login_pedido then
+        return require('grandoj.ui.ai').chat_prompt()
+      end
     end },
     { 'grandoj.ai.cancel', 'IA: cancelar pedido em andamento', function()
       return require('grandoj.ai').cancel()

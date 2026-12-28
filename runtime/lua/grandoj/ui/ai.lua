@@ -21,7 +21,8 @@ local function header_lines()
   elseif st.provider == 'creatingj' and not st.logged_in then
     lines[#lines + 1] = 'IA CreatingJ — faça login para usar'
     lines[#lines + 1] = 'Conta criada pelo dono da instância (sem auto-registro).'
-    lines[#lines + 1] = 'L login com email e senha · l desligar · q fechar'
+    lines[#lines + 1] = 'Ao entrar na IA o login é pedido direto;'
+      .. ' L tenta de novo · l desligar · q fechar'
     lines[#lines + 1] = 'Sem login nenhuma chamada de IA acontece.'
   else
     lines[#lines + 1] = ('IA — ligada · %s%s · %s%s'):format(
@@ -175,12 +176,45 @@ function M.run(kind, opts)
   return true
 end
 
+--- Sem sessão CreatingJ válida o uso da IA exige login direto.
+---@return boolean
+function M.needs_login()
+  local st = ai().status()
+  return st.enabled and not st.lite and st.provider == 'creatingj'
+    and not st.logged_in
+end
+
+--- Entrada na IA (botão da faixa, aba do painel, Alt+7, paleta,
+--- :GrandoJAI): abre o painel e, sem sessão válida, pede email e
+--- senha na hora. Logado, abre o painel normal. Cancelar o login
+--- volta ao painel sem nenhuma chamada de IA.
+---@return integer|nil win, boolean login_pedido
+function M.open()
+  local win = require('grandoj.ui.layout').open_bottom('ia')
+  if M.needs_login() then
+    M.login_prompt()
+    return win, true
+  end
+  return win, false
+end
+
+local function login_cancelled()
+  append_block('[login cancelado; sem login nenhuma chamada de IA acontece]')
+  M.refresh()
+end
+
 --- Login CreatingJ: email visível, senha mascarada e nunca salva.
 function M.login_prompt()
   vim.ui.input({ prompt = 'Email CreatingJ: ' }, function(email)
-    if not email or vim.trim(email) == '' then return end
+    if not email or vim.trim(email) == '' then
+      login_cancelled()
+      return
+    end
     local password = vim.fn.inputsecret('Senha CreatingJ: ')
-    if not password or password == '' then return end
+    if not password or password == '' then
+      login_cancelled()
+      return
+    end
     local ok, message = ai().login(email, password)
     password = nil
     append_block('[' .. message .. ']')
@@ -241,6 +275,11 @@ function M.toggle()
     local ok, err = ai().set_enabled(true)
     append_block(ok and '[IA ligada nesta sessão]'
       or ('[não ligou] ' .. tostring(err)))
+    M.refresh()
+    if ok and M.needs_login() then
+      M.login_prompt()
+    end
+    return
   end
   M.refresh()
 end
