@@ -17,6 +17,10 @@ local function config()
   return require('grandoj.core').state().config
 end
 
+local function display(text)
+  return require('grandoj.security').display(text)
+end
+
 local function project()
   return require('grandoj.workspace.project')
 end
@@ -56,8 +60,9 @@ function M.toggle_hidden()
   return state.show_hidden
 end
 
-local function scan(dir, depth, lines, entries, rules, status)
-  if #lines > 2000 then
+local function scan(dir, depth, lines, entries, rules, status, budget)
+  if budget.left <= 0 then
+    budget.truncated = true
     return
   end
   local handle = vim.uv.fs_scandir(dir)
@@ -91,19 +96,29 @@ local function scan(dir, depth, lines, entries, rules, status)
   local ic = icons()
   local indent = string.rep('  ', depth)
   for _, name in ipairs(dirs) do
+    if budget.left <= 0 then
+      budget.truncated = true
+      return
+    end
+    budget.left = budget.left - 1
     local path = dir .. '/' .. name
     local open = state.expanded[path] == true
-    lines[#lines + 1] = indent .. (open and ic.dir_open or ic.dir_closed) .. name .. '/'
+    lines[#lines + 1] = indent .. (open and ic.dir_open or ic.dir_closed) .. display(name) .. '/'
     entries[#entries + 1] = { path = path, dir = true }
     if open then
-      scan(path, depth + 1, lines, entries, rules, status)
+      scan(path, depth + 1, lines, entries, rules, status, budget)
     end
   end
   for _, name in ipairs(files) do
+    if budget.left <= 0 then
+      budget.truncated = true
+      return
+    end
+    budget.left = budget.left - 1
     local path = dir .. '/' .. name
     local code = status[path]
     local suffix = code and ('  [' .. vim.trim(code) .. ']') or ''
-    lines[#lines + 1] = indent .. ic.file .. name .. suffix
+    lines[#lines + 1] = indent .. ic.file .. display(name) .. suffix
     entries[#entries + 1] = { path = path, dir = false }
   end
 end
@@ -114,10 +129,18 @@ function M.refresh()
   end
   local root = M.root()
   local rules = project().gitignore_rules(root)
-  local status = project().git_status(root)
-  local lines = { vim.fn.strcharpart(vim.fn.fnamemodify(root, ':~'), 0, config().sidebar_width), '' }
+  -- Lite não paga status Git síncrono a cada refresh do explorador
+  local status = config().mode == 'lite' and {} or project().git_status(root)
+  local lines = { display(vim.fn.strcharpart(vim.fn.fnamemodify(root, ':~'), 0, config().sidebar_width)), '' }
   local entries = { false, false }
-  scan(root, 0, lines, entries, rules, status)
+  local budget = { left = config().explorer_limit or 2000, truncated = false }
+  scan(root, 0, lines, entries, rules, status, budget)
+  state.truncated = budget.truncated
+  if budget.truncated then
+    lines[#lines + 1] = ('… cortado em %d entradas (explorer_limit); '
+      .. 'use a pesquisa para o resto'):format(config().explorer_limit or 2000)
+    entries[#entries + 1] = false
+  end
   if #lines == 2 then
     lines[#lines + 1] = '(diretório vazio)'
     entries[#entries + 1] = false
@@ -139,12 +162,26 @@ function M.entries()
   return state.entries
 end
 
+---@return boolean último refresh cortou no limite de entradas
+function M.truncated()
+  return state.truncated == true
+end
+
 function M.expanded()
   return state.expanded
 end
 
 function M.set_expanded(expanded)
-  state.expanded = expanded or {}
+  local clean = {}
+  if type(expanded) == 'table' then
+    for path, open in pairs(expanded) do
+      if type(path) == 'string' and open == true
+          and inside_root(path) then
+        clean[path] = true
+      end
+    end
+  end
+  state.expanded = clean
   M.refresh()
 end
 
@@ -232,11 +269,12 @@ end
 
 -- CRUD com confirmação e sem traversal --------------------------------------
 
+--- Contenção com symlink resolvido: pai symlink para fora do
+--- projeto não contorna criar/renomear/excluir.
 local function inside_root(path)
-  local root = M.root()
-  local normalized = project().normalize(path)
-  return normalized == root or normalized:sub(1, #root + 1) == root .. '/'
+  return require('grandoj.security').inside_root(M.root(), path)
 end
+
 
 local function confirm(opts, message)
   if opts and opts.confirm ~= nil then
@@ -260,18 +298,20 @@ function M.create(path, is_dir, opts)
   if vim.uv.fs_stat(path) then
     return false, 'já existe: ' .. path
   end
-  if not confirm(opts, ('Criar %s?'):format(path)) then
+  if not confirm(opts, ('Criar %s?'):format(display(path))) then
     return false, 'cancelado'
   end
   if is_dir then
     vim.fn.mkdir(path, 'p')
   else
     vim.fn.mkdir(vim.fn.fnamemodify(path, ':h'), 'p')
-    local f = io.open(path, 'w')
-    if not f then
+    -- exclusivo: symlink plantado entre a checagem e a criação
+    -- não vira escrita no alvo
+    local fd = vim.uv.fs_open(path, 'wx', 420)
+    if not fd then
       return false, 'não foi possível criar: ' .. path
     end
-    f:close()
+    vim.uv.fs_close(fd)
   end
   M.refresh()
   return true
@@ -292,7 +332,15 @@ end
 ---@return boolean, string|nil
 function M.rename(old, new, opts)
   old, new = project().normalize(old), project().normalize(new)
-  if not inside_root(old) or not inside_root(new) then
+  if old == project().normalize(M.root()) then
+    return false, 'o root do projeto não pode ser movido pelo explorador'
+  end
+  local old_stat = vim.uv.fs_lstat(old)
+  local old_is_link = old_stat and old_stat.type == 'link'
+  local old_inside = inside_root(old)
+    or (old_is_link and opts and opts.follow_symlink
+      and inside_root(vim.fn.fnamemodify(old, ':h')))
+  if not old_inside or not inside_root(new) then
     return false, 'renomear/mover fora do root do projeto não é permitido'
   end
   if not vim.uv.fs_stat(old) then
@@ -305,7 +353,7 @@ function M.rename(old, new, opts)
   if stat and stat.type == 'link' and not (opts and opts.follow_symlink) then
     return false, 'symlink não é movido sem confirmação explícita'
   end
-  if not confirm(opts, ('Mover %s para %s?'):format(old, new)) then
+  if not confirm(opts, ('Mover %s para %s?'):format(display(old), display(new))) then
     return false, 'cancelado'
   end
   vim.fn.mkdir(vim.fn.fnamemodify(new, ':h'), 'p')
@@ -333,13 +381,19 @@ function M.delete(path, opts)
   if path == M.root() then
     return false, 'o root do projeto não pode ser excluído pelo explorador'
   end
-  if not inside_root(path) and not (opts and opts.force_outside) then
+  local lstat = vim.uv.fs_lstat(path)
+  local is_link = lstat and lstat.type == 'link'
+  -- excluir o symlink em si só remove o link; excluir através
+  -- dele (pai resolvendo para fora) é bloqueado
+  local contained = inside_root(path)
+    or (is_link and inside_root(vim.fn.fnamemodify(path, ':h')))
+  if not contained and not (opts and opts.force_outside) then
     return false, 'excluir fora do root exige confirmação forte explícita'
   end
   if not vim.uv.fs_lstat(path) then
     return false, 'não existe: ' .. path
   end
-  if not confirm(opts, ('Excluir %s? Isso não tem desfazer.'):format(path)) then
+  if not confirm(opts, ('Excluir %s? Isso não tem desfazer.'):format(display(path))) then
     return false, 'cancelado'
   end
   local ok = vim.fn.delete(path, 'rf') == 0

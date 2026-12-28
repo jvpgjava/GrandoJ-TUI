@@ -165,11 +165,22 @@ function M.git_status(root)
   if vim.fn.executable('git') ~= 1 or not vim.uv.fs_stat(root .. '/.git') then
     return status
   end
-  local out = vim.fn.system({ 'git', '-C', root, 'status', '--porcelain' })
-  if vim.v.shell_error ~= 0 then
+  -- status automático em repo não confiável não pode executar
+  -- fsmonitor/hooks/pager apontados pelo .git/config do projeto
+  local trusted = require('grandoj.workspace.trust').is_trusted(root)
+  local cmd = { 'git', '-C', root }
+  vim.list_extend(cmd, require('grandoj.security').git_safe_args(trusted))
+  vim.list_extend(cmd, { 'status', '--porcelain' })
+  local result = vim.system(cmd, { text = true }):wait(2000)
+  if result.code ~= 0 then
     return status
   end
-  for line in out:gmatch('[^\n]+') do
+  local seen = 0
+  for line in (result.stdout or ''):gmatch('[^\n]+') do
+    seen = seen + 1
+    if seen > 5000 then
+      break -- status é enfeite do explorador, não vale travar por ele
+    end
     local code, path = line:sub(1, 2), line:sub(4)
     path = path:match('.* %-> (.+)$') or path
     path = path:gsub('^"', ''):gsub('"$', '')
@@ -187,30 +198,36 @@ local function state_file(name)
 end
 
 local function read_json(path)
-  local f = io.open(path, 'r')
-  if not f then
+  local content = require('grandoj.security').read_limited(path)
+  if not content then
     return nil
   end
-  local content = f:read('*a')
-  f:close()
   local ok, data = pcall(vim.json.decode, content)
   return ok and type(data) == 'table' and data or nil
 end
 
 local function write_json(path, data)
-  vim.fn.mkdir(vim.fn.stdpath('state'), 'p')
-  local f = io.open(path, 'w')
-  if not f then
+  local ok, encoded = pcall(vim.json.encode, data)
+  if not ok then
     return false
   end
-  f:write(vim.json.encode(data))
-  f:close()
-  return true
+  return require('grandoj.security').write_private(path, encoded)
 end
 
 function M.recents()
   local data = read_json(state_file('grandoj-recents.json')) or {}
-  return data.files or {}, data.roots or {}
+  local function strings(list)
+    local out = {}
+    if type(list) == 'table' then
+      for _, item in ipairs(list) do
+        if type(item) == 'string' and item ~= '' and #out < 20 then
+          out[#out + 1] = item
+        end
+      end
+    end
+    return out
+  end
+  return strings(data.files), strings(data.roots)
 end
 
 ---@param file string|nil
@@ -282,15 +299,22 @@ function M.restore_session(root)
   -- código do projeto.
   local trust = require('grandoj.workspace.trust').status(root)
   session.trust_status = trust
-  for _, buffer in ipairs(session.buffers or {}) do
-    if type(buffer.path) == 'string' and vim.fn.filereadable(buffer.path) == 1 then
+  local buffers = type(session.buffers) == 'table' and session.buffers or {}
+  for _, buffer in ipairs(buffers) do
+    if type(buffer) == 'table' and type(buffer.path) == 'string'
+        and vim.fn.filereadable(buffer.path) == 1 then
       vim.cmd('edit ' .. vim.fn.fnameescape(buffer.path))
-      if type(buffer.cursor) == 'table' then
-        pcall(vim.api.nvim_win_set_cursor, 0, buffer.cursor)
+      if type(buffer.cursor) == 'table'
+          and type(buffer.cursor[1]) == 'number'
+          and type(buffer.cursor[2]) == 'number' then
+        pcall(vim.api.nvim_win_set_cursor, 0,
+          { math.max(1, math.floor(buffer.cursor[1])),
+            math.max(0, math.floor(buffer.cursor[2])) })
       end
     end
   end
-  if session.current and vim.fn.filereadable(session.current) == 1 then
+  if type(session.current) == 'string'
+      and vim.fn.filereadable(session.current) == 1 then
     vim.cmd('edit ' .. vim.fn.fnameescape(session.current))
   end
   M.record_recent(nil, root)
