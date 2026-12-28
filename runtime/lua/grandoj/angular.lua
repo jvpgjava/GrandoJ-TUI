@@ -66,12 +66,14 @@ function M.detect(root)
   local info = { root = root, angular = false, projects = {}, manager = manager_of(root) }
   local pkg = decode_jsonc(read_file(root .. '/package.json') or '')
   if pkg then
-    local deps = vim.tbl_extend('force', pkg.dependencies or {}, pkg.devDependencies or {})
+    local deps = vim.tbl_extend('force',
+      type(pkg.dependencies) == 'table' and pkg.dependencies or {},
+      type(pkg.devDependencies) == 'table' and pkg.devDependencies or {})
     info.angular_version = deps['@angular/core']
     info.typescript_version = deps['typescript']
     info.has_language_service = deps['@angular/language-service'] ~= nil
       or exists(root .. '/node_modules/@angular/language-service')
-    info.scripts = pkg.scripts or {}
+    info.scripts = type(pkg.scripts) == 'table' and pkg.scripts or {}
   end
   local ng = decode_jsonc(read_file(root .. '/angular.json') or '')
   if ng and type(ng.projects) == 'table' then
@@ -81,16 +83,20 @@ function M.detect(root)
     for _, name in ipairs(names) do
       local proj = ng.projects[name]
       if type(proj) == 'table' then
+        local proj_root = type(proj.root) == 'string' and proj.root or ''
         info.projects[#info.projects + 1] = {
           name = name,
-          root = proj.root or '',
-          source_root = proj.sourceRoot or ((proj.root or '') .. '/src'),
-          project_type = proj.projectType or 'application',
-          prefix = proj.prefix,
+          root = proj_root,
+          source_root = type(proj.sourceRoot) == 'string'
+            and proj.sourceRoot or (proj_root .. '/src'),
+          project_type = type(proj.projectType) == 'string'
+            and proj.projectType or 'application',
+          prefix = type(proj.prefix) == 'string' and proj.prefix or nil,
         }
       end
     end
-    info.default_project = ng.defaultProject
+    info.default_project = type(ng.defaultProject) == 'string'
+      and ng.defaultProject or nil
     if not info.default_project then
       for _, proj in ipairs(info.projects) do
         if proj.root == '' then info.default_project = proj.name break end
@@ -331,6 +337,9 @@ function M.generate(kind, name, opts)
   end
   proj = proj or info.projects[1]
   local src = root .. '/' .. ((proj and proj.source_root) or 'src')
+  if not require('grandoj.security').inside_root(root, src) then
+    return nil, 'sourceRoot fora do projeto no angular.json; geração recusada'
+  end
   local dir = src .. '/app/' .. name
   local base = vim.fn.fnamemodify(name, ':t')
   local class = pascal(base) .. (kind == 'component' and 'Component' or 'Service')
@@ -417,7 +426,9 @@ function M.server_config(root)
     '--ngProbeLocations', root .. '/node_modules/@angular/language-service' }
   local local_bin = root .. '/node_modules/.bin/ngserver'
   if exists(local_bin) then cmd[1] = local_bin end
-  return { cmd = cmd, requires_trust = false }
+  -- probe locations carregam código do node_modules do projeto
+  -- e o binário pode ser o do projeto: só com confiança
+  return { cmd = cmd, requires_trust = true }
 end
 
 ---@param root string|nil
