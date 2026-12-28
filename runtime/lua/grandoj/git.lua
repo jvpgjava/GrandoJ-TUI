@@ -18,6 +18,64 @@ function M.available()
   return vim.fn.executable('git') == 1
 end
 
+-- Drivers nomeados no config do repo (filter/diff/merge/
+-- credential/remote) não têm nome conhecido de antemão: em
+-- workspace não confiável eles são enumerados pela leitura do
+-- config (ler config não executa nada) e neutralizados um a um.
+-- Sem isso, stage/checkout/diff executariam o comando que o
+-- .git/config do projeto apontasse. Cache curto por root+mtime.
+local driver_cache = {}
+
+local function driver_overrides(root, base_args, env)
+  local config_stat = vim.uv.fs_stat(root .. '/.git/config')
+  local stamp = config_stat and (config_stat.mtime.sec .. ':' .. config_stat.size) or 'sem-config'
+  local cached = driver_cache[root]
+  if cached and cached.stamp == stamp
+      and vim.uv.now() - cached.at < 5000 then
+    return cached.args
+  end
+  local cmd = { 'git', '-C', root }
+  vim.list_extend(cmd, base_args)
+  vim.list_extend(cmd, { 'config', '--null', '--get-regexp',
+    '^(filter|diff|merge|credential|remote)\\..*\\.(clean|smudge|process|textconv|command|driver|helper|uploadpack|receivepack)$' })
+  local result = vim.system(cmd, { text = true, env = env }):wait(5000)
+  local args = {}
+  if result.code == 0 and result.stdout then
+    local seen = {}
+    for entry in result.stdout:gmatch('[^%z]+') do
+      local key = entry:match('^([^\n]+)')
+      if key and not seen[key] then
+        seen[key] = true
+        local neutral = nil
+        local section, _, leaf = key:match('^(%w+)%.(.*)%.([%w]+)$')
+        if section == 'filter'
+            and (leaf == 'clean' or leaf == 'smudge' or leaf == 'process') then
+          neutral = 'cat' -- conteúdo cru; LFS/filtro só com confiança
+        elseif section == 'diff' and leaf == 'textconv' then
+          neutral = 'cat'
+        elseif section == 'diff' and leaf == 'command' then
+          neutral = 'true'
+        elseif section == 'merge' and leaf == 'driver' then
+          neutral = 'false'
+        elseif section == 'credential' and leaf == 'helper' then
+          neutral = ''
+        elseif section == 'remote' and leaf == 'uploadpack' then
+          neutral = 'git-upload-pack'
+        elseif section == 'remote' and leaf == 'receivepack' then
+          neutral = 'git-receive-pack'
+        end
+        -- chave de config válida: sem espaço, sem controle, sem =
+        if neutral ~= nil and key:match('^[%w_.-]+$') then
+          args[#args + 1] = '-c'
+          args[#args + 1] = key .. '=' .. neutral
+        end
+      end
+    end
+  end
+  driver_cache[root] = { stamp = stamp, at = vim.uv.now(), args = args }
+  return args
+end
+
 --- Executa git em lista de argumentos. Sem shell, sem concatenação.
 ---@param root string
 ---@param args string[]
@@ -28,18 +86,45 @@ function M.run(root, args, opts)
   if not M.available() then
     return false, { 'git ausente no PATH: instale o Git para usar o painel' }, -1
   end
+  local trusted = require('grandoj.workspace.trust').is_trusted(root)
+  local env = vim.fn.environ()
+  -- credencial é do Git do usuário (helper/SSH agent); sem prompt
+  -- de senha dentro do editor. Variáveis que redirecionam o repo
+  -- ou injetam config não atravessam para o processo filho.
+  env.GIT_TERMINAL_PROMPT = '0'
+  env.GIT_PAGER = 'cat'
+  env.PAGER = 'cat'
+  env.GIT_EDITOR = 'true'
+  for _, name in ipairs({ 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE',
+      'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+      'GIT_CONFIG', 'GIT_CONFIG_GLOBAL', 'GIT_CONFIG_SYSTEM',
+      'GIT_CONFIG_COUNT', 'GIT_CEILING_DIRECTORIES',
+      'GIT_DISCOVERY_ACROSS_FILESYSTEM' }) do
+    env[name] = nil
+  end
+  for name in pairs(env) do
+    if name:match('^GIT_CONFIG_(KEY|VALUE)_') then
+      env[name] = nil
+    end
+  end
   local cmd = { 'git', '-C', root }
-  if opts.hooks == false then
-    -- hooks do projeto só em workspace confiável: apontar para um
-    -- diretório sem hooks desliga os hooks locais sem tocar no repo
+  local safe = require('grandoj.security').git_safe_args(trusted)
+  vim.list_extend(cmd, safe)
+  if not trusted and args[1] ~= 'config' then
+    vim.list_extend(cmd, driver_overrides(root, safe, env))
+  end
+  if opts.hooks == false and trusted then
+    -- hooks desligados por pedido explícito mesmo com confiança
     cmd[#cmd + 1] = '-c'
     cmd[#cmd + 1] = 'core.hooksPath=/dev/null/grandoj-sem-hooks'
   end
+  if not trusted and args[1] == 'diff' then
+    -- diff externo/textconv do config não executa sem confiança
+    -- (diff.external='' quebraria o diff: flags são o caminho)
+    args = vim.list_extend({ 'diff', '--no-ext-diff', '--no-textconv' },
+      vim.list_slice(args, 2))
+  end
   vim.list_extend(cmd, args)
-  local env = vim.fn.environ()
-  -- credencial é do Git do usuário (helper/SSH agent); sem prompt
-  -- de senha dentro do editor
-  env.GIT_TERMINAL_PROMPT = '0'
   local result = vim.system(cmd, {
     text = true,
     env = env,

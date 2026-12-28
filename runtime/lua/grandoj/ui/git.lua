@@ -29,12 +29,14 @@ local function set_lines(lines)
   end
   vim.bo[buf].filetype = state.view == 'diff' and 'diff' or 'grandoj-git'
   vim.bo[buf].modifiable = true
-  vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false,
+    require('grandoj.security').lines(lines))
   vim.bo[buf].modifiable = false
 end
 
 local function confirm(prompt, strong)
-  local choice = vim.fn.confirm(prompt,
+  local choice = vim.fn.confirm(
+    require('grandoj.security').display(prompt),
     strong and '&Descartar\n&Cancelar' or '&Sim\n&Não', 2)
   return choice == 1
 end
