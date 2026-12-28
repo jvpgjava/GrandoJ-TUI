@@ -178,6 +178,8 @@ Perfil IntelliJ (padrão). As sequências com vírgula são alternativas de term
 | Duplicar / excluir linha | `Ctrl+D` / `Ctrl+Y` | `,d` / `,x` |
 | Comentar linha | `Ctrl+/` | `,/` |
 | Alternar terminal | `Alt+F12` | `,t` |
+| Alternar explorador de projeto | `Alt+1` | `,E` |
+| Tela inteira do editor (esconde barras e painéis) | `Ctrl+Shift+F12` | `,F` |
 | Executar projeto/testes | `Shift+F10` | `,R` |
 | Teste do arquivo atual | `Ctrl+Shift+F10` | `,T` |
 | Alternar classe e teste (Java) | `Ctrl+Shift+T` | `,j` |
@@ -203,7 +205,7 @@ Nem toda combinação chega a todo terminal: terminais legados não distinguem v
 | `:GrandoJTrust [status\|allow\|deny\|revoke]` | Confiança do workspace |
 | `:GrandoJSearch [everywhere\|files\|content\|actions\|recents\|symbols]` | Pesquisa universal (arquivos, conteúdo, ações, recentes e símbolos) |
 | `:GrandoJPalette` | Paleta de ações (digitar filtra) |
-| `:GrandoJLayout`, `:GrandoJSidebar`, `:GrandoJBottom [terminal\|problemas\|tarefas\|java\|git\|debug\|testes]` | Layout IDE, explorador e painel inferior |
+| `:GrandoJLayout`, `:GrandoJSidebar`, `:GrandoJBottom [terminal\|problemas\|tarefas\|java\|git\|debug\|testes]`, `:GrandoJFullscreen` | Layout IDE, explorador, painel inferior e tela inteira do editor |
 | `:GrandoJExplorer`, `:GrandoJRoot` | Explorador e root do projeto |
 | `:GrandoJSession [save\|restore]` | Sessão do projeto (somente dados) |
 | `:GrandoJSplash` | Tela de abertura |
