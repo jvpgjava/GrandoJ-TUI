@@ -108,8 +108,8 @@ describe('grandoj debugger dap e painel de testes', function()
     eq(true, result.active)
     eq(1, result.bps)
     eq(3, result.bp_line)
-    eq(true, result.ok)
-    eq(true, result.stopped)
+    eq(true, result.ok, vim.inspect(result))
+    eq(true, result.stopped, vim.inspect(result))
     eq('main', result.stack_name)
     eq(3, result.current_line)
     eq('42', result.total)
@@ -198,6 +198,7 @@ describe('grandoj debugger dap e painel de testes', function()
         run_started = run ~= nil, finished = finished,
         status = last and last.status,
         duration = last and last.duration_ms,
+        task_lines = last and table.concat(last.lines or {}, ' | '),
       }
     ]]):format(root))
     eq(1, result.suites)
@@ -205,9 +206,9 @@ describe('grandoj debugger dap e painel de testes', function()
     eq({ 'test_soma', 'test_zero' }, result.cases)
     eq('testes', result.panel)
     eq(true, result.panel_has_case)
-    eq(true, result.run_started)
+    eq(true, result.run_started, vim.inspect(result))
     eq(true, result.finished)
-    eq('success', result.status)
+    eq('success', result.status, vim.inspect(result))
     eq(true, result.duration ~= nil)
   end)
 
