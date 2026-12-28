@@ -72,19 +72,58 @@ function M.refresh()
   require('grandoj.ui.layout').update_winbar()
 end
 
-function M.start_or_continue()
-  if dap().session() then
-    return dap().continue()
-  end
-  require('grandoj.ui.layout').focus_editor()
-  local ok, err = dap().start()
+local function start_with(config, file, root)
+  local ok, err = dap().start({ config = config, file = file, root = root })
   if not ok then
-    vim.api.nvim_echo({ { tostring(err), 'WarningMsg' } }, true, {})
+    require('grandoj.ui.layout').notify(tostring(err), vim.log.levels.WARN)
     require('grandoj.ui.layout').open_bottom('debug')
     return false
   end
   require('grandoj.ui.layout').open_bottom('debug')
   return true
+end
+
+function M.start_or_continue()
+  if dap().session() then
+    return dap().continue()
+  end
+  require('grandoj.ui.layout').focus_editor()
+  local file = vim.api.nvim_buf_get_name(0)
+  local root = require('grandoj.workspace.project').find_root(
+    file ~= '' and file or nil)
+  -- .grandoj/launch.json (só em workspace confiável) vira escolha
+  -- de verdade; sem ele, o adaptador da linguagem decide
+  local configs, err = dap().launch_configs(root)
+  if err then
+    require('grandoj.ui.layout').notify(tostring(err), vim.log.levels.WARN)
+    require('grandoj.ui.layout').open_bottom('debug')
+    return false
+  end
+  if configs and #configs > 0 then
+    local items = {}
+    for _, cfg in ipairs(configs) do
+      items[#items + 1] = cfg
+    end
+    items[#items + 1] = { name = 'Padrão do adaptador da linguagem',
+      __grandoj_default = true }
+    vim.ui.select(items, {
+      prompt = 'Configuração de debug (.grandoj/launch.json):',
+      format_item = function(cfg)
+        if cfg.__grandoj_default then
+          return cfg.name
+        end
+        return ('%s (%s/%s)'):format(cfg.name or 'sem nome',
+          tostring(cfg.type), tostring(cfg.request))
+      end,
+    }, function(choice)
+      if not choice then
+        return
+      end
+      start_with(choice.__grandoj_default and nil or choice, file, root)
+    end)
+    return true
+  end
+  return start_with(nil, file, root)
 end
 
 ---@param buf integer
