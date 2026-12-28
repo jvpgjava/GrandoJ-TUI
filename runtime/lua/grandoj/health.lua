@@ -42,6 +42,28 @@ function M.report()
   for _, line in ipairs(require('grandoj.java').health_lines()) do
     lines[#lines + 1] = line
   end
+  -- GJ11 lazy: linguagem só entra no diagnóstico com marcador dela
+  local cwd = vim.fn.getcwd()
+  local function has(name) return vim.uv.fs_stat(cwd .. '/' .. name) ~= nil end
+  if has('angular.json') or has('package.json') then
+    for _, line in ipairs(require('grandoj.angular').health_lines(cwd)) do
+      lines[#lines + 1] = line
+    end
+  end
+  if has('build.gradle.kts') or has('src/commonMain') then
+    for _, line in ipairs(require('grandoj.kotlin').health_lines(cwd)) do
+      lines[#lines + 1] = line
+    end
+  end
+  for _, marker in ipairs({ 'go.mod', 'Cargo.toml', 'pyproject.toml',
+      'CMakeLists.txt', 'composer.json', 'Gemfile', 'build.sbt' }) do
+    if has(marker) then
+      for _, line in ipairs(require('grandoj.langs').health_lines(cwd)) do
+        lines[#lines + 1] = line
+      end
+      break
+    end
+  end
   lines[#lines + 1] = 'terminal integrado: shell ' .. require('grandoj.ui.terminal').shell()
     .. ', sessões ' .. #require('grandoj.ui.terminal').list()
   local ts_state, ts_lang = require('grandoj.editing').treesitter_status(0)

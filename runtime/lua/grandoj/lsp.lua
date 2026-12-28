@@ -22,13 +22,18 @@ M.known = {
   },
   angular = {
     cmd = { 'ngserver', '--stdio' },
-    filetypes = { 'htmlangular' },
+    filetypes = { 'htmlangular', 'html', 'typescript', 'typescriptreact' },
     install = 'instale @angular/language-server e deixe o comando ngserver no PATH',
   },
   python = {
     cmd = { 'pyright-langserver', '--stdio' },
     filetypes = { 'python' },
     install = 'instale o pyright e deixe pyright-langserver no PATH',
+  },
+  pylsp = {
+    cmd = { 'pylsp' },
+    filetypes = { 'python' },
+    install = 'alternativa: pip install python-lsp-server (comando pylsp)',
   },
   rust = {
     cmd = { 'rust-analyzer' },
@@ -59,6 +64,11 @@ M.known = {
     cmd = { 'csharp-ls' },
     filetypes = { 'cs' },
     install = 'instale o csharp-ls (dotnet tool) e deixe-o no PATH',
+  },
+  omnisharp = {
+    cmd = { 'OmniSharp', '--languageserver' },
+    filetypes = { 'cs' },
+    install = 'alternativa: instale o OmniSharp e deixe-o no PATH',
   },
   php = {
     cmd = { 'intelephense', '--stdio' },
@@ -212,9 +222,13 @@ function M.maybe_start(bufnr)
   table.sort(names)
   local absent = nil
   local blocked = nil
+  local first_client = nil
   for _, server_name in ipairs(names) do
     local spec = servers[server_name]
-    if vim.tbl_contains(spec.filetypes or {}, filetype) then
+    if server_name == 'angular' and not spec.from_project
+        and vim.fn.filereadable(root .. '/angular.json') ~= 1 then
+      -- Angular Language Service só em projeto Angular
+    elseif vim.tbl_contains(spec.filetypes or {}, filetype) then
       if (spec.from_project or spec.requires_trust) and not trust.is_trusted(root) then
         -- bloqueado não impede outro servidor disponível para o
         -- mesmo filetype; o diagnóstico fica registrado
@@ -235,6 +249,11 @@ function M.maybe_start(bufnr)
         else
           local cmd, settings, init_options, cmd_env =
             spec.cmd, spec.settings, spec.init_options, spec.cmd_env
+          if server_name == 'angular' and not spec.from_project
+              and not spec.settings then
+            local angular = require('grandoj.angular').server_config(root)
+            if angular then cmd = angular.cmd end
+          end
           if server_name == 'jdtls' and not spec.from_project
               and not spec.settings then
             local jdtls = require('grandoj.java').jdtls_config(root)
@@ -259,12 +278,17 @@ function M.maybe_start(bufnr)
           }, { bufnr = bufnr })
           if not client_id then
             set_status(server_name, root, 'falhou', 'vim.lsp.start recusou o servidor')
-            return nil, 'falhou'
+          else
+            -- mais de um servidor pode atender o buffer (ex.:
+            -- TypeScript + Angular); inicia todos os disponíveis
+            first_client = first_client or client_id
           end
-          return client_id, 'iniciando'
         end
       end
     end
+  end
+  if first_client then
+    return first_client, 'iniciando'
   end
   if blocked and not absent then
     return nil, 'bloqueado'

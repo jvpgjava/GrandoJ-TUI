@@ -403,6 +403,39 @@ function M.register_all()
   for _, item in ipairs(editor) do
     register({ id = item[1], description = item[2], context = 'editor', callback = item[3] })
   end
+  local editor_extra = {
+    { 'grandoj.angular.related', 'Alternar componente/template/estilo/teste (Angular)', function()
+      if vim.bo.buftype ~= '' then require('grandoj.ui.layout').focus_editor() end
+      local path, err = require('grandoj.angular').goto_related()
+      if err then return notify(err, vim.log.levels.WARN) end
+      return path
+    end },
+    { 'grandoj.angular.info', 'Painel Angular (projetos, componentes, rotas)', function()
+      vim.cmd('GrandoJAngular info')
+      return 'angular'
+    end },
+    { 'grandoj.kotlin.goto_test', 'Alternar classe e teste (Kotlin)', function()
+      if vim.bo.buftype ~= '' then require('grandoj.ui.layout').focus_editor() end
+      local path, err = require('grandoj.kotlin').goto_counterpart()
+      if err then return notify(err, vim.log.levels.WARN) end
+      return path
+    end },
+    { 'grandoj.lang.info', 'Diagnóstico das linguagens do projeto', function()
+      vim.cmd('GrandoJLang info')
+      return 'linguagens'
+    end },
+    { 'grandoj.lang.validate', 'Validar JSON/YAML do arquivo atual', function()
+      local err = require('grandoj.langs').validate(0)
+      if err then
+        vim.api.nvim_win_set_cursor(0, { err.lnum, 0 })
+        return notify(err.message, vim.log.levels.WARN)
+      end
+      return notify('arquivo válido (JSON/YAML)')
+    end },
+  }
+  for _, item in ipairs(editor_extra) do
+    register({ id = item[1], description = item[2], context = 'editor', callback = item[3] })
+  end
   register(unavailable('grandoj.debug.start', 'Iniciar depuração', 'dap', 'GJ13 (debug)'))
   register(unavailable('grandoj.debug.breakpoint', 'Alternar breakpoint', 'dap', 'GJ13 (debug)'))
   register(unavailable('grandoj.debug.step_over', 'Step over', 'dap', 'GJ13 (debug)'))
