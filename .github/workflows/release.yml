@@ -69,6 +69,12 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      # Os scripts entram no repositorio sem bit de execucao (a
+      # integracao de escrita nao preserva o modo); restaura aqui para
+      # testes e empacotamento chamarem os scripts diretamente.
+      - name: Permissoes dos scripts
+        if: runner.os != 'Windows'
+        run: chmod +x scripts/grandoj/*.sh
 
       # --- Linux: dependencias de build, suite propria completa ---
       - name: Dependencias (Linux)
@@ -124,14 +130,20 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          cmake -S cmake.deps -B .deps -G Ninja -D CMAKE_BUILD_TYPE=Release
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cmake --build .deps --config Release
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cmake -B build -G Ninja -D CMAKE_BUILD_TYPE=Release
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cmake --build build --config Release
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $ErrorActionPreference = 'Continue'
+          function Invoke-BuildStep([string[]]$cmd) {
+            & $cmd[0] $cmd[1..($cmd.Length - 1)] *>&1 | Tee-Object -Append build-windows.log
+            if ($LASTEXITCODE -ne 0) {
+              $tail = (Get-Content build-windows.log -Tail 60) -join "`n"
+              $escaped = $tail.Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A')
+              Write-Host "::error title=Build Windows::$escaped"
+              exit $LASTEXITCODE
+            }
+          }
+          Invoke-BuildStep @('cmake', '-S', 'cmake.deps', '-B', '.deps', '-G', 'Ninja', '-D', 'CMAKE_BUILD_TYPE=Release')
+          Invoke-BuildStep @('cmake', '--build', '.deps', '--config', 'Release')
+          Invoke-BuildStep @('cmake', '-B', 'build', '-G', 'Ninja', '-D', 'CMAKE_BUILD_TYPE=Release')
+          Invoke-BuildStep @('cmake', '--build', 'build', '--config', 'Release')
       - name: Smoke (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
