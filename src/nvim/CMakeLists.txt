@@ -10,6 +10,19 @@ set_target_properties(nvim_bin
   ENABLE_EXPORTS TRUE
   OUTPUT_NAME grandoj)
 
+# Versao do GrandoJ: fonte unica no arquivo VERSION da raiz do projeto.
+# Injetada so em version.c para nao recompilar o nucleo inteiro a cada
+# bump de versao; a camada Lua e os pacotes conferem o mesmo arquivo.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+  ${CMAKE_SOURCE_DIR}/VERSION)
+file(STRINGS ${CMAKE_SOURCE_DIR}/VERSION GRANDOJ_VERSION LIMIT_COUNT 1)
+string(STRIP "${GRANDOJ_VERSION}" GRANDOJ_VERSION)
+if(NOT GRANDOJ_VERSION MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$")
+  message(FATAL_ERROR "VERSION invalido: '${GRANDOJ_VERSION}' (esperado SemVer)")
+endif()
+set_source_files_properties(version.c PROPERTIES
+  COMPILE_DEFINITIONS "GRANDOJ_VERSION=\"${GRANDOJ_VERSION}\"")
+
 #-------------------------------------------------------------------------------
 # Dependencies
 #-------------------------------------------------------------------------------
