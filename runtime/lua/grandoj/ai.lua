@@ -22,6 +22,7 @@ local runtime_enabled = nil ---@type boolean|nil override da sessão
 local running = nil ---@type table|nil pedido em andamento
 local preview = nil ---@type table|nil proposta aguardando confirmação
 local last_usage = nil ---@type table|nil uso do último pedido concluído
+local conversation_id = nil ---@type string|nil conversa CreatingJ atual
 
 local function core_config()
   return require('grandoj.core').state().config
@@ -299,6 +300,7 @@ function M.logout()
   end
   local existed = vim.uv.fs_stat(session_path()) ~= nil
   vim.uv.fs_unlink(session_path())
+  conversation_id = nil
   return existed
 end
 
@@ -562,24 +564,34 @@ function M.request(messages, opts, callbacks)
         and 'Instruções:\n' or '') .. tostring(message.content or '')
     end
     local content = table.concat(parts, '\n\n')
+    if opts.new_conversation then conversation_id = nil end
+    if conversation_id and type(opts.new_content) == 'string'
+        and opts.new_content ~= '' then
+      -- conversa já salva na conta: manda só a mensagem nova
+      content = opts.new_content
+    end
     if #content > 16000 then
       content = content:sub(1, 16000)
     end
-    local payload = { title = 'GrandoJ — ' .. (opts.summary or 'IA') }
-    if #payload.title > 160 then payload.title = payload.title:sub(1, 160) end
-    if cfg.model ~= '' then payload.modelId = cfg.model end
-    local status, parsed, perr = post_json(
-      cfg.base_url .. '/api/v1/conversations', key, payload, cfg.timeout_ms)
-    if not status then return nil, perr end
-    if status == 401 then
-      vim.uv.fs_unlink(session_path())
-      return nil, 'sessão CreatingJ expirada ou revogada; faça login de novo'
-    end
-    if status >= 400 or not parsed or type(parsed.id) ~= 'string' then
-      return nil, ('CreatingJ recusou a conversa (HTTP %d)'):format(status)
+    if not conversation_id then
+      local payload = { title = 'GrandoJ — ' .. (opts.summary or 'IA') }
+      if #payload.title > 160 then payload.title = payload.title:sub(1, 160) end
+      if cfg.model ~= '' then payload.modelId = cfg.model end
+      local status, parsed, perr = post_json(
+        cfg.base_url .. '/api/v1/conversations', key, payload, cfg.timeout_ms)
+      if not status then return nil, perr end
+      if status == 401 then
+        vim.uv.fs_unlink(session_path())
+        conversation_id = nil
+        return nil, 'sessão CreatingJ expirada ou revogada; faça login de novo'
+      end
+      if status >= 400 or not parsed or type(parsed.id) ~= 'string' then
+        return nil, ('CreatingJ recusou a conversa (HTTP %d)'):format(status)
+      end
+      conversation_id = parsed.id
     end
     request_url = cfg.base_url .. '/api/v1/conversations/'
-      .. parsed.id .. '/messages/stream'
+      .. conversation_id .. '/messages/stream'
     body = vim.json.encode({ content = content })
   else
     request_url = cfg.base_url .. '/chat/completions'
@@ -780,6 +792,7 @@ function M.request(messages, opts, callbacks)
           end
           if status == 401 and cfg.provider == 'creatingj' then
             vim.uv.fs_unlink(session_path())
+            conversation_id = nil
             finish_error('sessão CreatingJ expirada ou revogada; faça login de novo', 'http')
             return
           end
@@ -1136,8 +1149,9 @@ function M.chat(message, opts)
     messages[#messages + 1] = entry
   end
   messages[#messages + 1] = { role = 'user', content = message .. context }
-  return M.request(messages,
-    vim.tbl_extend('force', opts, { summary = summary }), opts.callbacks)
+  return M.request(messages, vim.tbl_extend('force', opts, {
+    summary = summary, new_content = message .. context,
+  }), opts.callbacks)
 end
 
 -- Preview ------------------------------------------------------------------
@@ -1291,10 +1305,22 @@ function M.health_lines()
   return lines
 end
 
+--- Começa conversa nova: próxima mensagem cria outra conversa na
+--- conta CreatingJ (a anterior fica salva no servidor).
+function M.new_conversation()
+  conversation_id = nil
+end
+
+---@return string|nil id da conversa CreatingJ atual
+function M.conversation_id()
+  return conversation_id
+end
+
 function M.teardown()
   M.cancel()
   preview = nil
   runtime_enabled = nil
+  conversation_id = nil
 end
 
 return M
