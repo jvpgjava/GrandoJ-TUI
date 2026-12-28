@@ -17,6 +17,8 @@ local state = {
   bottom_bufs = {},
   editor_win = nil,
   expanded = {},
+  fullscreen = nil, -- snapshot do layout ao entrar em tela inteira
+  restoring = false,
 }
 
 local function config()
@@ -115,13 +117,19 @@ function M.save()
   if not config().layout_restore then
     return
   end
+  -- em tela inteira persiste o layout de antes dela, não o vazio
+  local snap = state.fullscreen
   local data = {
-    sidebar_open = valid_win(state.sidebar_win),
-    sidebar_width = valid_win(state.sidebar_win)
+    sidebar_open = snap and snap.sidebar_open
+      or valid_win(state.sidebar_win),
+    sidebar_width = snap and snap.sidebar_width
+      or valid_win(state.sidebar_win)
         and vim.api.nvim_win_get_width(state.sidebar_win)
       or config().sidebar_width,
-    bottom_panel = valid_win(state.bottom_win) and state.bottom_panel or nil,
-    bottom_height = valid_win(state.bottom_win)
+    bottom_panel = snap and snap.bottom_panel
+      or valid_win(state.bottom_win) and state.bottom_panel or nil,
+    bottom_height = snap and snap.bottom_height
+      or valid_win(state.bottom_win)
         and vim.api.nvim_win_get_height(state.bottom_win)
       or config().bottom_height,
     theme = vim.g.colors_name,
@@ -240,6 +248,7 @@ local function strip_item_at_line(line)
 end
 
 function M.open_strip()
+  if state.fullscreen and not state.restoring then M.exit_fullscreen() end
   if not config().ui_toolwindow_bar then
     return nil
   end
@@ -300,6 +309,7 @@ function M.refresh_sidebar()
 end
 
 function M.open_sidebar()
+  if state.fullscreen and not state.restoring then M.exit_fullscreen() end
   if valid_win(state.sidebar_win) then
     vim.api.nvim_set_current_win(state.sidebar_win)
     return state.sidebar_win
@@ -571,6 +581,7 @@ end
 
 ---@param panel string|nil terminal|problemas|tarefas|java|git|debug|testes
 function M.open_bottom(panel)
+  if state.fullscreen and not state.restoring then M.exit_fullscreen() end
   panel = panel or state.bottom_panel or 'terminal'
   if not vim.tbl_contains(panels, panel) then
     M.notify('Painel desconhecido: ' .. tostring(panel), vim.log.levels.WARN)
@@ -735,6 +746,98 @@ function M.toggle_ide()
   end
   M.open_ide()
   return true
+end
+
+-- Tela inteira do editor ---------------------------------------------------
+-- Como o "Hide All Tool Windows" das IDEs (Ctrl+Shift+F12): some
+-- explorador, faixa de ferramentas, painel inferior, toolbar/abas,
+-- breadcrumbs e status bar; o arquivo ocupa a tela toda. Ao sair,
+-- o layout anterior volta exatamente como estava.
+
+function M.is_fullscreen()
+  return state.fullscreen ~= nil
+end
+
+function M.enter_fullscreen()
+  if state.fullscreen then
+    return true
+  end
+  M.focus_editor()
+  state.fullscreen = {
+    sidebar_open = valid_win(state.sidebar_win),
+    sidebar_width = valid_win(state.sidebar_win)
+      and vim.api.nvim_win_get_width(state.sidebar_win) or nil,
+    strip_open = valid_win(state.strip_win),
+    bottom_open = valid_win(state.bottom_win),
+    bottom_panel = valid_win(state.bottom_win) and state.bottom_panel or nil,
+    bottom_height = valid_win(state.bottom_win)
+      and vim.api.nvim_win_get_height(state.bottom_win) or nil,
+    showtabline = vim.o.showtabline,
+    laststatus = vim.o.laststatus,
+    editor_win = state.editor_win,
+  }
+  if valid_win(state.bottom_win) then
+    vim.api.nvim_win_close(state.bottom_win, false)
+    state.bottom_win = nil
+  end
+  if valid_win(state.sidebar_win) then
+    require('grandoj.ui.explorer').detach()
+    vim.api.nvim_win_close(state.sidebar_win, false)
+    state.sidebar_win = nil
+  end
+  M.close_strip()
+  vim.o.showtabline = 0
+  vim.o.laststatus = 0
+  for _, win in ipairs(vim.api.nvim_list_wins()) do
+    if vim.api.nvim_win_get_config(win).relative == ''
+        and vim.wo[win].winbar:match('GrandoJBreadcrumb') then
+      vim.wo[win].winbar = ''
+    end
+  end
+  M.focus_editor()
+  M.notify('Tela inteira do editor — Ctrl+Shift+F12 ou ,F volta ao layout')
+  return true
+end
+
+function M.exit_fullscreen()
+  local snap = state.fullscreen
+  if not snap then
+    return false
+  end
+  state.fullscreen = nil
+  state.restoring = true
+  vim.o.showtabline = snap.showtabline
+  vim.o.laststatus = snap.laststatus
+  if snap.sidebar_open then
+    M.open_sidebar()
+    if snap.sidebar_width and valid_win(state.sidebar_win) then
+      vim.api.nvim_win_set_width(state.sidebar_win, snap.sidebar_width)
+    end
+  elseif snap.strip_open then
+    M.open_strip()
+  end
+  if snap.bottom_open then
+    M.open_bottom(snap.bottom_panel)
+    if snap.bottom_height and valid_win(state.bottom_win) then
+      vim.api.nvim_win_set_height(state.bottom_win, snap.bottom_height)
+    end
+  end
+  state.restoring = false
+  if valid_win(snap.editor_win) then
+    state.editor_win = snap.editor_win
+  end
+  M.focus_editor()
+  M.update_breadcrumbs()
+  M.refresh_strip()
+  M.save()
+  return true
+end
+
+function M.toggle_fullscreen()
+  if state.fullscreen then
+    return M.exit_fullscreen()
+  end
+  return M.enter_fullscreen()
 end
 
 -- Tabline de buffers e statusline ------------------------------------------
@@ -933,6 +1036,9 @@ function M.breadcrumbs(buf)
 end
 
 function M.update_breadcrumbs()
+  if state.fullscreen then
+    return
+  end
   for _, win in ipairs(vim.api.nvim_list_wins()) do
     if win ~= state.sidebar_win and win ~= state.bottom_win
         and win ~= state.strip_win
@@ -1112,6 +1218,7 @@ function M.state()
     bottom_win = state.bottom_win,
     strip_open = valid_win(state.strip_win),
     strip_win = state.strip_win,
+    fullscreen = state.fullscreen ~= nil,
   }
 end
 
@@ -1136,6 +1243,11 @@ function M.teardown()
   end
   if package.loaded['grandoj.ui.terminal'] then
     require('grandoj.ui.terminal').teardown()
+  end
+  if state.fullscreen then
+    vim.o.showtabline = state.fullscreen.showtabline
+    vim.o.laststatus = state.fullscreen.laststatus
+    state.fullscreen = nil
   end
   M.close_ide()
   state.strip_buf = nil

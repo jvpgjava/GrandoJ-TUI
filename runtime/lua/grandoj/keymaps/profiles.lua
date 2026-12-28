@@ -61,6 +61,8 @@ local function intellij_bindings(hybrid)
     binding('grandoj.angular.related', { '<C-A-t>' }, NIV, { ',m' }),
     binding('grandoj.angular.info', { '<C-A-a>' }, NIV, { ',A' }),
     binding('grandoj.kotlin.goto_test', { '<C-A-k>' }, NIV, { ',k' }),
+    binding('grandoj.layout.sidebar', { '<A-1>' }, NIV, { ',E' }),
+    binding('grandoj.layout.fullscreen', { '<C-S-F12>' }, NIV, { ',F' }),
     binding('grandoj.git.panel', { '<A-9>' }, NIV, { ',G' }),
     binding('grandoj.git.commit', { '<C-k>' }, NIV, { ',v' }),
     binding('grandoj.git.push', { '<C-S-k>' }, NIV, { ',V' }),
@@ -74,6 +76,7 @@ local function intellij_bindings(hybrid)
   if hybrid then
     list[#list + 1] = binding('grandoj.layout.sidebar', { '<leader>e' }, { 'n' })
     list[#list + 1] = binding('grandoj.layout.bottom', { '<leader>t' }, { 'n' })
+    list[#list + 1] = binding('grandoj.layout.fullscreen', { '<leader>z' }, { 'n' })
     list[#list + 1] = binding('grandoj.palette.open', { '<leader>p' }, { 'n' })
   end
   return list
