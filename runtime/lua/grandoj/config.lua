@@ -32,6 +32,10 @@ M.defaults = {
   -- Tarefas do usuário: { name = '...', cmd = { 'make', 'test' } }
   tasks = {},
   tasks_timeout_ms = 0,
+  -- JDK escolhido pelo usuário (vazio: JAVA_HOME, depois PATH)
+  jdk_home = '',
+  -- Perfis Spring padrão da execução (ex.: 'dev' ou 'dev,local')
+  java_profiles = '',
   terminal_shell = '',
   terminal_scrollback = 10000,
 }
@@ -60,6 +64,8 @@ local schema = {
   snippets = { type = 'table' },
   tasks = { type = 'table' },
   tasks_timeout_ms = { type = 'number', min = 0, max = 3600000 },
+  jdk_home = { type = 'string' },
+  java_profiles = { type = 'string' },
   terminal_shell = { type = 'string' },
   terminal_scrollback = { type = 'number', min = 100, max = 100000 },
 }
