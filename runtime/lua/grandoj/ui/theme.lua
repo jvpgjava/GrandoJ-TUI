@@ -1,53 +1,54 @@
---- Tema original do GrandoJ: verde da logo como acento, variantes
---- escura e clara, contraste pensado para texto (WCAG AA) e
---- aproximação cterm para terminais de cores limitadas.
+--- Tema original do GrandoJ: superfícies neutras na linguagem das
+--- IDEs modernas (referência de design system, sem copiar assets
+--- ou marca de terceiros), verde da logo como acento, variantes
+--- escura e clara, contraste WCAG AA e aproximação cterm.
 local M = {}
 
 M.palettes = {
   dark = {
     background = 'dark',
-    bg = '#0b120e',
-    bg_panel = '#101a13',
-    bg_float = '#0e1711',
-    fg = '#e6f2e9',
-    fg_muted = '#a7c2ae',
+    bg = '#1e1f22',
+    bg_panel = '#2b2d30',
+    bg_float = '#2b2d30',
+    fg = '#dfe1e5',
+    fg_muted = '#a8adb5',
     accent = '#22c55e',
     accent_strong = '#4ade80',
     accent_bg = '#14532d',
     accent_fg = '#f0fdf4',
-    border = '#24402e',
+    border = '#393b40',
     selection = '#1d3a27',
-    cursorline = '#122016',
+    cursorline = '#26282c',
     error = '#f87171',
     warning = '#fbbf24',
     info = '#7dd3fc',
-    hint = '#a7c2ae',
+    hint = '#a8adb5',
     string = '#86efac',
     number = '#fcd34d',
     keyword = '#4ade80',
     type = '#7dd3fc',
     func = '#bef264',
-    comment = '#8aa892',
+    comment = '#8b919a',
     cterm = { bg = 232, fg = 255, accent = 42, muted = 108, panel = 234, border = 238 },
   },
   light = {
     background = 'light',
     bg = '#ffffff',
-    bg_panel = '#eef6f0',
-    bg_float = '#f7fbf8',
-    fg = '#14231a',
-    fg_muted = '#3f5a49',
+    bg_panel = '#f2f3f5',
+    bg_float = '#ffffff',
+    fg = '#1e1f22',
+    fg_muted = '#4b5058',
     accent = '#15803d',
     accent_strong = '#166534',
     accent_bg = '#14532d',
     accent_fg = '#f0fdf4',
-    border = '#b9d4c0',
+    border = '#d3d5db',
     selection = '#dcfce7',
-    cursorline = '#f0f7f1',
+    cursorline = '#f5f6f8',
     error = '#b91c1c',
     warning = '#92400e',
     info = '#0369a1',
-    hint = '#3f5a49',
+    hint = '#4b5058',
     string = '#166534',
     number = '#92400e',
     keyword = '#15803d',
@@ -161,6 +162,19 @@ function M.apply(variant)
   hl('GrandoJSplashTitle', { fg = p.fg, bold = true })
   hl('GrandoJSplashMuted', { fg = p.fg_muted })
   hl('GrandoJPaletteSel', { fg = p.accent_fg, bg = p.accent_bg, bold = true })
+  -- Chrome estilo IDE: toolbar, tool windows, breadcrumbs, abas
+  hl('GrandoJToolbar', { fg = p.fg, bg = p.bg_panel })
+  hl('GrandoJToolbarProject', { fg = p.fg, bg = p.bg_panel, bold = true })
+  hl('GrandoJToolbarButton', { fg = p.fg_muted, bg = p.bg_panel })
+  hl('GrandoJToolbarRun', { fg = p.accent_strong, bg = p.bg_panel, bold = true })
+  hl('GrandoJToolWindowBar', { fg = p.fg_muted, bg = p.bg_panel })
+  hl('GrandoJToolWindowActive', { fg = p.accent_fg, bg = p.accent_bg, bold = true })
+  hl('GrandoJBreadcrumb', { fg = p.fg_muted, bg = p.bg })
+  hl('GrandoJBreadcrumbFile', { fg = p.fg, bg = p.bg, bold = true })
+  hl('GrandoJTabClose', { fg = p.fg_muted, bg = p.bg_panel })
+  hl('GrandoJTabModified', { fg = p.accent_strong, bg = p.bg_panel, bold = true })
+  hl('GrandoJDiagError', { fg = p.error, bg = p.bg_panel, bold = true })
+  hl('GrandoJDiagWarn', { fg = p.warning, bg = p.bg_panel, bold = true })
 
   vim.g.terminal_color_0 = p.bg_panel
   vim.g.terminal_color_1 = p.error
