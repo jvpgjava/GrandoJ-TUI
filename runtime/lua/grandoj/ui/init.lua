@@ -38,6 +38,14 @@ local function register_actions()
     end,
   })
   register({
+    id = 'grandoj.layout.fullscreen',
+    description = 'Tela inteira do editor (esconder barras e painéis)',
+    optional = true,
+    callback = function()
+      return layout.toggle_fullscreen()
+    end,
+  })
+  register({
     id = 'grandoj.layout.focus_editor',
     description = 'Focar o editor',
     optional = true,
@@ -147,6 +155,9 @@ local function create_commands(run)
   vim.api.nvim_create_user_command('GrandoJLayout', function()
     run('grandoj.layout.toggle')
   end, { desc = 'Alternar layout IDE do GrandoJ' })
+  vim.api.nvim_create_user_command('GrandoJFullscreen', function()
+    run('grandoj.layout.fullscreen')
+  end, { desc = 'Tela inteira do editor (esconder barras e painéis)' })
   vim.api.nvim_create_user_command('GrandoJSidebar', function()
     run('grandoj.layout.sidebar')
   end, { desc = 'Alternar sidebar de projeto' })
@@ -418,7 +429,7 @@ end
 function M.teardown()
   pcall(vim.api.nvim_del_augroup_by_name, 'grandoj_ui')
   for _, cmd in ipairs({
-    'GrandoJLayout', 'GrandoJSidebar', 'GrandoJBottom',
+    'GrandoJLayout', 'GrandoJSidebar', 'GrandoJBottom', 'GrandoJFullscreen',
     'GrandoJPalette', 'GrandoJTheme', 'GrandoJSplash',
     'GrandoJExplorer', 'GrandoJRoot', 'GrandoJSession', 'GrandoJSearch',
     'GrandoJTasks', 'GrandoJTerminal',
