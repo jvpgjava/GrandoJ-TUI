@@ -94,8 +94,9 @@ jobs:
           codigo=$?
           tail -n 100 testes-linux.log
           if [ "$codigo" -ne 0 ]; then
-            resumo=$(grep -E 'FAILED|ERROR|tests from|FAIL' testes-linux.log | tail -n 40)
-            [ -n "$resumo" ] || resumo=$(tail -n 40 testes-linux.log)
+            sed -e 's/\x1b\[[0-9;]*m//g' testes-linux.log > testes-limpo.log
+            resumo=$(grep -A 60 'tests, listed below' testes-limpo.log | head -n 80)
+            [ -n "$resumo" ] || resumo=$(tail -n 60 testes-limpo.log)
             escapado=$(printf '%s' "$resumo" | sed -e 's/%/%25/g' -e 's/\r/%0D/g' | awk '{printf "%s%%0A", $0}')
             echo "::error title=Testes Linux::$escapado"
             exit "$codigo"
