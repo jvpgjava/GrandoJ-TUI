@@ -160,19 +160,24 @@ local panels = { 'terminal', 'problemas', 'tarefas' }
 local problemas_items = {}
 
 local function panel_buffer(panel)
-  if valid_buf(state.bottom_bufs[panel]) then
+  if panel ~= 'terminal' and valid_buf(state.bottom_bufs[panel]) then
     return state.bottom_bufs[panel]
+  end
+  if panel == 'terminal' then
+    -- sessões nomeadas da GJ09; o buffer é o da sessão atual
+    local buf = require('grandoj.ui.terminal').current_buf()
+    state.bottom_bufs[panel] = buf
+    return buf
   end
   local buf = vim.api.nvim_create_buf(false, true)
   vim.bo[buf].bufhidden = 'hide'
   vim.bo[buf].swapfile = false
-  if panel == 'terminal' then
-    vim.api.nvim_buf_call(buf, function()
-      vim.cmd('terminal')
-    end)
-  else
+  do
     vim.bo[buf].buftype = 'nofile'
     vim.bo[buf].filetype = 'grandoj-' .. panel
+    if panel == 'tarefas' then
+      require('grandoj.ui.tasks').attach(buf)
+    end
     if panel == 'problemas' then
       vim.keymap.set('n', '<CR>', function()
         local item = problemas_items[vim.api.nvim_win_get_cursor(0)[1]]
@@ -215,20 +220,44 @@ local function refresh_problemas()
   vim.bo[buf].modifiable = false
 end
 
+local bottom_winbar
+
 local function refresh_tarefas()
-  local buf = state.bottom_bufs.tarefas
-  if not valid_buf(buf) then
-    return
+  if valid_buf(state.bottom_bufs.tarefas) then
+    require('grandoj.ui.tasks').refresh()
   end
-  vim.bo[buf].modifiable = true
-  vim.api.nvim_buf_set_lines(buf, 0, -1, false, {
-    'Nenhuma tarefa configurada.',
-    'Build, testes e execução chegam na GJ09, sempre por ação explicita.',
-  })
-  vim.bo[buf].modifiable = false
 end
 
-local function bottom_winbar(active)
+--- Só a winbar do painel inferior (status de tarefa/sessão mudou).
+function M.update_winbar()
+  if valid_win(state.bottom_win) then
+    vim.wo[state.bottom_win].winbar = bottom_winbar(state.bottom_panel)
+  end
+  pcall(vim.cmd, 'redrawstatus')
+end
+
+--- Atualiza winbar e conteúdo do painel inferior aberto.
+function M.refresh_bottom()
+  if not valid_win(state.bottom_win) then
+    return
+  end
+  if state.bottom_panel == 'terminal' then
+    -- a sessão atual pode ter trocado: reaponta o buffer
+    local buf = require('grandoj.ui.terminal').current_buf()
+    state.bottom_bufs.terminal = buf
+    if vim.api.nvim_win_get_buf(state.bottom_win) ~= buf then
+      vim.api.nvim_win_set_buf(state.bottom_win, buf)
+    end
+  end
+  vim.wo[state.bottom_win].winbar = bottom_winbar(state.bottom_panel)
+  if state.bottom_panel == 'tarefas' then
+    refresh_tarefas()
+  elseif state.bottom_panel == 'problemas' then
+    refresh_problemas()
+  end
+end
+
+bottom_winbar = function(active)
   local parts = {}
   for _, panel in ipairs(panels) do
     local label = panel:upper()
@@ -238,7 +267,20 @@ local function bottom_winbar(active)
       parts[#parts + 1] = '%#GrandoJMuted# ' .. label .. ' %*'
     end
   end
-  return table.concat(parts, ' ')
+  local bar = table.concat(parts, ' ')
+  if active == 'terminal' then
+    local sessions = require('grandoj.ui.terminal').winbar()
+    if sessions ~= '' then
+      bar = bar .. '  ' .. sessions
+    end
+  elseif active == 'tarefas' then
+    local run = require('grandoj.tasks').last_run()
+    if run then
+      bar = bar .. '  %#GrandoJMuted# ' .. run.task.name:gsub('%%', '%%%%')
+        .. ' [' .. run.status .. '] %*'
+    end
+  end
+  return bar
 end
 
 ---@param panel string|nil terminal|problemas|tarefas
@@ -270,6 +312,19 @@ function M.open_bottom(panel)
     refresh_problemas()
   elseif panel == 'tarefas' then
     refresh_tarefas()
+  elseif panel == 'terminal'
+      and vim.api.nvim_get_current_win() == state.bottom_win
+      and vim.api.nvim_get_mode().mode:sub(1, 1) == 'n' then
+    -- foco no terminal já digita no shell; Alt+F12 volta ao editor
+    -- (agendado: startinsert síncrono dentro de comando não pega)
+    vim.schedule(function()
+      if valid_win(state.bottom_win)
+          and vim.api.nvim_get_current_win() == state.bottom_win
+          and state.bottom_panel == 'terminal'
+          and vim.api.nvim_get_mode().mode:sub(1, 1) == 'n' then
+        vim.cmd('startinsert')
+      end
+    end)
   end
   M.save()
   return state.bottom_win
@@ -446,6 +501,15 @@ function M.statusline()
     parts[#parts + 1] = '%#GrandoJStatusAccent# ' .. icons().branch
       .. branch:gsub('%%', '%%%%') .. ' %*'
   end
+  local term = require('grandoj.ui.terminal').statusline()
+  if term then
+    parts[#parts + 1] = ' ' .. term:gsub('%%', '%%%%') .. ' '
+  end
+  local run = require('grandoj.tasks').last_run()
+  if run and run.status == 'running' then
+    parts[#parts + 1] = '%#GrandoJStatusAccent# tarefa: '
+      .. run.task.name:gsub('%%', '%%%%') .. ' rodando %*'
+  end
   parts[#parts + 1] = '%='
   parts[#parts + 1] = (' %s | %s | %s | %d:%d '):format(filetype, encoding, lsp, pos[1], pos[2] + 1)
   return table.concat(parts, '')
@@ -491,6 +555,8 @@ end
 
 function M.teardown()
   require('grandoj.ui.explorer').teardown()
+  require('grandoj.ui.tasks').teardown()
+  require('grandoj.ui.terminal').teardown()
   M.close_ide()
   state.bottom_bufs = {}
   state.sidebar_buf = nil

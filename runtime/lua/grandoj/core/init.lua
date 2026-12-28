@@ -176,10 +176,13 @@ function M.setup(opts)
   require('grandoj.keymaps').setup(config)
   require('grandoj.lsp').setup(config)
   require('grandoj.editing').setup(config)
+  require('grandoj.tasks').setup(config)
+  require('grandoj.ui.terminal').setup(config)
   return state
 end
 
 function M.teardown()
+  require('grandoj.tasks').teardown()
   require('grandoj.editing').teardown()
   require('grandoj.lsp').teardown()
   require('grandoj.filetypes').teardown()

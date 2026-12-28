@@ -2,7 +2,7 @@
 --- Somente leitura local; nenhuma ferramenta e executada aqui.
 local M = {}
 
-local tools = { 'git', 'rg', 'java', 'node', 'mvn', 'gradle', 'cargo', 'go', 'python3' }
+local tools = { 'git', 'rg', 'java', 'node' }
 
 ---@return string[]
 function M.report()
@@ -36,6 +36,11 @@ function M.report()
   for _, line in ipairs(require('grandoj.lsp').health_lines()) do
     lines[#lines + 1] = line
   end
+  for _, line in ipairs(require('grandoj.tasks').health_lines()) do
+    lines[#lines + 1] = line
+  end
+  lines[#lines + 1] = 'terminal integrado: shell ' .. require('grandoj.ui.terminal').shell()
+    .. ', sessões ' .. #require('grandoj.ui.terminal').list()
   local ts_state, ts_lang = require('grandoj.editing').treesitter_status(0)
   lines[#lines + 1] = ('tree-sitter no buffer atual: %s (%s)'):format(ts_state, ts_lang or 'sem linguagem')
   return lines

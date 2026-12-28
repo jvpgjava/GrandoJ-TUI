@@ -311,11 +311,47 @@ function M.register_all()
     { 'grandoj.terminal.toggle', 'Alternar terminal inferior', function()
       return require('grandoj.ui.layout').toggle_bottom('terminal')
     end },
+    { 'grandoj.terminal.new', 'Nova sessão de terminal nomeada', function(name)
+      return require('grandoj.ui.terminal').new_session(name).name
+    end },
+    { 'grandoj.terminal.next', 'Próxima sessão de terminal', function()
+      return require('grandoj.ui.terminal').cycle(1).name
+    end },
+    { 'grandoj.terminal.previous', 'Sessão de terminal anterior', function()
+      return require('grandoj.ui.terminal').cycle(-1).name
+    end },
+    { 'grandoj.terminal.close', 'Fechar sessão de terminal atual', function()
+      return require('grandoj.ui.terminal').close_session()
+    end },
+    { 'grandoj.tasks.run', 'Executar projeto ou testes (tarefa principal)', function()
+      local run = require('grandoj.ui.tasks').run_main()
+      return run and run.task.name or nil
+    end },
+    { 'grandoj.tasks.build', 'Build do projeto', function()
+      local run = require('grandoj.ui.tasks').run_kind('build')
+      return run and run.task.name or nil
+    end },
+    { 'grandoj.tasks.test', 'Rodar testes do projeto', function()
+      local run = require('grandoj.ui.tasks').run_kind('test')
+      return run and run.task.name or nil
+    end },
+    { 'grandoj.tasks.test_file', 'Rodar teste do arquivo atual', function()
+      local run = require('grandoj.ui.tasks').run_test_file()
+      return run and run.task.name or nil
+    end },
+    { 'grandoj.tasks.cancel', 'Cancelar tarefa em execução', function()
+      return require('grandoj.tasks').cancel()
+    end },
+    { 'grandoj.tasks.repeat', 'Repetir última tarefa', function()
+      return require('grandoj.ui.tasks').repeat_last()
+    end },
+    { 'grandoj.tasks.panel', 'Painel de tarefas, build e testes', function()
+      return require('grandoj.ui.layout').open_bottom('tarefas')
+    end },
   }
   for _, item in ipairs(editor) do
     register({ id = item[1], description = item[2], context = 'editor', callback = item[3] })
   end
-  register(unavailable('grandoj.tasks.run', 'Executar projeto ou testes', 'tasks', 'GJ09 (tarefas)'))
   register(unavailable('grandoj.debug.start', 'Iniciar depuração', 'dap', 'GJ13 (debug)'))
   register(unavailable('grandoj.debug.breakpoint', 'Alternar breakpoint', 'dap', 'GJ13 (debug)'))
   register(unavailable('grandoj.debug.step_over', 'Step over', 'dap', 'GJ13 (debug)'))
