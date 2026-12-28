@@ -36,8 +36,9 @@ O projeto é construído em fases numeradas (GJ01–GJ18), uma por vez, cada uma
 - **GJ05 concluída** — perfis de atalhos IntelliJ (padrão), Vim e híbrido sobre o registro de ações, com `:GrandoJKeymap` para trocar sem reiniciar e ajuda de atalhos/conflitos. Edição familiar funciona hoje (salvar, desfazer, copiar/colar, duplicar, comentar, buscar); ações que dependem de LSP, tarefas e debug estão registradas como indisponíveis com a fase dona, sem fingir a feature.
 - **GJ06 concluída** — explorador de projeto com root por marcadores, gitignore, status Git, clique do mouse para expandir pastas e abrir arquivos, CRUD com confirmação, refresh automático por watcher, sessões e recentes como dados. Tema claro corrigido de verdade e paleta encolhendo ao filtrar.
 - **GJ07 concluída** — pesquisa universal numa entrada só (arquivos fuzzy, conteúdo no projeto com ripgrep ou fallback interno, ações, buffers e recentes agrupados, com preview), substituir no projeto com confirmação por arquivo e histórico de buscas. Símbolos entram com o LSP da GJ08, sem fingir inteligência que ainda não existe.
-- **GJ08 é a próxima** — LSP, Tree-sitter e edição inteligente.
-- **A camada IDE está nascendo, sem fingir o que falta.** Layout, tema, atalhos, explorador e busca universal existem e são usáveis hoje; LSP gerenciado, tarefas reais, Git integrado e depuração são as fases seguintes do roadmap — contratos planejados neste documento, não funcionalidades disponíveis. Nada aqui promete o que ainda não foi entregue.
+- **GJ08 concluída** — LSP genérico sobre o cliente upstream com registro extensível de servidores conhecidos por filetype (Java, TypeScript/Angular, Kotlin, Go, Python, Rust, C/C++, C#, PHP, Ruby, Scala, YAML, JSON, Docker, Terraform, Bash, HTML/CSS, XML, Groovy/Jenkinsfile), descoberta no PATH sem download automático, diagnóstico honesto quando o servidor falta, servidor do projeto só em workspace confiável, declaração/referências/renomear com preview/code action/hover/símbolos na pesquisa universal e diagnósticos no painel de problemas. Tree-sitter sob demanda com fallback de sintaxe clássica declarado, pares automáticos, snippets do usuário e detecção ampla de formatos (`.properties`, `.env`, YAML de CI/compose, Dockerfile, Jenkinsfile, TOML, INI, JSON/JSONC, XML, Gradle, Terraform, shell, Makefile/CMake, SQL, GraphQL, Proto, HTTP, Markdown/AsciiDoc, CSV), com comentário correto por formato e máscara opcional de valores do `.env`.
+- **GJ09 é a próxima** — terminal integrado, tarefas, build e testes.
+- **A camada IDE está nascendo, sem fingir o que falta.** Layout, tema, atalhos, explorador, busca universal e LSP genérico existem e são usáveis hoje; tarefas reais, Git integrado e depuração são as fases seguintes do roadmap — contratos planejados neste documento, não funcionalidades disponíveis. Nada aqui promete o que ainda não foi entregue.
 
 ## Como funciona
 
@@ -240,8 +241,8 @@ Separar `ActionRegistry` (ID, descrição, contexto, callback, capability, habil
 | Arquivos recentes | Ctrl+E | , r | pesquisa universal, escopo recentes (GJ07) |
 | Salvar | Ctrl+S | :w | funciona |
 | Ir para declaração | Ctrl+B | gd | LSP se houver cliente, senão `gd` nativo |
-| Encontrar referências | Alt+F7 | gr | aguarda GJ08 (LSP) |
-| Renomear símbolo | Shift+F6 | , n | aguarda GJ08 (LSP) |
+| Encontrar referências | Alt+F7 | gr | funciona com servidor LSP (GJ08) |
+| Renomear símbolo | Shift+F6 | , n | funciona com preview, com servidor LSP (GJ08) |
 | Formatar | Ctrl+Alt+L | , l | LSP se houver cliente, senão indentação nativa |
 | Correções rápidas | Alt+Enter | , c | code action LSP ou diagnóstico |
 | Duplicar linha | Ctrl+D | , d | funciona |
@@ -269,6 +270,19 @@ As sequências com vírgula valem só em modo normal, para não interceptar digi
 | Python | Interpretador/venv selecionado, servidor LSP e pytest |
 | C / C++ | clangd, compile_commands.json, CMake e adaptador DAP escolhido |
 | Go | gopls, go test e Delve |
+
+**Matriz de suporte atual (GJ08).** O editor não conhece cada framework ou biblioteca — quem conhece é o servidor da linguagem lendo os arquivos do projeto (pom.xml, package.json, angular.json, Cargo.toml e afins). O GrandoJ garante detecção de filetype, root por marcadores, highlight (Tree-sitter quando há parser, sintaxe clássica como fallback), comentário correto e ativação automática do servidor conhecido quando ele já está no PATH; quando falta, o `:GrandoJHealth` diz o que instalar, sem baixar nada sozinho. Servidor configurado pelo projeto (`.grandoj/lsp.json`) só roda em workspace confiável. Java/Spring e Angular profundos são aprofundados nas GJ10/GJ11, sem promessa antecipada.
+
+| Formato/linguagem | Detecção | Highlight | Servidor conhecido |
+|---|---|---|---|
+| Java, Kotlin, Scala | sim | sintaxe clássica (parser não embarcado) | jdtls, kotlin-language-server, metals |
+| TypeScript/JavaScript, Angular | sim | sintaxe clássica | typescript-language-server, ngserver |
+| Go, Rust, Python, C/C++, C#, PHP, Ruby, Lua | sim | Tree-sitter p/ Lua/C embarcados; clássica nos demais | gopls, rust-analyzer, pyright, clangd, csharp-ls, intelephense, ruby-lsp, lua-language-server |
+| `.properties`, `.env`/`.env.*`, INI/CFG, TOML | sim | sintaxe clássica | — (edição e comentário `#`; máscara opcional no `.env`) |
+| YAML, docker-compose, GitHub Actions, GitLab CI | sim, por caminho/nome | sintaxe clássica | yaml-language-server |
+| Dockerfile/Containerfile, Jenkinsfile | sim | sintaxe clássica | docker-langserver, groovy-language-server |
+| JSON/JSONC, XML/pom.xml, Gradle/Kotlin DSL | sim | sintaxe clássica | vscode-json, lemminx |
+| Terraform, shell/PowerShell, Makefile/CMake, SQL, GraphQL, Proto, HTTP/REST, Markdown/AsciiDoc, CSV | sim | sintaxe clássica quando upstream tem | terraform-ls, bash-language-server |
 
 Tratar cada linguagem como uma integração independente. Suportar múltiplos projetos e versões de SDK; descobrir ferramentas por configuração/PATH com política de confiança. A versão Java 27 ou Angular 22 de um projeto é escolhida pelo próprio projeto, não imposta globalmente pelo editor. O editor não precisa de Maven, Node ou JDK em execução para abrir um TXT. O Kotlin Language Server não deve ser anunciado como equivalente ao IntelliJ; medir capacidades reais.
 
@@ -537,14 +551,16 @@ Depende de GJ05 e GJ06.
 
 Depende de GJ03, GJ06 e GJ07.
 
-- [ ] Configurar parsing e highlight Tree-sitter sob demanda, syntax fallback, indentação, folds e matching; parsers distribuídos/licenciados ou instalados com aprovação, sem autoexec no início.
-- [ ] Implementar gerenciador de clientes LSP por linguagem/root, capabilities, lifecycle e status/health; clientes compartilhados apenas quando compatíveis.
-- [ ] Autocomplete, snippets, documentação hover, signature help, go-to-definition, referências, símbolos, diagnósticos, format, code actions e rename; detectar capacidades ausentes, revisão/controle de alterações multifile.
-- [ ] Integrar painel Problems, atalhos, jump list, busca de símbolos e formatação mediante ação ou opção explícita.
+- [x] Configurar parsing e highlight Tree-sitter sob demanda, syntax fallback, indentação, folds e matching; parsers distribuídos/licenciados ou instalados com aprovação, sem autoexec no início.
+- [x] Implementar gerenciador de clientes LSP por linguagem/root, capabilities, lifecycle e status/health; clientes compartilhados apenas quando compatíveis.
+- [x] Autocomplete, snippets, documentação hover, signature help, go-to-definition, referências, símbolos, diagnósticos, format, code actions e rename; detectar capacidades ausentes, revisão/controle de alterações multifile.
+- [x] Integrar painel Problems, atalhos, jump list, busca de símbolos e formatação mediante ação ou opção explícita.
 
 **Aceite:** fixture LSP realista cobre requests/responses, cancelamento, server crash, timeout e capability ausente; projeto não confiável nunca inicia server automaticamente; fechar projetos limpa processo/lifecycle; formatação não perde texto modificado.
 
 **Commit sugerido:** `feat: integrada inteligência de código com LSP e Tree-sitter`.
+
+**Registro da GJ08 (2026-12-27):** cliente LSP genérico em `runtime/lua/grandoj/lsp.lua` sobre o `vim.lsp` upstream — registro extensível de servidores conhecidos por filetype (Java/jdtls, TypeScript e Angular, Kotlin, Go, Python, Rust, C/C++/clangd, C#, PHP, Ruby, Scala/Metals, YAML de CI/compose, JSON, Docker, Terraform, Bash, HTML/CSS, XML, Groovy/Jenkinsfile), descoberta no PATH com ativação automática só quando o binário já existe, ausência virando diagnóstico com instrução de instalação no `:GrandoJHealth` e aviso único, nunca download automático; servidor ausente não bloqueia outro servidor disponível para o mesmo filetype. Servidor configurado pelo projeto em `.grandoj/lsp.json` só inicia em workspace confiável (GJ03), bloqueado e diagnosticado fora dele. Configuração do usuário em `lsp_servers` adiciona, troca ou desliga servidores sem editar internos. Ações ligadas aos atalhos existentes: declaração `Ctrl+B`, referências `Alt+F7` na quickfix, renomear `Shift+F6` com preview da edição multifile e confirmação antes de aplicar, formatar `Ctrl+Alt+L`, correções rápidas `Alt+Enter` com escolha, hover, assinatura, completar só por ação explícita sem roubar o Enter, símbolos do documento e do workspace como escopo da pesquisa universal, diagnósticos no painel Problemas com Enter pulando para o problema e navegação próximo/anterior, `:GrandoJLsp status|start|restart` e estados honestos (iniciando/rodando/ausente/bloqueado/falhou) na statusline e no health. Tree-sitter e edição em `runtime/lua/grandoj/editing.lua`: parser sob demanda quando embarcado/disponível (Lua, C, Vim, Markdown), folds e indentação quando há query, sintaxe clássica como fallback declarado sem arquivo morto, pares automáticos de brackets/aspas, seleção estrutural e snippets do usuário como dados. Detecção ampla em `runtime/lua/grandoj/filetypes.lua`: `.properties`, `.env`/`.env.*`, YAML com docker-compose/GitHub Actions/GitLab CI por caminho e nome, Dockerfile/Containerfile, Jenkinsfile, TOML, INI/CFG, JSON/JSONC, XML/pom.xml, Gradle e Kotlin DSL, Terraform, shell/PowerShell, Makefile/CMake, SQL, GraphQL, Proto, HTTP/REST, Markdown/AsciiDoc e CSV — filetype upstream quando existe, regra própria onde falta, comentário correto por formato (`#` em env/yaml/docker, `//` em Jenkinsfile). `.env` é editável normalmente, valor nunca vai para log/health e a máscara opcional (`env_mask`) esconde o valor inteiro sem travar a edição — a captura da sessão pegou a primeira máscara vazando o fim do valor e ela foi corrigida com conceal da faixa completa. Root markers ampliados (composer.json, Gemfile, build.sbt, go.work, deno.json, nx.json). Verificação executada: build `RelWithDebInfo` com `-j2` limpo; spec nova `test/functional/grandoj/gj08_spec.lua` 7/7 com servidor LSP falso de fixture (`fake_lsp.py`, JSON-RPC real sobre stdio) cobrindo attach, declaração, referências, diagnósticos no painel, símbolos, rename com preview sem aplicar antes da confirmação, code action, servidor do projeto bloqueado sem confiança e liberado após `allow`, servidor ausente diagnosticado com instrução, detecção de 32 formatos e comentário correto, `.env` mascarado sem vazar no health, Tree-sitter ativo com parser Lua e fallback declarado em Java, pares automáticos e snippet; sessão real em tmux 140x42 com Jenkinsfile, Dockerfile, `.env` mascarado, YAML de CI e painel de problemas com diagnóstico do servidor falso, capturas conferidas visualmente; regressão idêntica ao baseline: specs GJ02–GJ08 47/47 (expectativas da GJ05 atualizadas para referências/rename reais), api/buffer 189/189, unitários 816 passando, 6 falhas de ambiente root, 7 ignorados. Limitações registradas: parsers Tree-sitter além dos embarcados não são baixados sem consentimento (Java/TS seguem em sintaxe clássica até lá), suporte profundo a Java/Spring é a GJ10 e a Angular/Kotlin/demais a GJ11, servidor real de cada linguagem não foi exercitado nesta máquina (sem JDK/servidores instalados — a prova de protocolo é a fixture), e o pipeline Jenkins da GJ01 segue pendente.
 
 ### GJ09 — Terminal integrado, tarefas, build e testes [MVP]
 

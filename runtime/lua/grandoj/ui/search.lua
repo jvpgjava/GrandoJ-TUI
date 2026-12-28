@@ -9,8 +9,9 @@ local scopes = {
   content = 'Conteúdo do projeto',
   actions = 'Ações',
   recents = 'Recentes',
+  symbols = 'Símbolos',
 }
-local scope_order = { 'everywhere', 'files', 'content', 'actions', 'recents' }
+local scope_order = { 'everywhere', 'files', 'content', 'actions', 'recents', 'symbols' }
 
 local state = {
   open = false,
@@ -180,6 +181,9 @@ local function collect_immediate()
   state.content_group = nil
   if state.scope == 'everywhere' or state.scope == 'actions' then
     group('Ações', search.action_items(query, { limit = state.scope == 'actions' and limit or 8 }))
+  end
+  if state.scope == 'symbols' or (state.scope == 'everywhere' and query ~= '') then
+    group('Símbolos', require('grandoj.lsp').symbol_items(query))
   end
   if state.scope == 'everywhere' or state.scope == 'recents' then
     group('Buffers abertos', search.buffer_items(query, { limit = 8 }))

@@ -157,6 +157,7 @@ end
 -- Painel inferior ---------------------------------------------------------
 
 local panels = { 'terminal', 'problemas', 'tarefas' }
+local problemas_items = {}
 
 local function panel_buffer(panel)
   if valid_buf(state.bottom_bufs[panel]) then
@@ -172,6 +173,16 @@ local function panel_buffer(panel)
   else
     vim.bo[buf].buftype = 'nofile'
     vim.bo[buf].filetype = 'grandoj-' .. panel
+    if panel == 'problemas' then
+      vim.keymap.set('n', '<CR>', function()
+        local item = problemas_items[vim.api.nvim_win_get_cursor(0)[1]]
+        if item then
+          M.focus_editor()
+          vim.api.nvim_win_set_buf(0, item.bufnr)
+          vim.api.nvim_win_set_cursor(0, { item.lnum + 1, item.col })
+        end
+      end, { buffer = buf, desc = 'GrandoJ: ir ao problema' })
+    end
   end
   state.bottom_bufs[panel] = buf
   return buf
@@ -183,9 +194,10 @@ local function refresh_problemas()
     return
   end
   local diagnostics = vim.diagnostic.get()
+  problemas_items = diagnostics
   local lines = {}
   if #diagnostics == 0 then
-    lines = { 'Nenhum problema conhecido.', 'Diagnosticos de LSP aparecem aqui a partir da GJ08.' }
+    lines = { 'Nenhum problema conhecido.', 'Diagnósticos de LSP aparecem aqui; Enter pula para o problema.' }
   else
     local names = { 'ERRO', 'AVISO', 'INFO', 'DICA' }
     for _, d in ipairs(diagnostics) do
@@ -273,6 +285,15 @@ function M.close_bottom()
 end
 
 ---@param panel string|nil
+function M.refresh_problemas()
+  refresh_problemas()
+end
+
+---@return table[] diagnósticos exibidos no painel
+function M.problemas_items()
+  return problemas_items
+end
+
 function M.toggle_bottom(panel)
   if valid_win(state.bottom_win) and (panel == nil or panel == state.bottom_panel) then
     M.close_bottom()

@@ -110,6 +110,26 @@ local function create_commands()
     end,
     desc = 'Confiança do workspace',
   })
+  vim.api.nvim_create_user_command('GrandoJLsp', function(cmd)
+    local sub = cmd.fargs[1] or 'status'
+    local lsp = require('grandoj.lsp')
+    if sub == 'restart' then
+      vim.api.nvim_echo({ { 'LSP: reiniciando ' .. lsp.restart() .. ' cliente(s)' } }, true, {})
+    elseif sub == 'start' then
+      local _, state = lsp.maybe_start(0)
+      vim.api.nvim_echo({ { 'LSP: ' .. tostring(state) } }, true, {})
+    elseif sub == 'status' then
+      vim.api.nvim_echo({ { table.concat(lsp.health_lines(), '\n') } }, true, {})
+    else
+      vim.api.nvim_echo({ { 'Uso: :GrandoJLsp [status|start|restart]', 'ErrorMsg' } }, true, {})
+    end
+  end, {
+    nargs = '?',
+    complete = function()
+      return { 'status', 'start', 'restart' }
+    end,
+    desc = 'Servidores LSP do GrandoJ',
+  })
 end
 
 ---@param opts table|nil configuração do usuário (ver grandoj.config)
@@ -151,16 +171,22 @@ function M.setup(opts)
   state.cwd = vim.fn.getcwd()
   state.trust_status = require('grandoj.workspace.trust').status(state.cwd)
   state.first_setup = first
+  require('grandoj.filetypes').setup()
   require('grandoj.ui').setup(config)
   require('grandoj.keymaps').setup(config)
+  require('grandoj.lsp').setup(config)
+  require('grandoj.editing').setup(config)
   return state
 end
 
 function M.teardown()
+  require('grandoj.editing').teardown()
+  require('grandoj.lsp').teardown()
+  require('grandoj.filetypes').teardown()
   require('grandoj.keymaps').teardown()
   require('grandoj.ui').teardown()
   pcall(vim.api.nvim_del_augroup_by_name, 'grandoj_core')
-  for _, cmd in ipairs({ 'GrandoJHealth', 'GrandoJActions', 'GrandoJTrust' }) do
+  for _, cmd in ipairs({ 'GrandoJHealth', 'GrandoJActions', 'GrandoJTrust', 'GrandoJLsp' }) do
     pcall(vim.api.nvim_del_user_command, cmd)
   end
   require('grandoj.core.actions').clear()
