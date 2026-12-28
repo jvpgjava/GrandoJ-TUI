@@ -26,7 +26,8 @@ local function render()
     lines[#lines + 1] = ('%s  %s'):format(action.id, action.description)
   end
   vim.bo[state.buf].modifiable = true
-  vim.api.nvim_buf_set_lines(state.buf, 0, -1, false, lines)
+  vim.api.nvim_buf_set_lines(state.buf, 0, -1, false,
+    require('grandoj.security').lines(lines))
   vim.bo[state.buf].modifiable = false
   if state.win and vim.api.nvim_win_is_valid(state.win) then
     local height = math.min(#lines + 2, math.max(3, vim.o.lines - 6))

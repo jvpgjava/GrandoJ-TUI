@@ -151,7 +151,10 @@ function M.mask_env(bufnr, enabled)
   end
   local masked = 0
   for lnum, line in ipairs(vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)) do
-    local _, value_start = line:find('^%s*[%w_.-]+%s*=%s*')
+    local _, value_start = line:find('^%s*export%s+[%w_.-]+%s*=%s*')
+    if not value_start then
+      _, value_start = line:find('^%s*[%w_.-]+%s*=%s*')
+    end
     if value_start and #line > value_start then
       vim.api.nvim_buf_set_extmark(bufnr, ns, lnum - 1, value_start, {
         end_col = #line,

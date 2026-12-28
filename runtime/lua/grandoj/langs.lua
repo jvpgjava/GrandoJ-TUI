@@ -246,10 +246,21 @@ end
 function M.format(bufnr)
   bufnr = bufnr or vim.api.nvim_get_current_buf()
   local root = require('grandoj.workspace.project').root()
-  local prettier = exists(root .. '/node_modules/.bin/prettier')
-    and (root .. '/node_modules/.bin/prettier')
-    or (vim.fn.executable('prettier') == 1 and 'prettier' or nil)
+  -- prettier do projeto é código do projeto: só com confiança;
+  -- sem ela, apenas o prettier do PATH do usuário
+  local local_prettier = root .. '/node_modules/.bin/prettier'
+  local prettier = nil
+  if exists(local_prettier)
+      and require('grandoj.workspace.trust').is_trusted(root) then
+    prettier = local_prettier
+  elseif vim.fn.executable('prettier') == 1 then
+    prettier = 'prettier'
+  end
   if not prettier then
+    if exists(local_prettier) then
+      return nil, 'prettier do projeto só roda em workspace confiável '
+        .. '(:GrandoJTrust allow); nenhum download é feito'
+    end
     return nil, 'prettier ausente (projeto ou PATH) e nenhum download é feito; '
       .. 'Ctrl+Alt+L usa o servidor da linguagem quando presente'
   end

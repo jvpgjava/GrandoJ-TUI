@@ -53,6 +53,7 @@ describe('grandoj debugger dap e painel de testes', function()
       local active = dap.toggle_breakpoint(file, 3)
       local bps = dap.list_breakpoints(root)
       local fake = vim.api.nvim_get_runtime_file('test/functional/grandoj/fake_dap.py', false)[1]
+      require('grandoj.workspace.trust').allow(root)
       local ok, err = dap.start({
         file = file, root = root, filetype = 'python',
         adapter_cmd = { 'python3', fake },

@@ -119,6 +119,13 @@ local function remove_applied()
   applied = {}
 end
 
+--- Tecla válida: texto não vazio, sem controle cru (notação
+--- <C-s> é o caminho). Entrada hostil vira conflito, nunca crash.
+local function valid_lhs(lhs)
+  return type(lhs) == 'string' and lhs ~= '' and #lhs <= 64
+    and not lhs:find('[%z\1-\31\127]')
+end
+
 local function expand(binding)
   local override = overrides[binding.action]
   if override == false then
@@ -127,9 +134,16 @@ local function expand(binding)
   local keys = binding.keys or {}
   if override ~= nil then
     keys = type(override) == 'table' and override or { override }
-    return vim.tbl_map(function(lhs)
-      return { lhs = lhs, modes = binding.modes, fallback = false }
-    end, keys)
+    local out = {}
+    for _, lhs in ipairs(keys) do
+      if valid_lhs(lhs) then
+        out[#out + 1] = { lhs = lhs, modes = binding.modes, fallback = false }
+      else
+        conflicts[#conflicts + 1] = ('tecla inválida ignorada para %s: %s')
+          :format(binding.action, vim.inspect(lhs))
+      end
+    end
+    return out
   end
   local out = {}
   for _, lhs in ipairs(keys) do
@@ -179,16 +193,22 @@ function M.apply(name)
             seen[slot] = binding.action
           else
             local action_id = binding.action
-            vim.keymap.set(mode, entry.lhs, function()
+            local set_ok, set_err = pcall(vim.keymap.set, mode, entry.lhs, function()
               if runner then
                 runner(action_id)
               end
             end, { silent = true, desc = desc, nowait = entry.lhs:sub(1, 1) == ',' })
-            applied[#applied + 1] = {
-              mode = mode, lhs = entry.lhs, desc = desc,
-              restore = displace and existing or nil,
-            }
-            seen[slot] = binding.action
+            if not set_ok then
+              conflicts[#conflicts + 1] = ('tecla recusada para %s (%s %s): %s')
+                :format(binding.action, mode, entry.lhs, tostring(set_err))
+              seen[slot] = binding.action
+            else
+              applied[#applied + 1] = {
+                mode = mode, lhs = entry.lhs, desc = desc,
+                restore = displace and existing or nil,
+              }
+              seen[slot] = binding.action
+            end
           end
         end
       end

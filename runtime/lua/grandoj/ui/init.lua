@@ -122,7 +122,7 @@ local function register_actions()
       local project = require('grandoj.workspace.project')
       local session = project.load_session(explorer.root())
       local ok = project.restore_session(explorer.root())
-      if ok and session and session.extra then
+      if ok and session and type(session.extra) == 'table' then
         if session.extra.expanded then
           explorer.set_expanded(session.extra.expanded)
         end
