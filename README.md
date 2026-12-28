@@ -6,12 +6,13 @@
 
 <p align="center"><strong>Your terminal. Your IDE.</strong></p>
 
-<p align="center"><strong>Uma IDE completa que roda inteiramente no terminal — com os atalhos de quem vem do IntelliJ, a eficiência de quem vive no Neovim e leveza para PC fraco.</strong></p>
+<p align="center"><strong>Uma IDE completa e universal que roda inteiramente no terminal — qualquer linguagem, framework, biblioteca ou tipo de projeto, com os atalhos de quem vem do IntelliJ, a eficiência de quem vive no Neovim e leveza para PC fraco.</strong></p>
 
 <p align="center">
   <a href="https://github.com/jvpgjava/GrandoJ-TUI/releases/latest"><img alt="Release mais recente" src="https://img.shields.io/github/v/release/jvpgjava/GrandoJ-TUI?style=flat-square&color=14532D&label=release" /></a>
   <a href="https://github.com/jvpgjava/GrandoJ-TUI/actions/workflows/release.yml"><img alt="Build e release" src="https://github.com/jvpgjava/GrandoJ-TUI/actions/workflows/release.yml/badge.svg" /></a>
   <img alt="Linux, Windows e macOS" src="https://img.shields.io/badge/Linux%20%7C%20Windows%20%7C%20macOS-14532D?style=flat-square" />
+  <img alt="Qualquer linguagem, qualquer projeto" src="https://img.shields.io/badge/qualquer_linguagem-qualquer_projeto-14532D?style=flat-square" />
   <img alt="Base Neovim v0.13.0" src="https://img.shields.io/badge/base-Neovim_v0.13.0-14532D?style=flat-square" />
   <a href="LICENSE.txt"><img alt="Licenças" src="https://img.shields.io/badge/licen%C3%A7as-LICENSE.txt-14532D?style=flat-square" /></a>
 </p>
@@ -30,19 +31,20 @@
 
 ## Sobre o Projeto
 
-Quem programa em Java ou Angular costuma morar numa IDE pesada: ela conhece o projeto inteiro, refatora com segurança, roda o teste certo com um atalho — e cobra isso em memória, tempo de abertura e uma janela que só funciona no desktop. Quem vai pro terminal ganha leveza e perde quase tudo isso: os atalhos mudam, a navegação vira caça ao arquivo e montar uma configuração decente vira um projeto paralelo.
+Quem programa — em qualquer linguagem, framework ou stack — costuma morar numa IDE pesada: ela conhece o projeto inteiro, refatora com segurança, roda o teste certo com um atalho — e cobra isso em memória, tempo de abertura e uma janela que só funciona no desktop. Quem vai pro terminal ganha leveza e perde quase tudo isso: os atalhos mudam, a navegação vira caça ao arquivo e montar uma configuração decente vira um projeto paralelo.
 
 O GrandoJ TUI existe para fechar essa conta. É uma IDE que roda **inteiramente no terminal** — inclusive por SSH e dentro do tmux — construída como fork real do código-fonte do [Neovim](https://github.com/neovim/neovim), não como configuração, wrapper ou coleção de plugins. O perfil de atalhos padrão é o familiar ao IntelliJ IDEA (`Ctrl+Shift+N` para abrir arquivo, `Alt+Enter` para correções rápidas, `Shift+F6` para renomear), sem desativar a edição modal: `Esc`, `:w`, `dd`, macros e comandos Ex continuam funcionando, e quem prefere pode trocar para o perfil Vim ou híbrido.
 
 | | IDE de desktop | Editor de terminal cru | GrandoJ TUI |
 |---|---|---|---|
 | Conhece o projeto (LSP, refatoração, testes) | Sim | Só montando na mão | Sim, pronto |
+| Qualquer linguagem e tipo de projeto | Depende da IDE | Sim, mas cru | Sim, com inteligência de código |
 | Atalhos do IntelliJ | Sim | Não | Sim, é o padrão |
 | Roda por SSH/tmux | Não | Sim | Sim |
 | Abertura e memória | Segundos, centenas de MB | Instantâneo, poucos MB | ~33 ms, ~15 MiB medidos |
 | PC fraco | Sofre | Roda | Roda, com modo Lite |
 
-A prioridade é Java/Spring Boot e Angular/TypeScript, depois Kotlin e as demais linguagens — sempre pelos servidores LSP e pelas ferramentas do próprio projeto, acionados sob demanda. Abrir um arquivo de texto não sobe JDK, Node nem servidor nenhum. Sem conta, sem telemetria obrigatória, sem Electron, sem navegador embarcado: o editor é um binário nativo com runtime próprio, feito para máquina modesta e para quem trabalha longe da própria mesa.
+Não há linguagem de primeira classe e resto de segunda: o GrandoJ abre **qualquer projeto e qualquer arquivo** automaticamente — código de qualquer linguagem, `.properties`, `.env`, configurações, `Dockerfile`, `Jenkinsfile`, arquivos de CI/CD e o que mais o projeto tiver — e aciona, sob demanda, o servidor LSP genérico da linguagem e as ferramentas do próprio projeto. Java/Spring Boot, Angular/TypeScript e Kotlin têm profundidade extra (painéis e navegações próprias), mas são exemplo dessa profundidade, não o limite do editor. Abrir um arquivo de texto não sobe JDK, Node nem servidor nenhum. Sem conta, sem telemetria obrigatória, sem Electron, sem navegador embarcado: o editor é um binário nativo com runtime próprio, feito para máquina modesta e para quem trabalha longe da própria mesa.
 
 O GrandoJ TUI é criado e mantido por **João Vitor Prestes Grando**, engenheiro de software.
 
@@ -55,12 +57,11 @@ O GrandoJ TUI é criado e mantido por **João Vitor Prestes Grando**, engenheiro
 - **Você não reaprende a editar**: atalhos do IntelliJ por padrão, perfis Vim e híbrido a um comando de distância (`:GrandoJKeymap`), ajuda de atalhos e conflitos, e mapeamento seu nunca sobrescrito.
 - **O projeto inteiro a um atalho**: pesquisa universal para arquivos, conteúdo, ações, buffers e recentes numa entrada só, com preview; substituir no projeto só com preview e confirmação por arquivo.
 - **Explorador que responde ao mouse**: clicar expande pasta e abre arquivo, com root por marcadores, gitignore respeitado, status Git por arquivo e teclado completo para quem não tira a mão dele.
-- **Inteligência de código de verdade**: LSP com declaração, referências, renomear multifile com preview, formatar, correções rápidas, hover, símbolos e diagnósticos no painel de problemas — servidor só sobe se já estiver instalado, sem download silencioso.
-- **Java e Spring sem sair do terminal**: Maven/Gradle multi-módulo, endpoints e beans navegáveis, classe↔teste, criar tipo com pacote correto, perfis de `application.properties/yml` e tarefas com filtro por classe e método.
-- **Angular, Kotlin e o resto**: componente↔template/estilo/teste, rotas, `tsconfig paths`, source sets KMP, e suporte a Go, Python, Rust, C/C++, C#, PHP, Ruby e Scala pelas ferramentas de cada projeto.
+- **Inteligência de código de verdade, na linguagem do projeto**: LSP genérico por linguagem com declaração, referências, renomear multifile com preview, formatar, correções rápidas, hover, símbolos e diagnósticos no painel de problemas — servidor só sobe se já estiver instalado, sem download silencioso.
+- **Qualquer projeto, qualquer arquivo**: código, `.properties`, `.env`, YAML de CI e compose, `Dockerfile`, `Jenkinsfile`, Terraform, TOML, XML, SQL, Markdown e dezenas de outros formatos abrem com destaque e comentário corretos, root e tarefas detectados pelo tipo de projeto. Valor de `.env` nunca vai para log e pode ficar mascarado na tela.
+- **Profundidade extra onde ela existe**: Java/Spring (Maven/Gradle multi-módulo, endpoints e beans navegáveis, classe↔teste), Angular (componente↔template/estilo/teste, rotas, `tsconfig paths`) e Kotlin/KMP (source sets por alvo) têm painéis e navegações próprias — e Go, Python, Rust, C/C++, C#, PHP, Ruby, Scala e as demais linguagens funcionam pelo mesmo caminho universal de LSP, tarefas e diagnóstico.
 - **Rodar, testar e depurar no mesmo lugar**: terminal integrado, tarefas descobertas automaticamente (Maven, Gradle, npm, Make, Cargo, Go, pytest, Compose), erros clicáveis para arquivo:linha, painel de testes e depuração DAP com breakpoints persistidos.
 - **Git sem trocar de janela**: status, diff por hunk com stage/unstage, commit, log, branches, stash, blame e histórico — fetch, pull e push só por ação explícita, com a credencial do seu Git.
-- **Qualquer arquivo do projeto abre direito**: `.properties`, `.env`, YAML de CI e compose, `Dockerfile`, `Jenkinsfile`, Terraform, TOML, XML, SQL, Markdown e dezenas de outros formatos com destaque e comentário corretos. Valor de `.env` nunca vai para log e pode ficar mascarado na tela.
 - **Abrir repositório de estranho não executa código dele**: workspace nasce não confiável; tarefa, script, binário do projeto e servidor que constrói o projeto só rodam depois da sua aprovação explícita e revogável (`:GrandoJTrust`).
 
 ---
@@ -73,10 +74,11 @@ O GrandoJ TUI é criado e mantido por **João Vitor Prestes Grando**, engenheiro
 - **Pesquisa universal** — uma entrada só para arquivos por nome, conteúdo no projeto, ações, buffers abertos e recentes, agrupados e com preview; motor ripgrep quando presente e fallback interno quando não, substituir no projeto só com preview e confirmação por arquivo.
 - **LSP e Tree-sitter** — cliente sobre o `vim.lsp` upstream com registro extensível de servidores conhecidos por linguagem, ativação automática só quando o binário já existe na máquina, diagnóstico honesto com instrução de instalação quando falta e nenhum download automático. Declaração, referências, renomear multifile com preview, formatar, code actions, hover, assinatura, símbolos na pesquisa universal e diagnósticos no painel de problemas. Tree-sitter sob demanda quando há parser, sintaxe clássica como fallback declarado, pares automáticos e snippets do usuário.
 - **Terminal e tarefas** — terminal integrado com várias sessões nomeadas (`Alt+F12`), cwd no root do projeto e shell do usuário. Tarefas descobertas automaticamente por tipo de projeto — Maven/Gradle, scripts npm/pnpm/yarn, Make, Cargo, Go, pytest/Django, Docker/Compose e stages do Jenkinsfile em somente leitura — executadas com argumentos em lista, saída ao vivo, cancelamento, erros clicáveis para arquivo:linha e teste do arquivo atual. `Shift+F10` roda a tarefa principal.
-- **Java e Spring Boot em profundidade** — detecção Maven (wrapper e módulos) e Gradle Groovy/Kotlin DSL multi-projeto, Spring Boot por dependências e plugins com versão, escolha de JDK, Eclipse JDT LS com configuração completa, painel de endpoints e beans reconhecidos nas anotações e navegáveis, classe↔teste, criar classe/interface/record/enum/teste com pacote correto, organizar imports, `application.properties/yml` com perfis e completar de chaves conhecidas, tarefas compile/test/classe/método e execução Spring com perfil no ambiente mascarado.
-- **Angular e TypeScript** — detecção de workspace e projetos por `angular.json`, componentes com template, estilo e teste associados e navegação entre eles (`Ctrl+Alt+T`), rotas e módulos/standalone reconhecidos, `tsconfig paths`, TypeScript Language Server e Angular Language Service configurados, tarefas `ng serve/build/test/lint` pelo gerenciador do lockfile e criação de componente/serviço com confirmação.
-- **Kotlin e KMP** — Gradle Kotlin DSL, source sets `commonMain`/`androidMain`/`iosMain`/`jvmMain` e testes correspondentes, classe↔teste, servidor Kotlin conhecido e tarefas Gradle por alvo.
-- **Demais linguagens** — Go, Python, Rust, C/C++, C#, PHP, Ruby e Scala com detecção de projeto, servidor conhecido, tarefas de build/teste e diagnóstico de ferramentas; HTML/CSS/SCSS/JSON/YAML com servidores conhecidos, formatação via prettier quando presente e validação de JSON/YAML com linha do erro.
+- **Universal por construção** — detecção automática de projeto e de arquivo, root por marcadores, registro LSP genérico e extensível por linguagem, tarefas descobertas pelo tipo de projeto e Git, testes e depuração para todos. Nenhuma linguagem é pré-requisito para o editor funcionar bem; onde há módulo de profundidade extra, ele soma ao caminho universal em vez de substituí-lo.
+- **Java e Spring Boot em profundidade extra** — detecção Maven (wrapper e módulos) e Gradle Groovy/Kotlin DSL multi-projeto, Spring Boot por dependências e plugins com versão, escolha de JDK, Eclipse JDT LS com configuração completa, painel de endpoints e beans reconhecidos nas anotações e navegáveis, classe↔teste, criar classe/interface/record/enum/teste com pacote correto, organizar imports, `application.properties/yml` com perfis e completar de chaves conhecidas, tarefas compile/test/classe/método e execução Spring com perfil no ambiente mascarado.
+- **Angular e TypeScript em profundidade extra** — detecção de workspace e projetos por `angular.json`, componentes com template, estilo e teste associados e navegação entre eles (`Ctrl+Alt+T`), rotas e módulos/standalone reconhecidos, `tsconfig paths`, TypeScript Language Server e Angular Language Service configurados, tarefas `ng serve/build/test/lint` pelo gerenciador do lockfile e criação de componente/serviço com confirmação.
+- **Kotlin e KMP em profundidade extra** — Gradle Kotlin DSL, source sets `commonMain`/`androidMain`/`iosMain`/`jvmMain` e testes correspondentes, classe↔teste, servidor Kotlin conhecido e tarefas Gradle por alvo.
+- **Todas as outras linguagens, pelo mesmo caminho** — Go, Python, Rust, C/C++, C#, PHP, Ruby e Scala com detecção de projeto, servidor conhecido, tarefas de build/teste e diagnóstico de ferramentas; HTML/CSS/SCSS/JSON/YAML com servidores conhecidos, formatação via prettier quando presente e validação de JSON/YAML com linha do erro.
 - **Todo tipo de arquivo de projeto** — `.properties`, `.env`, YAML de CI e docker-compose, `Dockerfile`, `Jenkinsfile`, TOML, INI, JSON/JSONC, XML, Gradle, Terraform, shell, Makefile/CMake, SQL, GraphQL, Proto, HTTP, Markdown/AsciiDoc e CSV são detectados com destaque e comentário no formato certo. Valores de `.env` nunca vão para log ou diagnóstico, e há máscara opcional para escondê-los na tela.
 - **Git integrado** — painel de versão (`Alt+9`) com status por branch (ahead/behind), staged/modificados/não rastreados/conflitos, diff por arquivo e por hunk com stage/unstage do hunk, descartar só com confirmação forte, commit com mensagem editável no editor e amend confirmado, log gráfico textual, branches locais e remotas com checkout honesto em árvore suja, stash com confirmação, blame e histórico do arquivo. Fetch/pull/push só por ação explícita — nunca ao abrir o projeto — com a credencial do seu Git (o GrandoJ não pede nem guarda senha) e force push somente com `--force-with-lease` confirmado. Hooks, filtros (inclusive LFS) e demais comandos apontados pelo `.git/config` do projeto só rodam em workspace confiável; sem confiança o painel funciona com esses pontos neutralizados e o conteúdo cru.
 - **Depuração e testes** — cliente DAP próprio com breakpoints persistidos, launch/attach explícito (attach só em localhost), continue/pause, step over/into/out, stack, variáveis, watches e console; adaptadores conhecidos por linguagem (debugpy, js-debug, Delve, codelldb, Java/Kotlin) descobertos no PATH e nunca baixados. Painel de testes com hierarquia suite/caso descoberta no projeto e execução de caso individual pela ferramenta real, com resultado e duração da execução.
@@ -149,7 +151,7 @@ A versão tem fonte única no arquivo [`VERSION`](VERSION): binário, camada Lua
 
 ```bash
 grandoj .                 # abre o projeto da pasta atual
-grandoj arquivo.java      # abre um arquivo
+grandoj caminho/do/arquivo  # abre um arquivo qualquer
 grandoj --version         # versão do GrandoJ e da base Neovim
 ```
 
@@ -205,7 +207,7 @@ Nem toda combinação chega a todo terminal: terminais legados não distinguem v
 | `:GrandoJJava [panel\|info\|goto-test\|create\|imports\|profile\|test-class\|test-method\|run-main\|properties]` | Java e Spring Boot |
 | `:GrandoJAngular [info\|routes\|related\|generate]` | Angular e TypeScript |
 | `:GrandoJKotlin [info\|goto-test]` | Kotlin e KMP |
-| `:GrandoJLang [info\|validate\|format]` | Demais linguagens; validar JSON/YAML; formatar com prettier |
+| `:GrandoJLang [info\|validate\|format]` | Linguagens e formatos; validar JSON/YAML; formatar com prettier |
 | `:GrandoJGit [panel\|commit\|amend\|fetch\|pull\|push [force]\|log\|blame\|history\|branch [nome]]` | Git integrado: painel, commit, remoto explícito, log, blame e histórico |
 | `:GrandoJDebug [panel\|start\|stop\|breakpoint\|watch\|eval]` | Depuração DAP |
 | `:GrandoJTests` | Painel de testes suite/caso |
@@ -250,13 +252,14 @@ Tarefas e servidores definidos **pelo projeto** (`.grandoj/tasks.json`, `.grando
 
 ## Linguagens e formatos
 
-O editor não conhece cada framework ou biblioteca — quem conhece é o servidor da linguagem lendo os arquivos do projeto (`pom.xml`, `package.json`, `angular.json`, `Cargo.toml` e afins). O GrandoJ garante detecção, root por marcadores, destaque, comentário correto, tarefas e ativação automática do servidor conhecido quando ele já está instalado; quando falta, o `:GrandoJHealth` diz o que instalar, sem baixar nada sozinho.
+O GrandoJ é uma IDE universal: ele não é feito para uma linguagem, e sim para o projeto que você abrir. Quem conhece cada framework ou biblioteca é o servidor da linguagem lendo os arquivos do projeto (`pom.xml`, `package.json`, `angular.json`, `Cargo.toml`, `go.mod` e afins) — por isso qualquer lib ou framework da linguagem funciona sem o editor precisar conhecê-los um a um. O GrandoJ garante detecção automática, root por marcadores, destaque, comentário correto, tarefas pelo tipo de projeto e ativação do servidor conhecido quando ele já está instalado; quando falta, o `:GrandoJHealth` diz o que instalar, sem baixar nada sozinho. A tabela abaixo resume o estado honesto por ecossistema: profundidade extra em alguns, caminho universal completo nos demais.
 
 | Linguagem | Suporte hoje |
 |---|---|
-| Java / Spring Boot | Profundo: Maven/Gradle multi-módulo, JDT LS configurado, endpoints/beans, classe↔teste, criar tipo, properties com perfis, tarefas com filtro classe/método |
-| Angular / TypeScript | Workspace e projetos, componente↔template/estilo/teste, rotas, tsconfig paths, TS + Angular Language Service, tarefas `ng`, gerar componente/serviço |
-| Kotlin / KMP | Gradle Kotlin DSL, source sets por alvo, classe↔teste, servidor Kotlin, tarefas Gradle |
+| Qualquer linguagem com servidor LSP | Caminho universal: edição modal e atalhos do IntelliJ, explorador, pesquisa, declaração/referências/renomear/formatar pelo LSP, tarefas, Git, testes e depuração DAP quando há adaptador; servidor novo entra pelo registro extensível, sem tocar no núcleo |
+| Java / Spring Boot | Profundidade extra: Maven/Gradle multi-módulo, JDT LS configurado, endpoints/beans, classe↔teste, criar tipo, properties com perfis, tarefas com filtro classe/método |
+| Angular / TypeScript | Profundidade extra: workspace e projetos, componente↔template/estilo/teste, rotas, tsconfig paths, TS + Angular Language Service, tarefas `ng`, gerar componente/serviço |
+| Kotlin / KMP | Profundidade extra: Gradle Kotlin DSL, source sets por alvo, classe↔teste, servidor Kotlin, tarefas Gradle |
 | Go | `go.mod`, gopls, build/test/vet/run |
 | Python | pyright ou pylsp, venv detectado (sem ativar em silêncio), pytest/Django |
 | Rust | Cargo, rust-analyzer, build/test/run |
@@ -277,10 +280,10 @@ O GrandoJ TUI é um **fork do código-fonte do Neovim**, organizado em núcleo h
 | Parte | Stack | Responsabilidade |
 |---|---|---|
 | Núcleo do editor | C, libuv, Tree-sitter | TUI, buffers, edição modal, API `vim.*`, macros, undo/redo, RPC — compatibilidade com o ecossistema Neovim preservada |
-| Camada IDE | Lua, módulos sob demanda | Ações, keymaps, workspace e confiança, explorador, pesquisa, LSP, tarefas, terminal, Git, depuração e um módulo por linguagem com profundidade própria |
+| Camada IDE | Lua, módulos sob demanda | Ações, keymaps, workspace e confiança, explorador, pesquisa, LSP genérico, tarefas, terminal, Git, depuração e módulos de profundidade extra por ecossistema |
 | Distribuição | CMake, GitHub Actions, Jenkins | Build e testes nativos em Linux/Windows/macOS a cada merge, pacotes com checksum e release automática |
 
-O núcleo é o do Neovim em C, com TUI, API `vim.*`, buffers, macros, undo/redo e RPC preservados — compatibilidade com o ecossistema existente é requisito. A camada IDE vive em Lua, em módulos pequenos e carregados sob demanda: núcleo e registro de ações, keymaps, workspace e confiança, explorador, pesquisa, LSP, tarefas, terminal e um módulo por linguagem com profundidade própria. Menus, paleta, atalhos e testes chamam as mesmas ações pelo mesmo identificador.
+O núcleo é o do Neovim em C, com TUI, API `vim.*`, buffers, macros, undo/redo e RPC preservados — compatibilidade com o ecossistema existente é requisito. A camada IDE vive em Lua, em módulos pequenos e carregados sob demanda: núcleo e registro de ações, keymaps, workspace e confiança, explorador, pesquisa, LSP genérico, tarefas, terminal, Git e depuração universais, mais módulos de profundidade extra por ecossistema. Menus, paleta, atalhos e testes chamam as mesmas ações pelo mesmo identificador.
 
 Dois princípios atravessam o desenho. **Baixo consumo medido:** recurso pesado só carrega quando é usado, e os números de startup e memória são acompanhados como orçamento, não como curiosidade. **Segurança desde a fundação:** abrir um repositório não executa código dele; um editor executa código por design, e aqui isso é decisão explícita do usuário, revogável a qualquer momento.
 
@@ -314,7 +317,7 @@ git clone https://github.com/jvpgjava/GrandoJ-TUI.git grandoj-tui
 cd grandoj-tui
 make -j2 CMAKE_BUILD_TYPE=RelWithDebInfo
 ./build/bin/grandoj --version
-./build/bin/grandoj arquivo.java
+./build/bin/grandoj .
 cmake --install build --prefix ~/.local
 ~/.local/bin/grandoj .
 ```
@@ -340,4 +343,4 @@ Issues e pull requests são bem-vindos. Para contribuir com código:
 
 ---
 
-<p align="center">Feito por <strong>João Vitor Prestes Grando</strong> — para quem quer uma IDE de verdade sem sair do terminal.</p>
+<p align="center">Feito por <strong>João Vitor Prestes Grando</strong> — para quem quer uma IDE de verdade, para qualquer projeto, sem sair do terminal.</p>
