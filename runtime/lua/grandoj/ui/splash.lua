@@ -123,14 +123,62 @@ function M.show()
   return true
 end
 
---- Mostra a abertura apenas quando o editor abre sem arquivo.
-function M.maybe_show()
-  local config = require('grandoj.core').state().config
-  if not config.splash or not config.optional_features then
+--- Tela mínima com identidade para quando a abertura completa
+--- está desligada (Lite): nunca o intro do Neovim upstream.
+---@return boolean shown
+function M.show_minimal()
+  local buf = vim.api.nvim_get_current_buf()
+  if vim.api.nvim_buf_get_name(buf) ~= '' or vim.bo[buf].modified
+      or vim.bo[buf].buftype ~= '' then
     return false
   end
+  local width = vim.api.nvim_win_get_width(0)
+  local lines = {
+    '', center('GJ_', width), center('GrandoJ TUI', width),
+    center(('versão %s - base %s'):format(
+      require('grandoj').version, require('grandoj').base), width),
+    '', center('Paleta de ações: :GrandoJPalette', width),
+    center('Diagnóstico: :GrandoJHealth', width),
+  }
+  vim.bo[buf].buftype = 'nofile'
+  vim.bo[buf].bufhidden = 'wipe'
+  vim.bo[buf].swapfile = false
+  vim.bo[buf].filetype = 'grandoj-splash'
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false,
+    require('grandoj.security').lines(lines))
+  vim.bo[buf].modifiable = false
+  vim.wo.number = false
+  vim.wo.relativenumber = false
+  vim.wo.signcolumn = 'no'
+  vim.wo.cursorline = false
+  local opts = { buffer = buf, silent = true, nowait = true }
+  vim.keymap.set('n', 'e', function() vim.cmd('enew') end, opts)
+  vim.keymap.set('n', 'i', function()
+    vim.cmd('enew')
+    vim.cmd('startinsert')
+  end, opts)
+  vim.keymap.set('n', 'q', function() vim.cmd('enew') end, opts)
+  return true
+end
+
+--- Abertura no editor vazio ao abrir um diretório como projeto.
+function M.maybe_show_dir()
+  local config = require('grandoj.core').state().config
+  if not config.splash or not config.optional_features then
+    return M.show_minimal()
+  end
+  return M.show()
+end
+
+--- Mostra a abertura apenas quando o editor abre sem arquivo;
+--- sem splash (Lite), a tela mínima com identidade.
+function M.maybe_show()
+  local config = require('grandoj.core').state().config
   if vim.fn.argc() > 0 then
     return false
+  end
+  if not config.splash or not config.optional_features then
+    return M.show_minimal()
   end
   return M.show()
 end

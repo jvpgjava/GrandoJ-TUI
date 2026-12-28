@@ -95,20 +95,57 @@ local function discover_java(root, list)
 end
 
 local function discover_node(root, list)
+  -- Deno: tarefas declaradas em deno.json/deno.jsonc
+  for _, name in ipairs({ 'deno.json', 'deno.jsonc' }) do
+    local content = read_file(root .. '/' .. name)
+    if content then
+      local clean = content:gsub('//[^\n]*', ''):gsub(',%s*([}%]])', '%1')
+      local ok, data = pcall(vim.json.decode, clean)
+      if ok and type(data) == 'table' and type(data.tasks) == 'table' then
+        local names = vim.tbl_keys(data.tasks)
+        table.sort(names)
+        for _, task_name in ipairs(names) do
+          if type(data.tasks[task_name]) == 'string' then
+            add(list, {
+              id = 'deno:' .. task_name,
+              name = 'Deno: ' .. task_name,
+              source = 'deno', root = root,
+              cmd = { 'deno', 'task', task_name },
+            })
+          end
+        end
+      end
+      break
+    end
+  end
   local pkg_path = root .. '/package.json'
   local content = read_file(pkg_path)
   if not content then
     return
   end
   local ok, pkg = pcall(vim.json.decode, content)
-  if not ok or type(pkg) ~= 'table' or type(pkg.scripts) ~= 'table' then
+  if not ok or type(pkg) ~= 'table' then
     return
   end
   local manager = 'npm'
-  if exists(root .. '/pnpm-lock.yaml') then
+  if exists(root .. '/bun.lockb') or exists(root .. '/bun.lock') then
+    manager = 'bun'
+  elseif exists(root .. '/pnpm-lock.yaml') then
     manager = 'pnpm'
   elseif exists(root .. '/yarn.lock') then
     manager = 'yarn'
+  end
+  if type(pkg.main) == 'string' and pkg.main ~= ''
+      and exists(root .. '/' .. pkg.main) then
+    add(list, {
+      id = 'node:main',
+      name = (manager == 'bun' and 'Bun: ' or 'Node: ') .. pkg.main,
+      source = 'node', root = root, kind = 'run',
+      cmd = { manager == 'bun' and 'bun' or 'node', pkg.main },
+    })
+  end
+  if type(pkg.scripts) ~= 'table' then
+    return
   end
   local names = vim.tbl_keys(pkg.scripts)
   table.sort(names)
@@ -344,14 +381,17 @@ function M.discover(opts)
   end
   local lang_markers = { 'go.mod', 'Cargo.toml', 'pyproject.toml', 'setup.py',
     'requirements.txt', 'manage.py', 'pytest.ini', 'tests',
-    'CMakeLists.txt', 'composer.json',
-    'Gemfile', 'build.sbt' }
+    'main.py', 'app.py', '__main__.py',
+    'CMakeLists.txt', 'meson.build', 'composer.json', 'artisan',
+    'Gemfile', 'bin/rails', 'build.sbt', 'public/index.php' }
   local has_lang = false
   for _, marker in ipairs(lang_markers) do
     if exists(root .. '/' .. marker) then has_lang = true break end
   end
   if not has_lang and (#vim.fn.glob(root .. '/*.sln', false, true) > 0
-      or #vim.fn.glob(root .. '/*.csproj', false, true) > 0) then
+      or #vim.fn.glob(root .. '/*.csproj', false, true) > 0
+      or #vim.fn.glob(root .. '*/*.csproj', false, true) > 0
+      or #vim.fn.glob(root .. '*/*/*.csproj', false, true) > 0) then
     has_lang = true
   end
   if has_lang then
@@ -366,11 +406,21 @@ function M.discover(opts)
   end
   discover_docker_jenkins(root, list)
   discover_user(root, list, errors)
+  local current = M.current_file_task({ root = root })
+  if current then
+    -- prioridade baixa: tarefa do projeto continua sendo a principal
+    current.priority = 90
+    list[#list + 1] = current
+  end
   local kind_order = { run = 1, build = 2, test = 3, clean = 4, other = 5 }
   table.sort(list, function(a, b)
     local ka, kb = kind_order[a.kind] or 5, kind_order[b.kind] or 5
     if ka ~= kb then
       return ka < kb
+    end
+    local pa, pb = a.priority or 50, b.priority or 50
+    if pa ~= pb then
+      return pa < pb
     end
     return a.name < b.name
   end)
@@ -643,8 +693,8 @@ function M.run(task, opts)
     local allowed = false
     if opts.confirm then
       local display = require('grandoj.security').display
-      allowed = opts.confirm(('Workspace não confiável (%s): %s\nExecutar a tarefa "%s"?')
-        :format(status, display(task.root), display(task.name))) == true
+      allowed = opts.confirm(('Workspace %s: %s\nExecutar a tarefa "%s"?')
+        :format(trust.status_label(status), display(task.root), display(task.name))) == true
       if allowed then
         trust.allow(task.root)
       end
@@ -655,7 +705,8 @@ function M.run(task, opts)
       allowed = ok
     end
     if not allowed then
-      local msg = ('tarefa não executada: workspace não confiável (%s)'):format(status)
+      local msg = ('tarefa não executada: workspace %s')
+        :format(trust.status_label(status))
       notify(msg, vim.log.levels.WARN)
       return nil, msg
     end
@@ -844,6 +895,44 @@ function M.first_of_kind(kind, opts)
   return nil
 end
 
+--- Executar o arquivo atual (py/js/rb/php/sh/lua) como tarefa:
+--- aparece no painel e passa pela mesma confiança das demais.
+---@param opts table|nil { root?: string, file?: string }
+---@return table|nil task, string|nil err
+function M.current_file_task(opts)
+  opts = opts or {}
+  local root = root_of(opts)
+  local file = opts.file or vim.api.nvim_buf_get_name(0)
+  if file == '' or not exists(file) then
+    return nil, 'buffer sem arquivo'
+  end
+  if not require('grandoj.security').inside_root(root, file) then
+    return nil, 'arquivo fora do projeto'
+  end
+  local ext = file:match('%.([%w]+)$') or ''
+  local runners = {
+    py = function()
+      return { exists(root .. '/.venv/bin/python')
+        and (root .. '/.venv/bin/python') or 'python3', file }
+    end,
+    js = function() return { 'node', file } end,
+    mjs = function() return { 'node', file } end,
+    rb = function() return { 'ruby', file } end,
+    php = function() return { 'php', file } end,
+    sh = function() return { 'sh', file } end,
+    bash = function() return { 'bash', file } end,
+    lua = function() return { 'lua', file } end,
+  }
+  local make = runners[ext]
+  if not make then
+    return nil, 'sem executor conhecido para .' .. ext
+  end
+  local task = { id = 'arquivo:executar',
+    name = 'Executar arquivo atual: ' .. vim.fn.fnamemodify(file, ':t'),
+    source = 'arquivo', root = root, kind = 'run', cmd = make() }
+  return add({}, task)
+end
+
 --- Teste do arquivo atual com filtro conhecido da ferramenta.
 ---@param opts table|nil
 ---@return table|nil task, string|nil err
@@ -905,13 +994,20 @@ local tool_hints = {
   go = 'instale o Go',
   python3 = 'instale o Python 3',
   docker = 'instale o Docker',
+  bun = 'instale o Bun',
+  deno = 'instale o Deno',
+  meson = 'instale o Meson',
+  cmake = 'instale o CMake',
+  php = 'instale o PHP',
+  ruby = 'instale o Ruby',
 }
 
 ---@return string[]
 function M.health_lines()
   local lines = { 'tarefas e ferramentas de build/teste:' }
-  for _, tool in ipairs({ 'mvn', 'gradle', 'npm', 'pnpm', 'yarn', 'make',
-      'cargo', 'go', 'python3', 'docker' }) do
+  for _, tool in ipairs({ 'mvn', 'gradle', 'npm', 'pnpm', 'yarn', 'bun',
+      'deno', 'make', 'cmake', 'meson', 'cargo', 'go', 'python3', 'php',
+      'ruby', 'docker' }) do
     if vim.fn.executable(tool) == 1 then
       lines[#lines + 1] = ('  %s: encontrada'):format(tool)
     else

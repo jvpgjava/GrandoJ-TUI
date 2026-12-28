@@ -224,7 +224,8 @@ describe('GrandoJ TUI GJ11', function()
         root .. '/Cargo.toml')
       vim.fn.writefile({ 'cmake_minimum_required(VERSION 3.20)' },
         root .. '/CMakeLists.txt')
-      vim.fn.writefile({ '{"name":"exemplo/demo"}' }, root .. '/composer.json')
+      vim.fn.writefile({ '{"name":"exemplo/demo","scripts":{"test":"phpunit"}}' },
+        root .. '/composer.json')
       vim.fn.writefile({ "source 'https://rubygems.org'" }, root .. '/Gemfile')
       vim.fn.mkdir(root .. '/spec', 'p')
       vim.fn.writefile({ 'scalaVersion := "3.5.0"' }, root .. '/build.sbt')

@@ -1,5 +1,5 @@
 --- Diagnóstico do GrandoJ: :GrandoJHealth e :checkhealth grandoj.
---- Somente leitura local; nenhuma ferramenta e executada aqui.
+--- Somente leitura local; nenhuma ferramenta é executada aqui.
 local M = {}
 
 local tools = { 'git', 'rg', 'java', 'node' }
@@ -17,7 +17,8 @@ function M.report()
   }
   local trust = require('grandoj.workspace.trust')
   local status, canonical = trust.status(vim.fn.getcwd())
-  lines[#lines + 1] = ('workspace atual: %s (%s)'):format(tostring(canonical), status)
+  lines[#lines + 1] = ('workspace atual: %s (%s)'):format(
+    trust.status_label(status), tostring(canonical))
   if #state.errors > 0 then
     lines[#lines + 1] = 'problemas de configuração:'
     for _, err in ipairs(state.errors) do

@@ -69,7 +69,9 @@ esac
 # SemVer pre-release vira ~ no Debian (0.1.0-dev -> 0.1.0~dev, ordena antes).
 deb_version=$(printf '%s' "$version" | sed 's/-/~/')
 
-name="grandoj-$version-linux-$arch"
+# Nome interno estavel (sem versao): o README manda extrair e rodar
+# ./grandoj-linux-<arch>/install.sh, igual ao artefato da release.
+name="grandoj-linux-$arch"
 mkdir -p "$out"
 out=$(CDPATH= cd -- "$out" && pwd)
 work=$(mktemp -d)
@@ -100,7 +102,8 @@ done
 # Permissoes normalizadas: legivel por todos, executavel so onde ja era
 # (o dpkg-deb recusa DEBIAN fora de 0755-0775, e tarball nao deve vazar
 # o umask de quem empacotou).
-chmod -R a+rX "$pkg"
+chmod -R a+rX,go-w "$pkg"
+find "$pkg" -perm /6000 -exec chmod a-s {} +
 
 epoch=${SOURCE_DATE_EPOCH:-0}
 tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$epoch" \
@@ -131,7 +134,8 @@ Description: GrandoJ TUI - IDE de terminal leve
  pesquisa universal, LSP sob demanda e workspace nao confiavel por
  padrao. Binario e runtime proprios, coexistindo com o Neovim.
 EOF
-    chmod -R a+rX "$debroot"
+    chmod -R a+rX,go-w "$debroot"
+    find "$debroot" -perm /6000 -exec chmod a-s {} +
     chmod 755 "$debroot/DEBIAN"
     find "$debroot" -exec touch -h -d "@$epoch" {} +
     SOURCE_DATE_EPOCH=$epoch dpkg-deb --build --root-owner-group "$debroot" \

@@ -36,12 +36,26 @@ function M.detect(root)
   if exists(root .. '/pyproject.toml') or exists(root .. '/setup.py')
       or exists(root .. '/requirements.txt') or exists(root .. '/manage.py')
       or exists(root .. '/pytest.ini') or exists(root .. '/tests')
-      or exists(root .. '/test') then
+      or exists(root .. '/test') or exists(root .. '/main.py')
+      or exists(root .. '/app.py') or exists(root .. '/__main__.py') then
     local venv = exists(root .. '/.venv/bin/python') and (root .. '/.venv')
       or exists(root .. '/venv/bin/python') and (root .. '/venv') or nil
+    local pyproject = read_file(root .. '/pyproject.toml') or ''
+    local scripts = {}
+    local section = pyproject:match('%[project%.scripts%](.-)%f[%[]')
+      or pyproject:match('%[project%.scripts%](.*)$') or ''
+    for name, target in section:gmatch('([%w%._%-]+)%s*=%s*"([^"]+)"') do
+      scripts[#scripts + 1] = { name = name, target = target }
+    end
+    table.sort(scripts, function(a, b) return a.name < b.name end)
+    local entry = nil
+    for _, name in ipairs({ 'main.py', 'app.py', '__main__.py' }) do
+      if exists(root .. '/' .. name) then entry = name break end
+    end
     info.python = { venv = venv, django = exists(root .. '/manage.py'),
+      entry = entry, scripts = scripts,
       pytest_config = exists(root .. '/pytest.ini')
-        or (read_file(root .. '/pyproject.toml') or ''):find('%[tool%.pytest') ~= nil }
+        or pyproject:find('%[tool%.pytest') ~= nil }
   end
   local cargo = read_file(root .. '/Cargo.toml')
   if cargo then
@@ -51,23 +65,46 @@ function M.detect(root)
   if exists(root .. '/CMakeLists.txt') or exists(root .. '/compile_commands.json')
       or exists(root .. '/meson.build') then
     info.cpp = { cmake = exists(root .. '/CMakeLists.txt'),
+      meson = exists(root .. '/meson.build'),
       compile_commands = exists(root .. '/compile_commands.json')
         or exists(root .. '/build/compile_commands.json') }
   end
-  local sln, csproj = first_glob(root, '*.sln'), first_glob(root, '*.csproj')
-    or first_glob(root, '*/*.csproj')
-  if sln or csproj then
-    info.csharp = { solution = sln, project = csproj }
+  local sln = first_glob(root, '*.sln')
+  local projects = {}
+  for _, pattern in ipairs({ '*.csproj', '*/*.csproj', '*/*/*.csproj',
+      '*/*/*/*.csproj' }) do
+    for _, proj in ipairs(vim.fn.glob(root .. '/' .. pattern, false, true)) do
+      projects[#projects + 1] = proj
+      if #projects >= 50 then break end
+    end
+    if #projects >= 50 then break end
+  end
+  table.sort(projects, function(a, b)
+    local at = a:lower():match('test') and 1 or 0
+    local bt = b:lower():match('test') and 1 or 0
+    if at ~= bt then return at < bt end
+    return #a < #b
+  end)
+  if sln or projects[1] then
+    info.csharp = { solution = sln, project = projects[1], projects = projects }
   end
   local composer = read_file(root .. '/composer.json')
-  if composer then
-    local ok, data = pcall(vim.json.decode, composer)
+  if composer or exists(root .. '/artisan')
+      or exists(root .. '/public/index.php') then
+    local ok, data = pcall(vim.json.decode, composer or '')
+    local scripts = ok and type(data) == 'table'
+      and type(data.scripts) == 'table' and data.scripts or {}
     info.php = { name = ok and type(data) == 'table' and data.name or nil,
+      scripts = scripts,
+      artisan = exists(root .. '/artisan'),
+      public_dir = exists(root .. '/public'),
       phpunit = exists(root .. '/phpunit.xml') or exists(root .. '/phpunit.xml.dist') }
   end
-  if exists(root .. '/Gemfile') then
+  if exists(root .. '/Gemfile') or exists(root .. '/bin/rails') then
     info.ruby = { rspec = exists(root .. '/spec'),
-      rake = exists(root .. '/Rakefile') }
+      rake = exists(root .. '/Rakefile'),
+      rails = exists(root .. '/bin/rails')
+        or exists(root .. '/config/application.rb') }
   end
   local sbt = read_file(root .. '/build.sbt')
   if sbt then
@@ -81,9 +118,10 @@ end
 function M.tasks(root)
   local info = M.detect(root)
   local out = {}
-  local function add(id, name, source, kind, cmd, destructive)
+  local function add(id, name, source, kind, cmd, destructive, priority)
     out[#out + 1] = { id = id, name = name, source = source, root = root,
-      kind = kind, cmd = cmd, destructive = destructive == true }
+      kind = kind, cmd = cmd, destructive = destructive == true,
+      priority = priority }
   end
   if info.go then
     add('go:build', 'Go: build ./...', 'go', 'build', { 'go', 'build', './...' })
@@ -91,6 +129,15 @@ function M.tasks(root)
     add('go:vet', 'Go: vet ./...', 'go', 'test', { 'go', 'vet', './...' })
     if exists(root .. '/main.go') then
       add('go:run', 'Go: run .', 'go', 'run', { 'go', 'run', '.' })
+    end
+    local mains = vim.fn.glob(root .. '/cmd/*/main.go', false, true)
+    table.sort(mains)
+    for _, main in ipairs(mains) do
+      local name = main:match('/cmd/([^/]+)/main%.go$')
+      if name then
+        add('go:run:' .. name, 'Go: run ./cmd/' .. name, 'go', 'run',
+          { 'go', 'run', './cmd/' .. name })
+      end
     end
   end
   if info.python then
@@ -104,6 +151,17 @@ function M.tasks(root)
         { python, 'manage.py', 'test' })
       add('python:django-run', 'Django: runserver', 'python', 'run',
         { python, 'manage.py', 'runserver' })
+    elseif info.python.entry then
+      add('python:run', 'Python: ' .. info.python.entry, 'python', 'run',
+        { python, info.python.entry })
+    end
+    for _, script in ipairs(info.python.scripts or {}) do
+      local module = script.target:match('^([%w%._]+)')
+      if module then
+        add('python:script:' .. script.name,
+          'Python: ' .. script.name .. ' ([project.scripts])',
+          'python', 'run', { python, '-m', module })
+      end
     end
   end
   if info.rust then
@@ -113,19 +171,34 @@ function M.tasks(root)
     add('cargo:clean', 'Cargo: clean', 'cargo', 'clean', { 'cargo', 'clean' }, true)
   end
   if info.cpp and info.cpp.cmake then
+    -- configurar antes de build: clone limpo não tem build/ ainda
     add('cmake:configure', 'CMake: configurar (build/)', 'cmake', 'build',
-      { 'cmake', '-S', '.', '-B', 'build' })
+      { 'cmake', '-S', '.', '-B', 'build' }, false, 1)
     add('cmake:build', 'CMake: build', 'cmake', 'build',
-      { 'cmake', '--build', 'build' })
+      { 'cmake', '--build', 'build' }, false, 2)
     add('cmake:test', 'CMake: ctest', 'cmake', 'test',
       { 'ctest', '--test-dir', 'build', '--output-on-failure' })
+  end
+  if info.cpp and info.cpp.meson then
+    local configured = exists(root .. '/build/build.ninja')
+      or exists(root .. '/build/meson-info')
+    add('meson:setup', 'Meson: ' .. (configured and 'reconfigurar' or 'setup')
+      .. ' (build/)', 'meson', 'build',
+      configured and { 'meson', 'setup', '--reconfigure', 'build' }
+        or { 'meson', 'setup', 'build' }, false, 1)
+    add('meson:compile', 'Meson: compile', 'meson', 'build',
+      { 'meson', 'compile', '-C', 'build' }, false, 2)
+    add('meson:test', 'Meson: test', 'meson', 'test',
+      { 'meson', 'test', '-C', 'build' })
   end
   if info.csharp then
     local target = info.csharp.solution or info.csharp.project
     add('dotnet:build', 'dotnet: build', 'dotnet', 'build', { 'dotnet', 'build', target })
     add('dotnet:test', 'dotnet: test', 'dotnet', 'test', { 'dotnet', 'test', target })
-    add('dotnet:run', 'dotnet: run', 'dotnet', 'run',
-      { 'dotnet', 'run', '--project', info.csharp.project or target })
+    if info.csharp.project then
+      add('dotnet:run', 'dotnet: run', 'dotnet', 'run',
+        { 'dotnet', 'run', '--project', info.csharp.project })
+    end
   end
   if info.php then
     if info.php.phpunit then
@@ -133,8 +206,17 @@ function M.tasks(root)
         and (root .. '/vendor/bin/phpunit') or 'phpunit'
       add('php:phpunit', 'PHP: phpunit', 'php', 'test', { phpunit })
     end
-    add('php:composer-test', 'PHP: composer test', 'php', 'test',
-      { 'composer', 'test' })
+    if info.php.artisan then
+      add('php:artisan-serve', 'PHP: artisan serve (Laravel)', 'php', 'run',
+        { 'php', 'artisan', 'serve' })
+    elseif info.php.public_dir then
+      add('php:serve', 'PHP: servidor embutido (public/)', 'php', 'run',
+        { 'php', '-S', 'localhost:8000', '-t', 'public' })
+    end
+    if info.php.scripts and info.php.scripts.test ~= nil then
+      add('php:composer-test', 'PHP: composer test', 'php', 'test',
+        { 'composer', 'test' })
+    end
   end
   if info.ruby then
     if info.ruby.rspec then
@@ -144,6 +226,12 @@ function M.tasks(root)
     if info.ruby.rake then
       add('ruby:rake-test', 'Ruby: rake test', 'ruby', 'test',
         { 'bundle', 'exec', 'rake', 'test' })
+    end
+    if info.ruby.rails then
+      add('ruby:rails-server', 'Rails: bin/rails server', 'ruby', 'run',
+        exists(root .. '/bin/rails')
+          and { root .. '/bin/rails', 'server' }
+          or { 'bundle', 'exec', 'rails', 'server' })
     end
   end
   if info.scala then
@@ -164,6 +252,45 @@ local SERVERS = {
   ruby = { 'ruby-lsp', 'instale a gem ruby-lsp' },
   scala = { 'metals', 'instale o Metals e deixe metals no PATH' },
 }
+
+--- Info do arquivo atual (filetype e servidor) + projeto.
+---@param root string|nil
+---@param bufnr integer|nil
+---@return string[]
+function M.info_lines(root, bufnr)
+  bufnr = (bufnr and bufnr ~= 0) and bufnr or vim.api.nvim_get_current_buf()
+  local name = vim.api.nvim_buf_get_name(bufnr)
+  local filetype = vim.bo[bufnr].filetype
+  local lines = {
+    'arquivo atual: ' .. (name ~= '' and vim.fn.fnamemodify(name, ':~:.')
+      or '(sem arquivo)'),
+    'filetype: ' .. (filetype ~= '' and filetype or '(nenhum)'),
+  }
+  local servers = {}
+  local known = require('grandoj.lsp').known
+  local names = vim.tbl_keys(known)
+  table.sort(names)
+  for _, server_name in ipairs(names) do
+    local spec = known[server_name]
+    if vim.tbl_contains(spec.filetypes or {}, filetype) then
+      local present = spec.cmd and vim.fn.executable(spec.cmd[1]) == 1
+      servers[#servers + 1] = ('%s (%s)'):format(server_name,
+        present and 'presente' or 'ausente — ' .. (spec.install or 'instale e deixe no PATH'))
+    end
+  end
+  lines[#lines + 1] = 'servidor deste arquivo: '
+    .. (#servers > 0 and table.concat(servers, '; ')
+      or 'nenhum servidor conhecido para este filetype')
+  local dap = require('grandoj.dap')
+  if dap.adapters[filetype] then
+    lines[#lines + 1] = 'debug deste arquivo: adaptador '
+      .. dap.adapters[filetype].name
+  elseif dap.no_adapter[filetype] then
+    lines[#lines + 1] = 'debug deste arquivo: ' .. dap.no_adapter[filetype]
+  end
+  vim.list_extend(lines, M.health_lines(root))
+  return lines
+end
 
 ---@param root string|nil
 ---@return string[]

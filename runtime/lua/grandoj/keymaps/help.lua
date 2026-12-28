@@ -85,23 +85,9 @@ function M.lines()
 end
 
 function M.open()
-  local buf = vim.api.nvim_create_buf(false, true)
-  vim.api.nvim_buf_set_lines(buf, 0, -1, false, M.lines())
+  local lines = M.lines()
+  local win, buf = require('grandoj.ui.float').open('Atalhos GrandoJ', lines)
   vim.bo[buf].filetype = 'grandoj-keymap'
-  vim.bo[buf].modifiable = false
-  vim.bo[buf].bufhidden = 'wipe'
-  local width = math.min(100, math.max(60, vim.o.columns - 8))
-  local height = math.min(#M.lines() + 2, math.max(12, vim.o.lines - 6))
-  local win = vim.api.nvim_open_win(buf, true, {
-    relative = 'editor',
-    width = width,
-    height = height,
-    col = math.floor((vim.o.columns - width) / 2),
-    row = math.floor((vim.o.lines - height) / 2),
-    style = 'minimal',
-    border = 'rounded',
-    title = ' Atalhos GrandoJ ',
-  })
   for _, lhs in ipairs({ 'q', '<Esc>' }) do
     vim.keymap.set('n', lhs, function()
       if vim.api.nvim_win_is_valid(win) then

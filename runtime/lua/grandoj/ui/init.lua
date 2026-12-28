@@ -155,7 +155,7 @@ local function create_commands(run)
   end, {
     nargs = '?',
     complete = function()
-      return { 'terminal', 'problemas', 'tarefas', 'java' }
+      return { 'terminal', 'problemas', 'tarefas', 'java', 'git', 'debug', 'testes' }
     end,
     desc = 'Alternar painel inferior',
   })
@@ -166,7 +166,7 @@ local function create_commands(run)
   end, {
     nargs = '*',
     complete = function()
-      return { 'everywhere', 'files', 'content', 'actions', 'recents' }
+      return { 'everywhere', 'files', 'content', 'actions', 'recents', 'symbols' }
     end,
     desc = 'Pesquisa universal do GrandoJ',
   })
@@ -174,19 +174,17 @@ local function create_commands(run)
     run('grandoj.palette.open')
   end, { desc = 'Paleta de ações do GrandoJ' })
   vim.api.nvim_create_user_command('GrandoJTheme', function(cmd)
-    local variant = cmd.fargs[1]
-    if variant == 'dark' or variant == 'light' then
-      vim.cmd('colorscheme ' .. (variant == 'light' and 'grandoj-light' or 'grandoj'))
+    local msg, ok, applied = require('grandoj.ui.theme').command(cmd.fargs[1])
+    if applied then
       require('grandoj.ui.layout').save()
-    else
-      run('grandoj.theme.toggle')
     end
+    vim.api.nvim_echo({ { msg, ok and nil or 'WarningMsg' } }, true, {})
   end, {
     nargs = '?',
     complete = function()
-      return { 'dark', 'light' }
+      return require('grandoj.ui.theme').variants()
     end,
-    desc = 'Tema do GrandoJ (dark, light ou alternar)',
+    desc = 'Tema do GrandoJ (sem argumento lista as variantes)',
   })
   vim.api.nvim_create_user_command('GrandoJExplorer', function()
     run('grandoj.layout.sidebar')
@@ -234,19 +232,21 @@ local function create_commands(run)
       ui_tasks.run_kind(sub)
     elseif sub == 'test-file' then
       ui_tasks.run_test_file()
+    elseif sub == 'run-file' then
+      ui_tasks.run_current_file()
     elseif sub == 'cancel' then
       run('grandoj.tasks.cancel')
     elseif sub == 'repeat' then
       ui_tasks.repeat_last()
     else
       vim.api.nvim_echo(
-        { { 'Uso: :GrandoJTasks [panel|run [nome]|build|test|test-file|cancel|repeat]', 'ErrorMsg' } },
+        { { 'Uso: :GrandoJTasks [panel|run [nome]|run-file|build|test|test-file|cancel|repeat]', 'ErrorMsg' } },
         true, {})
     end
   end, {
     nargs = '*',
     complete = function()
-      return { 'panel', 'run', 'build', 'test', 'test-file', 'cancel', 'repeat' }
+      return { 'panel', 'run', 'run-file', 'build', 'test', 'test-file', 'cancel', 'repeat' }
     end,
     desc = 'Tarefas, build e testes do projeto',
   })
@@ -287,6 +287,33 @@ local function create_commands(run)
   })
 end
 
+--- Abertura real do editor: `grandoj .` (diretório) abre o layout
+--- IDE com o explorador nesse root, não listagem de diretório em
+--- tela cheia; sem argumento, tela de abertura (ou mínima no Lite).
+---@return boolean handled
+function M.handle_startup()
+  local layout = require('grandoj.ui.layout')
+  local buf = vim.api.nvim_get_current_buf()
+  local name = vim.api.nvim_buf_get_name(buf)
+  if name ~= '' and vim.fn.isdirectory(name) == 1 then
+    local root = vim.fn.fnamemodify(name, ':p'):gsub('/$', '')
+    if root == '' then root = '/' end
+    require('grandoj.ui.explorer').set_root(root)
+    vim.cmd('enew')
+    if vim.api.nvim_buf_is_valid(buf) and buf ~= vim.api.nvim_get_current_buf() then
+      pcall(vim.api.nvim_buf_delete, buf, { force = true })
+    end
+    layout.open_sidebar()
+    layout.focus_editor()
+    require('grandoj.ui.splash').maybe_show_dir()
+    return true
+  end
+  if vim.fn.argc() == 0 then
+    return require('grandoj.ui.splash').maybe_show()
+  end
+  return false
+end
+
 ---@param config table configuração validada da GJ03
 function M.setup(config)
   local layout = require('grandoj.ui.layout')
@@ -309,6 +336,8 @@ function M.setup(config)
     end
   end
   _G.grandoj_statusline = layout.statusline
+  -- intro do Neovim upstream nunca aparece (Lite incluso)
+  vim.opt.shortmess:append('I')
   vim.o.showtabline = 2
   vim.o.tabline = '%!v:lua.grandoj_tabline()'
   vim.o.laststatus = 3
@@ -318,6 +347,13 @@ function M.setup(config)
   create_commands(run)
 
   local group = vim.api.nvim_create_augroup('grandoj_ui', { clear = true })
+  vim.api.nvim_create_autocmd('VimEnter', {
+    group = group,
+    desc = 'GrandoJ: diretório abre layout IDE; sem arquivo, abertura',
+    callback = function()
+      M.handle_startup()
+    end,
+  })
   vim.api.nvim_create_autocmd('VimResized', {
     group = group,
     desc = 'GrandoJ: layout acompanha resize sem perder paineis',

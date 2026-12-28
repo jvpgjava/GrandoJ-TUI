@@ -50,7 +50,13 @@ end
 ---@param msg string
 ---@param level integer|nil
 function M.notify(msg, level)
-  vim.notify(msg, level or vim.log.levels.INFO, { title = 'GrandoJ' })
+  -- aviso de uma linha só, truncado na largura da tela: nunca
+  -- vira hit-enter ("Press ENTER") ao abrir arquivo
+  local one_line = tostring(msg):gsub('%s+', ' ')
+  one_line = truncate(one_line, math.max(20, vim.o.columns - 2))
+  vim.api.nvim_echo({ { one_line,
+    level == vim.log.levels.WARN and 'WarningMsg'
+      or level == vim.log.levels.ERROR and 'ErrorMsg' or nil } }, true, {})
 end
 
 -- Persistencia do layout: somente dados, nunca script de sessao.

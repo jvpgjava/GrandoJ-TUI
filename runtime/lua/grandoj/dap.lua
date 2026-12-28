@@ -4,70 +4,236 @@
 --- breakpoints persistidos como dados, stack/scopes/variables,
 --- watches e console. Configuração do projeto só em workspace
 --- confiável; variável sensível não vai para log nem disco.
+--- Linguagem sem adaptador conhecido é declarada, não fingida.
 local M = {}
+
+local function exists(path)
+  return path ~= nil and vim.uv.fs_stat(path) ~= nil
+end
+
+local function read_head(path)
+  local f = io.open(path, 'r')
+  if not f then return '' end
+  local content = f:read(65536) or ''
+  f:close()
+  return content
+end
+
+local function is_executable_file(path)
+  local stat = vim.uv.fs_stat(path)
+  return stat ~= nil and stat.type == 'file' and vim.fn.executable(path) == 1
+end
+
+--- Binário compilado de Rust/C/C++: nunca o arquivo-fonte.
+---@param filetype string
+---@param file string
+---@param root string
+---@return string|nil program, string|nil err
+local function compiled_program(filetype, file, root)
+  local candidates = {}
+  if filetype == 'rust' then
+    local cargo = read_head(root .. '/Cargo.toml')
+    local bin = cargo:match('%[%[bin%]%][^%[]-name%s*=%s*"([^"]+)"')
+      or cargo:match('%[package%][^%[]-name%s*=%s*"([^"]+)"')
+    if bin then
+      candidates[#candidates + 1] = root .. '/target/debug/' .. bin
+      candidates[#candidates + 1] = root .. '/target/release/' .. bin
+    end
+    local stem = vim.fn.fnamemodify(file, ':t:r')
+    candidates[#candidates + 1] = root .. '/target/debug/' .. stem
+  else
+    local stem = vim.fn.fnamemodify(file, ':t:r')
+    candidates[#candidates + 1] = root .. '/build/' .. stem
+    candidates[#candidates + 1] = root .. '/build/' .. vim.fn.fnamemodify(root, ':t')
+    local handle = vim.uv.fs_scandir(root .. '/build')
+    if handle then
+      local found = {}
+      while true do
+        local name, kind = vim.uv.fs_scandir_next(handle)
+        if not name then break end
+        if kind == 'file' and is_executable_file(root .. '/build/' .. name) then
+          found[#found + 1] = root .. '/build/' .. name
+        end
+      end
+      table.sort(found)
+      vim.list_extend(candidates, found)
+    end
+  end
+  for _, candidate in ipairs(candidates) do
+    if is_executable_file(candidate) then
+      return candidate
+    end
+  end
+  local how = filetype == 'rust' and 'cargo build'
+    or 'cmake -S . -B build && cmake --build build (ou meson compile -C build)'
+  return nil, ('binário compilado não encontrado em %s — compile antes (%s); '
+    .. 'o arquivo-fonte não é executável de debug'):format(root, how)
+end
+
+--- DLL de Debug do C# (bin/Debug), preferindo a do projeto não-teste.
+---@param root string
+---@return string|nil program, string|nil err
+local function csharp_program(root)
+  local dlls = {}
+  for _, pattern in ipairs({ 'bin/Debug/*.dll', '*/bin/Debug/*.dll',
+      '*/bin/Debug/*/*.dll', '*/*/bin/Debug/*/*.dll' }) do
+    for _, dll in ipairs(vim.fn.glob(root .. '/' .. pattern, false, true)) do
+      dlls[#dlls + 1] = dll
+    end
+    if #dlls >= 50 then break end
+  end
+  table.sort(dlls, function(a, b)
+    local at = a:lower():match('test') and 1 or 0
+    local bt = b:lower():match('test') and 1 or 0
+    if at ~= bt then return at < bt end
+    return #a < #b
+  end)
+  if dlls[1] then
+    return dlls[1]
+  end
+  return nil, 'DLL de Debug não encontrada (bin/Debug) — compile antes '
+    .. '(dotnet build) ou declare program em .grandoj/launch.json'
+end
+
+local function package_decl(file)
+  return read_head(file):match('^%s*package%s+([%w%.]+)') 
+    or read_head(file):match('\npackage%s+([%w%.]+)')
+end
+
+---@param file string
+---@param root string
+---@return string|nil main_class, string|nil err
+local function java_main_class(file, root)
+  local ok, java = pcall(require, 'grandoj.java')
+  local fqcn = ok and java.fqcn_of(file) or nil
+  if fqcn then
+    return fqcn
+  end
+  local package = package_decl(file)
+  local class = vim.fn.fnamemodify(file, ':t:r')
+  if package and class ~= '' then
+    return package .. '.' .. class
+  end
+  return nil, 'não consegui derivar a mainClass de ' .. file
+    .. ' (fora de src/main/java e sem declaração package); '
+    .. 'declare mainClass em .grandoj/launch.json'
+end
+
+---@param file string
+---@param root string
+---@return string|nil main_class, string|nil err
+local function kotlin_main_class(file, root)
+  for _, name in ipairs({ 'build.gradle.kts', 'build.gradle' }) do
+    local build = read_head(root .. '/' .. name)
+    local main = build:match('mainClass%s*%.?%s*set%s*%(%s*"([^"]+)"')
+      or build:match('mainClass%s*=%s*"([^"]+)"')
+      or build:match("mainClass%s*=%s*'([^']+)'")
+    if main then
+      return main
+    end
+  end
+  local package = package_decl(file)
+  local stem = vim.fn.fnamemodify(file, ':t:r')
+  if stem ~= '' then
+    local facade = stem:sub(1, 1):upper() .. stem:sub(2) .. 'Kt'
+    return package and (package .. '.' .. facade) or facade
+  end
+  return nil, 'não consegui derivar a mainClass Kotlin de ' .. file
+    .. '; declare mainClass no Gradle (application) ou em .grandoj/launch.json'
+end
+
+-- debugpy presente só se o interpretador importa o módulo de
+-- verdade; resultado cacheado por interpretador na sessão.
+local debugpy_cache = {}
+local function python_imports_debugpy(python)
+  if debugpy_cache[python] == nil then
+    vim.fn.system({ python, '-I', '-c', 'import debugpy' })
+    debugpy_cache[python] = vim.v.shell_error == 0
+  end
+  return debugpy_cache[python]
+end
+
+---@param root string|nil
+---@return string[]|nil comando do adaptador, se presente de verdade
+local function debugpy_command(root)
+  if root and is_executable_file(root .. '/.venv/bin/python')
+      and python_imports_debugpy(root .. '/.venv/bin/python') then
+    return { root .. '/.venv/bin/python', '-I', '-m', 'debugpy.adapter' }
+  end
+  if vim.fn.executable('debugpy-adapter') == 1 then
+    return { 'debugpy-adapter' }
+  end
+  if vim.fn.executable('python3') == 1 and python_imports_debugpy('python3') then
+    return { 'python3', '-I', '-m', 'debugpy.adapter' }
+  end
+  return nil
+end
+
+local js_adapter = {
+  name = 'js-debug',
+  command = function() return { 'js-debug-adapter' } end,
+  install = 'instale o js-debug-adapter (Microsoft/vscode-js-debug)',
+  launch = function(file, root)
+    return { type = 'node', request = 'launch', program = file, cwd = root }
+  end,
+}
+
+local native_adapter = {
+  name = 'codelldb',
+  command = function() return { 'codelldb' } end,
+  install = 'instale o codelldb (vadimcn/codelldb)',
+  launch = function(file, root, filetype)
+    local program, err = compiled_program(filetype or 'cpp', file, root)
+    if not program then
+      return nil, err
+    end
+    return { type = 'lldb', request = 'launch', program = program, cwd = root }
+  end,
+}
 
 M.adapters = {
   python = {
     name = 'debugpy',
-    command = function()
-      if vim.fn.executable('debugpy-adapter') == 1 then
-        return { 'debugpy-adapter' }
-      end
-      return { 'python3', '-I', '-m', 'debugpy.adapter' } -- -I: cwd do projeto fora do sys.path
-    end,
+    command = function(root) return debugpy_command(root) end,
+    present = function(root) return debugpy_command(root) ~= nil end,
     install = 'pip install debugpy (no venv do projeto)',
     launch = function(file, root)
+      local python = is_executable_file(root .. '/.venv/bin/python')
+        and (root .. '/.venv/bin/python') or 'python3'
       return { type = 'python', request = 'launch', program = file,
-        cwd = root, console = 'integratedTerminal', justMyCode = true }
+        python = python, cwd = root, console = 'integratedTerminal',
+        justMyCode = true }
     end,
   },
-  javascript = {
-    name = 'js-debug',
-    command = function() return { 'js-debug-adapter' } end,
-    install = 'instale o js-debug-adapter (Microsoft/vscode-js-debug)',
-    launch = function(file, root)
-      return { type = 'node', request = 'launch', program = file, cwd = root }
-    end,
-  },
-  typescript = {
-    name = 'js-debug',
-    command = function() return { 'js-debug-adapter' } end,
-    install = 'instale o js-debug-adapter (Microsoft/vscode-js-debug)',
-    launch = function(file, root)
-      return { type = 'node', request = 'launch', program = file, cwd = root }
-    end,
-  },
+  javascript = js_adapter,
+  javascriptreact = js_adapter,
+  typescript = js_adapter,
+  typescriptreact = js_adapter,
   go = {
     name = 'delve',
     command = function() return { 'dlv', 'dap' } end,
     install = 'go install github.com/go-delve/delve/cmd/dlv@latest',
-    launch = function(_, root)
+    launch = function(file, root)
+      local dir = vim.fn.fnamemodify(file, ':h')
+      local program = (file:match('main%.go$') and dir ~= '') and dir or root
       return { type = 'go', request = 'launch', mode = 'debug',
-        program = root, cwd = root }
+        program = program, cwd = root }
     end,
   },
-  rust = {
-    name = 'codelldb',
-    command = function() return { 'codelldb' } end,
-    install = 'instale o codelldb (vadimcn/codelldb)',
-    launch = function(file, root)
-      return { type = 'lldb', request = 'launch', program = file, cwd = root }
-    end,
-  },
-  c = {
-    name = 'codelldb',
-    command = function() return { 'codelldb' } end,
-    install = 'instale o codelldb (vadimcn/codelldb)',
-    launch = function(file, root)
-      return { type = 'lldb', request = 'launch', program = file, cwd = root }
-    end,
-  },
-  cpp = {
-    name = 'codelldb',
-    command = function() return { 'codelldb' } end,
-    install = 'instale o codelldb (vadimcn/codelldb)',
-    launch = function(file, root)
-      return { type = 'lldb', request = 'launch', program = file, cwd = root }
+  rust = native_adapter,
+  c = native_adapter,
+  cpp = native_adapter,
+  cs = {
+    name = 'netcoredbg',
+    command = function() return { 'netcoredbg', '--interpreter=vscode' } end,
+    install = 'instale o netcoredbg (Samsung/netcoredbg) e deixe-o no PATH',
+    launch = function(_, root)
+      local program, err = csharp_program(root)
+      if not program then
+        return nil, err
+      end
+      return { type = 'coreclr', request = 'launch', program = program,
+        cwd = root, stopAtEntry = false }
     end,
   },
   java = {
@@ -75,19 +241,47 @@ M.adapters = {
     command = function() return { 'java-debug-adapter' } end,
     install = 'instale o java-debug e o jdtls; sem o bundle, '
       .. 'o debug Java fica indisponível e declarado',
-    launch = function(_, root)
+    launch = function(file, root)
+      local main_class, err = java_main_class(file, root)
+      if not main_class then
+        return nil, err
+      end
       return { type = 'java', request = 'launch', cwd = root,
-        mainClass = '', projectName = vim.fn.fnamemodify(root, ':t') }
+        mainClass = main_class,
+        projectName = vim.fn.fnamemodify(root, ':t') }
     end,
   },
   kotlin = {
     name = 'kotlin-debug-adapter',
     command = function() return { 'kotlin-debug-adapter' } end,
     install = 'instale o kotlin-debug-adapter (fwcd/kotlin-debug-adapter)',
-    launch = function(_, root)
-      return { type = 'kotlin', request = 'launch', cwd = root, mainClass = '' }
+    launch = function(file, root)
+      local main_class, err = kotlin_main_class(file, root)
+      if not main_class then
+        return nil, err
+      end
+      return { type = 'kotlin', request = 'launch', cwd = root,
+        mainClass = main_class }
     end,
   },
+}
+
+--- Linguagens sem adaptador de debug conhecido: declarado no
+--- diagnóstico e no erro, nunca fingido.
+M.no_adapter = {
+  php = 'sem adaptador de debug conhecido para PHP (Xdebug não é '
+    .. 'integrado); rode/teste pelas tarefas e depure pelo launch.json '
+    .. 'com adaptador seu, se tiver',
+  ruby = 'sem adaptador de debug conhecido para Ruby; rode/teste '
+    .. 'pelas tarefas (RSpec/Rake/Rails)',
+  scala = 'sem adaptador de debug conhecido para Scala; rode/teste '
+    .. 'pelas tarefas sbt',
+  sh = 'sem adaptador de debug conhecido para shell; execute o '
+    .. 'arquivo como tarefa e use set -x no script',
+  bash = 'sem adaptador de debug conhecido para shell; execute o '
+    .. 'arquivo como tarefa e use set -x no script',
+  zsh = 'sem adaptador de debug conhecido para shell; execute o '
+    .. 'arquivo como tarefa e use set -x no script',
 }
 
 local session = nil
@@ -371,6 +565,12 @@ local function validate_config(root, cfg)
       end
     end
   end
+  if cfg.mainClass ~= nil and cfg.mainClass == '' then
+    return 'mainClass vazia na configuração de launch; declare a classe principal'
+  end
+  if cfg.request == 'launch' and cfg.program ~= nil and cfg.program == '' then
+    return 'program vazio na configuração de launch'
+  end
   if cfg.cwd and cfg.cwd ~= '' then
     local cwd = cfg.cwd:sub(1, 1) == '/' and cfg.cwd
       or (root .. '/' .. cfg.cwd)
@@ -393,7 +593,7 @@ function M.launch_configs(root)
     return {}
   end
   if not require('grandoj.workspace.trust').is_trusted(root) then
-    return nil, 'launch.json do projeto só roda em workspace confiável'
+    return nil, 'launch.json do projeto só roda em workspace confiável (:GrandoJTrust allow)'
   end
   local content, read_err = require('grandoj.security').read_limited(file)
   if not content then
@@ -420,15 +620,43 @@ function M.launch_configs(root)
 end
 
 ---@param filetype string
+---@param root string|nil
 ---@return table|nil adapter, boolean present
-function M.adapter_for(filetype)
+function M.adapter_for(filetype, root)
   local adapter = M.adapters[filetype]
   if not adapter then
     return nil, false
   end
-  local cmd = adapter.command()
-  return adapter, vim.fn.executable(cmd[1]) == 1
+  if adapter.present then
+    return adapter, adapter.present(root) == true
+  end
+  local cmd = adapter.command(root)
+  return adapter, cmd ~= nil and vim.fn.executable(cmd[1]) == 1
 end
+
+---@param filetype string
+---@param file string
+---@param root string
+---@return table|nil config, string|nil err
+function M.launch_config(filetype, file, root)
+  local adapter = M.adapters[filetype]
+  if not adapter then
+    return nil, M.no_adapter[filetype]
+      or ('sem adaptador de debug conhecido para ' .. filetype)
+  end
+  return adapter.launch(file, root, filetype)
+end
+
+-- type de launch.json -> adaptador conhecido
+local config_type_adapter = {
+  python = 'python', debugpy = 'python',
+  node = 'javascript', javascript = 'javascript',
+  typescript = 'typescript', chrome = 'javascript',
+  go = 'go', delve = 'go',
+  lldb = 'cpp', codelldb = 'cpp', cppdbg = 'cpp',
+  coreclr = 'cs', netcoredbg = 'cs',
+  java = 'java', kotlin = 'kotlin',
+}
 
 --- Inicia sessão. opts: { file, root, config, adapter_cmd (teste) }
 ---@return boolean ok, string|nil err
@@ -440,18 +668,36 @@ function M.start(opts)
   local file = opts.file or vim.api.nvim_buf_get_name(0)
   local root = opts.root or root_of(file)
   local filetype = opts.filetype or vim.bo.filetype
-  local adapter, present = M.adapter_for(filetype)
+  local config = opts.config and vim.deepcopy(opts.config) or nil
+  if config and config_type_adapter[config.type] then
+    filetype = config_type_adapter[config.type]
+  end
+  local adapter, present = M.adapter_for(filetype, root)
   local cmd = opts.adapter_cmd
-  local config = opts.config
   if not cmd then
     if not adapter then
-      return false, 'sem adaptador de debug conhecido para ' .. filetype
+      return false, M.no_adapter[filetype]
+        or ('sem adaptador de debug conhecido para ' .. filetype)
     end
     if not present then
       return false, ('adaptador %s ausente: %s'):format(adapter.name, adapter.install)
     end
-    cmd = adapter.command()
-    config = config or adapter.launch(file, root)
+    cmd = adapter.command(root)
+    if not config then
+      local launch_err
+      config, launch_err = adapter.launch(file, root, filetype)
+      if not config then
+        return false, launch_err
+      end
+    end
+  end
+  -- variáveis do launch.json viram caminho real, sem shell
+  for _, field in ipairs({ 'program', 'cwd', 'python' }) do
+    if type(config[field]) == 'string' then
+      config[field] = config[field]
+        :gsub('%${workspaceFolder}', function() return root end)
+        :gsub('%${file}', function() return file end)
+    end
   end
   config = config or {}
   if config.type == nil then
@@ -691,16 +937,23 @@ end
 ---@param root string|nil
 ---@return string[]
 function M.health_lines(root)
+  root = root or require('grandoj.workspace.project').root()
   local lines = { 'debug (DAP): adaptadores conhecidos, sem download automático' }
   local seen = {}
-  for filetype, adapter in pairs(M.adapters) do
+  local filetypes = vim.tbl_keys(M.adapters)
+  table.sort(filetypes)
+  for _, filetype in ipairs(filetypes) do
+    local adapter = M.adapters[filetype]
     if not seen[adapter.name] then
       seen[adapter.name] = true
-      local cmd = adapter.command()
-      local present = vim.fn.executable(cmd[1]) == 1
+      local _, present = M.adapter_for(filetype, root)
       lines[#lines + 1] = ('  %s (%s): %s'):format(adapter.name, filetype,
         present and 'presente' or ('ausente — ' .. adapter.install))
     end
+  end
+  for _, filetype in ipairs({ 'php', 'ruby', 'scala', 'sh' }) do
+    lines[#lines + 1] = ('  %s: %s'):format(
+      filetype == 'sh' and 'shell' or filetype, M.no_adapter[filetype])
   end
   if session then
     lines[#lines + 1] = 'sessão ativa: ' .. session.state
