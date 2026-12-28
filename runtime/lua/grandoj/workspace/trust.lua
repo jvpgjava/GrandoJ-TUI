@@ -114,8 +114,10 @@ function M.confirm_and_run(root, fn, what)
   if status == 'invalid' then
     return false, canonical
   end
+  local display = require('grandoj.security').display
   local choice = vim.fn.confirm(
-    ('Workspace não confiavel:\n%s\n\nExecutar %s?'):format(canonical, what),
+    ('Workspace não confiavel:\n%s\n\nExecutar %s?')
+      :format(display(canonical), display(what)),
     '&Confiar e executar\n&Cancelar',
     2
   )
