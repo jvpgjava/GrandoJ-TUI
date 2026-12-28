@@ -130,6 +130,108 @@ local function create_commands()
     end,
     desc = 'Servidores LSP do GrandoJ',
   })
+  local function show_float(title, lines)
+    local buf = vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+    vim.bo[buf].modifiable = false
+    vim.bo[buf].bufhidden = 'wipe'
+    local width = math.min(100, vim.o.columns - 4)
+    local wrapped = 0
+    for _, line in ipairs(lines) do
+      wrapped = wrapped + math.max(1, math.ceil(vim.fn.strdisplaywidth(line) / width))
+    end
+    local win = vim.api.nvim_open_win(buf, true, {
+      relative = 'editor', width = width,
+      height = math.min(wrapped, vim.o.lines - 4),
+      col = math.floor((vim.o.columns - width) / 2),
+      row = math.floor((vim.o.lines - math.min(wrapped, vim.o.lines - 4)) / 2),
+      style = 'minimal', border = 'rounded', title = ' ' .. title .. ' ',
+    })
+    vim.wo[win].wrap = true
+    vim.wo[win].linebreak = true
+    for _, key in ipairs({ 'q', '<Esc>' }) do
+      vim.keymap.set('n', key, '<cmd>close<CR>', { buffer = buf, silent = true })
+    end
+  end
+  local function echo(msg, level)
+    vim.api.nvim_echo({ { msg, level } }, true, {})
+  end
+  vim.api.nvim_create_user_command('GrandoJAngular', function(cmd)
+    local angular = require('grandoj.angular')
+    local sub = cmd.fargs[1] or 'info'
+    local root = require('grandoj.workspace.project').root()
+    if sub == 'info' or sub == 'routes' then
+      show_float('Angular/TypeScript', angular.info_lines(root))
+    elseif sub == 'related' then
+      if vim.bo.buftype ~= '' then require('grandoj.ui.layout').focus_editor() end
+      local path, err = angular.goto_related(cmd.fargs[2])
+      if err then echo(err, 'WarningMsg') end
+      return path
+    elseif sub == 'generate' then
+      local kind, name = cmd.fargs[2], cmd.fargs[3]
+      if not kind or not name then
+        echo('Uso: :GrandoJAngular generate component|service <nome>', 'ErrorMsg')
+        return
+      end
+      local choice = vim.fn.confirm(
+        ('Gerar %s %s neste projeto?'):format(kind, name), '&Sim\n&Não', 2)
+      if choice ~= 1 then return end
+      local result, err = angular.generate(kind, name, { root = root, confirm = true })
+      if type(result) == 'table' and result.cmd then
+        result.available = vim.fn.executable(result.cmd[1]) == 1
+          or vim.uv.fs_stat(result.cmd[1]) ~= nil
+        result.cwd, result.env, result.destructive = root, {}, false
+        require('grandoj.ui.tasks').run_task(result)
+      elseif type(result) == 'table' then
+        echo('criado (template de dados, ng ausente): ' .. table.concat(result, ', '))
+      else
+        echo(tostring(err), 'WarningMsg')
+      end
+    else
+      echo('Uso: :GrandoJAngular [info|routes|related [template|style|spec]|'
+        .. 'generate component|service <nome>]', 'ErrorMsg')
+    end
+  end, { nargs = '*', desc = 'Angular e TypeScript do GrandoJ',
+    complete = function() return { 'info', 'routes', 'related', 'generate' } end })
+  vim.api.nvim_create_user_command('GrandoJKotlin', function(cmd)
+    local kotlin = require('grandoj.kotlin')
+    local sub = cmd.fargs[1] or 'info'
+    local root = require('grandoj.workspace.project').root()
+    if sub == 'info' then
+      show_float('Kotlin/KMP', kotlin.health_lines(root))
+    elseif sub == 'goto-test' then
+      if vim.bo.buftype ~= '' then require('grandoj.ui.layout').focus_editor() end
+      local path, err = kotlin.goto_counterpart()
+      if err then echo(err, 'WarningMsg') end
+      return path
+    else
+      echo('Uso: :GrandoJKotlin [info|goto-test]', 'ErrorMsg')
+    end
+  end, { nargs = '*', desc = 'Kotlin e KMP do GrandoJ',
+    complete = function() return { 'info', 'goto-test' } end })
+  vim.api.nvim_create_user_command('GrandoJLang', function(cmd)
+    local langs = require('grandoj.langs')
+    local sub = cmd.fargs[1] or 'info'
+    local root = require('grandoj.workspace.project').root()
+    if sub == 'info' then
+      show_float('Linguagens', langs.health_lines(root))
+    elseif sub == 'validate' then
+      local err = langs.validate(0)
+      if err then
+        vim.api.nvim_win_set_cursor(0, { err.lnum, 0 })
+        echo(err.message, 'WarningMsg')
+      else
+        echo('arquivo válido (JSON/YAML)')
+      end
+    elseif sub == 'format' then
+      local ok, err = langs.format(0)
+      echo(ok and 'formatado com prettier' or tostring(err),
+        ok and nil or 'WarningMsg')
+    else
+      echo('Uso: :GrandoJLang [info|validate|format]', 'ErrorMsg')
+    end
+  end, { nargs = '*', desc = 'Demais linguagens do GrandoJ',
+    complete = function() return { 'info', 'validate', 'format' } end })
   vim.api.nvim_create_user_command('GrandoJJava', function(cmd)
     -- módulo Java só carrega quando o comando é usado (GJ10)
     local java = require('grandoj.java')
@@ -332,7 +434,7 @@ function M.teardown()
   require('grandoj.keymaps').teardown()
   require('grandoj.ui').teardown()
   pcall(vim.api.nvim_del_augroup_by_name, 'grandoj_core')
-  for _, cmd in ipairs({ 'GrandoJHealth', 'GrandoJActions', 'GrandoJTrust', 'GrandoJLsp', 'GrandoJJava' }) do
+  for _, cmd in ipairs({ 'GrandoJHealth', 'GrandoJActions', 'GrandoJTrust', 'GrandoJLsp', 'GrandoJJava', 'GrandoJAngular', 'GrandoJKotlin', 'GrandoJLang' }) do
     pcall(vim.api.nvim_del_user_command, cmd)
   end
   require('grandoj.core.actions').clear()

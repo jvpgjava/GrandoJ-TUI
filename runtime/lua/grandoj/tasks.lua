@@ -80,6 +80,15 @@ local function discover_java(root, list)
       and not exists(root .. '/settings.gradle.kts') then
     return
   end
+  -- Gradle só-Kotlin não carrega o módulo Java (GJ11 lazy)
+  if not exists(root .. '/pom.xml') then
+    local build = read_file(root .. '/build.gradle.kts')
+      or read_file(root .. '/build.gradle') or ''
+    if build:find('kotlin', 1, true) and not build:find('spring', 1, true)
+        and not build:match('plugins%s*{[^}]*%f[%w]java%f[%W]') then
+      return
+    end
+  end
   for _, task in ipairs(require('grandoj.java').tasks(root)) do
     add(list, task)
   end
@@ -142,31 +151,6 @@ local function discover_make(root, list)
   end
 end
 
-local function discover_cargo_go(root, list)
-  if exists(root .. '/Cargo.toml') then
-    add(list, { id = 'cargo:build', name = 'Cargo: build', source = 'cargo', root = root,
-      kind = 'build', cmd = { 'cargo', 'build' } })
-    add(list, { id = 'cargo:test', name = 'Cargo: test', source = 'cargo', root = root,
-      kind = 'test', cmd = { 'cargo', 'test' } })
-    add(list, { id = 'cargo:run', name = 'Cargo: run', source = 'cargo', root = root,
-      kind = 'run', cmd = { 'cargo', 'run' } })
-    add(list, { id = 'cargo:clean', name = 'Cargo: clean', source = 'cargo', root = root,
-      kind = 'clean', destructive = true, cmd = { 'cargo', 'clean' } })
-  end
-  if exists(root .. '/go.mod') then
-    add(list, { id = 'go:build', name = 'Go: build ./...', source = 'go', root = root,
-      kind = 'build', cmd = { 'go', 'build', './...' } })
-    add(list, { id = 'go:test', name = 'Go: test ./...', source = 'go', root = root,
-      kind = 'test', cmd = { 'go', 'test', './...' } })
-    add(list, { id = 'go:vet', name = 'Go: vet ./...', source = 'go', root = root,
-      kind = 'test', cmd = { 'go', 'vet', './...' } })
-    if exists(root .. '/main.go') then
-      add(list, { id = 'go:run', name = 'Go: run .', source = 'go', root = root,
-        kind = 'run', cmd = { 'go', 'run', '.' } })
-    end
-  end
-end
-
 --- pytest como módulo, checado isolado (-I não lê o cwd do projeto)
 --- e uma vez por sessão: descoberta não vira custo repetido.
 ---@return boolean
@@ -182,26 +166,6 @@ function M.pytest_available()
     end
   end
   return state.pytest_available
-end
-
-local function discover_python(root, list)
-  local has_pytest_config = exists(root .. '/pytest.ini') or exists(root .. '/pyproject.toml')
-    or exists(root .. '/setup.cfg') or exists(root .. '/tox.ini')
-    or exists(root .. '/tests') or exists(root .. '/test')
-  if has_pytest_config then
-    local task = add(list, { id = 'python:pytest', name = 'Python: pytest', source = 'python',
-      root = root, kind = 'test', cmd = { 'python3', '-m', 'pytest' } })
-    if task.available and not M.pytest_available() then
-      task.available = false
-      task.missing = 'pytest (módulo)'
-    end
-  end
-  if exists(root .. '/manage.py') then
-    add(list, { id = 'python:django-test', name = 'Django: test', source = 'python',
-      root = root, kind = 'test', cmd = { 'python3', 'manage.py', 'test' } })
-    add(list, { id = 'python:django-run', name = 'Django: runserver', source = 'python',
-      root = root, kind = 'run', cmd = { 'python3', 'manage.py', 'runserver' } })
-  end
 end
 
 local function discover_docker_jenkins(root, list)
@@ -347,8 +311,37 @@ function M.discover(opts)
   discover_java(root, list)
   discover_node(root, list)
   discover_make(root, list)
-  discover_cargo_go(root, list)
-  discover_python(root, list)
+  -- GJ11 lazy: módulo de linguagem só carrega com marcador dela
+  if exists(root .. '/angular.json') then
+    for _, task in ipairs(require('grandoj.angular').tasks(root)) do add(list, task) end
+  end
+  if exists(root .. '/build.gradle.kts') or exists(root .. '/settings.gradle.kts')
+      or exists(root .. '/src/commonMain')
+      or exists(root .. '/src/jvmMain') then
+    for _, task in ipairs(require('grandoj.kotlin').tasks(root)) do add(list, task) end
+  end
+  local lang_markers = { 'go.mod', 'Cargo.toml', 'pyproject.toml', 'setup.py',
+    'requirements.txt', 'manage.py', 'pytest.ini', 'tests',
+    'CMakeLists.txt', 'composer.json',
+    'Gemfile', 'build.sbt' }
+  local has_lang = false
+  for _, marker in ipairs(lang_markers) do
+    if exists(root .. '/' .. marker) then has_lang = true break end
+  end
+  if not has_lang and (#vim.fn.glob(root .. '/*.sln', false, true) > 0
+      or #vim.fn.glob(root .. '/*.csproj', false, true) > 0) then
+    has_lang = true
+  end
+  if has_lang then
+    for _, task in ipairs(require('grandoj.langs').tasks(root)) do
+      add(list, task)
+      if task.id == 'python:pytest' and task.available
+          and not M.pytest_available() then
+        task.available = false
+        task.missing = 'pytest (módulo)'
+      end
+    end
+  end
   discover_docker_jenkins(root, list)
   discover_user(root, list, errors)
   local kind_order = { run = 1, build = 2, test = 3, clean = 4, other = 5 }
