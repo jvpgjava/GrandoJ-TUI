@@ -37,8 +37,17 @@ describe('GrandoJ TUI GJ04', function()
     api.nvim_command('GrandoJTheme light')
     eq('grandoj-light', api.nvim_get_var('colors_name'))
     eq('light', api.nvim_get_option_value('background', {}))
+    -- sem argumento lista as variantes e mantém o tema atual
     api.nvim_command('GrandoJTheme')
-    eq('grandoj', api.nvim_get_var('colors_name'))
+    eq('grandoj-light', api.nvim_get_var('colors_name'))
+    local listed = lua([[return vim.fn.execute('messages')]])
+    eq(true, listed:match('temas:') ~= nil)
+    eq(true, listed:match('dark') ~= nil)
+    -- tema inválido avisa e mantém o atual
+    api.nvim_command('GrandoJTheme nao-existe')
+    eq('grandoj-light', api.nvim_get_var('colors_name'))
+    eq(true, lua([[return vim.fn.execute('messages')]])
+      :match('tema desconhecido') ~= nil)
   end)
 
   it('layout abre e fecha sidebar e painel inferior com foco', function()
