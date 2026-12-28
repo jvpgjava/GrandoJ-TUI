@@ -1,17 +1,16 @@
---- IA opcional do GrandoJ: desligada por padrão, ligada só por
---- opt-in explícito do usuário na configuração dele (nunca pela
---- configuração do projeto) e com consentimento registrado do que
---- sai da máquina. Nada é enviado ao digitar nem ao abrir projeto:
---- cada pedido nasce de uma ação explícita (explicar, gerar teste,
---- refatorar com preview, completar sob demanda, chat com contexto
---- escolhido). Provedor OpenAI-compatible configurável; a chave vem
---- de variável de ambiente ou de arquivo privado 0600, nunca entra
---- em log, health, argv de processo ou repositório.
+--- IA do GrandoJ: painel ligado por padrão apontando para o
+--- CreatingJ, mas uso só com login (email e senha de conta criada
+--- pelo dono da instância) e consentimento registrado do que sai
+--- da máquina. Sem login nenhuma chamada acontece; nada é enviado
+--- ao digitar nem ao abrir projeto. Senha nunca é salva; a sessão
+--- fica em arquivo privado 0600 com logout. Alternativa: provedor
+--- OpenAI-compatible configurável com chave própria. Lite sem IA.
 local M = {}
 
 local defaults = {
-  enabled = false,
-  base_url = '',
+  enabled = true,
+  provider = 'creatingj',
+  base_url = 'https://creatingj.jgnx.com.br',
   model = '',
   api_key_env = 'GRANDOJ_AI_API_KEY',
   api_key_file = '',
@@ -56,6 +55,10 @@ function M.config()
     end
   end
   cfg.base_url = cfg.base_url:gsub('/+$', '')
+  if cfg.provider ~= 'creatingj' and cfg.provider ~= 'openai' then
+    errors[#errors + 1] = 'ai.provider deve ser creatingj ou openai; usando creatingj'
+    cfg.provider = defaults.provider
+  end
   if cfg.timeout_ms < 1000 or cfg.timeout_ms > 600000 then
     errors[#errors + 1] = 'ai.timeout_ms fora de 1000-600000; usando 60000'
     cfg.timeout_ms = defaults.timeout_ms
@@ -153,12 +156,158 @@ function M.api_key(cfg)
   return key, 'variável ' .. cfg.api_key_env
 end
 
+-- Sessão CreatingJ ---------------------------------------------------------
+-- Login email+senha (conta criada pelo dono da instância, sem
+-- auto-registro). Senha só vive na memória durante o pedido e vai
+-- em arquivo temporário privado; nunca é salva. A sessão (token
+-- opaco + expiração + email) fica em arquivo 0600 no state.
+
+local function session_path()
+  return vim.fn.stdpath('state') .. '/grandoj-creatingj-session.json'
+end
+
+--- POST JSON síncrono via curl com segredo fora de argv: config e
+--- corpo em arquivos temporários privados, apagados ao fim.
+---@return integer|nil status, table|nil parsed, string|nil err
+local function post_json(url, token, payload, timeout_ms)
+  local security = require('grandoj.security')
+  local body_file, head_file, cfg_file =
+    vim.fn.tempname(), vim.fn.tempname(), vim.fn.tempname()
+  local lines = {
+    'silent', 'show-error',
+    'header = "Content-Type: application/json"',
+    'header = "Accept: application/json"',
+  }
+  if token and token ~= '' then
+    lines[#lines + 1] = 'header = "Authorization: Bearer '
+      .. token:gsub('\\', '\\\\'):gsub('"', '\\"') .. '"'
+  end
+  local ok = security.write_private(body_file, vim.json.encode(payload))
+    and security.write_private(head_file, '')
+    and security.write_private(cfg_file, table.concat(lines, '\n') .. '\n')
+  if not ok then
+    for _, f in ipairs({ body_file, head_file, cfg_file }) do
+      vim.uv.fs_unlink(f)
+    end
+    return nil, nil, 'não consegui preparar o pedido (arquivo temporário)'
+  end
+  local out = vim.fn.system({
+    'curl', '-K', cfg_file, '-D', head_file,
+    '--max-time', tostring(math.max(1, math.floor((timeout_ms or 30000) / 1000))),
+    '--data-binary', '@' .. body_file, url,
+  })
+  local code = vim.v.shell_error
+  local head = ''
+  local hf = io.open(head_file, 'r')
+  if hf then head = hf:read('*a') or '' hf:close() end
+  for _, f in ipairs({ body_file, head_file, cfg_file }) do
+    vim.uv.fs_unlink(f)
+  end
+  local status = nil
+  for code_text in head:gmatch('HTTP/[%d%.]+ (%d+)') do
+    status = tonumber(code_text)
+  end
+  if code ~= 0 and not status then
+    return nil, nil, 'falha de rede ao falar com o CreatingJ'
+  end
+  local parsed = nil
+  if out and out ~= '' then
+    local pok, data = pcall(vim.json.decode, out)
+    if pok and type(data) == 'table' then parsed = data end
+  end
+  return status, parsed, nil
+end
+
+---@param cfg table|nil
+---@return table|nil sessão válida { access_token, email, expires_at }
+function M.session(cfg)
+  cfg = cfg or M.config()
+  local f = io.open(session_path(), 'r')
+  if not f then return nil end
+  local content = f:read('*a') or ''
+  f:close()
+  if #content > 65536 then return nil end
+  local ok, data = pcall(vim.json.decode, content)
+  if not ok or type(data) ~= 'table' then return nil end
+  if data.base_url ~= cfg.base_url
+      or type(data.access_token) ~= 'string' or data.access_token == '' then
+    return nil
+  end
+  if type(data.expires_at) == 'string' and data.expires_at ~= ''
+      and data.expires_at <= os.date('!%Y-%m-%dT%H:%M:%SZ') then
+    return nil
+  end
+  return data
+end
+
+--- Login no CreatingJ. A senha é usada só neste pedido.
+---@param email string
+---@param password string
+---@return boolean ok, string message
+function M.login(email, password)
+  if M.is_lite() then return false, 'modo Lite não tem IA' end
+  local cfg = M.config()
+  if cfg.provider ~= 'creatingj' then
+    return false, 'login só existe no provedor CreatingJ (ai.provider)'
+  end
+  local _, url_err = M.validate_base_url(cfg.base_url)
+  if url_err then return false, url_err end
+  if vim.fn.executable('curl') ~= 1 then
+    return false, 'curl não encontrado no PATH'
+  end
+  email = vim.trim(email or '')
+  if email == '' or not password or password == '' then
+    return false, 'informe email e senha da conta CreatingJ'
+  end
+  local status, parsed, err = post_json(
+    cfg.base_url .. '/api/v1/auth/login', nil,
+    { email = email, password = password }, cfg.timeout_ms)
+  password = nil
+  if not status then return false, err end
+  if status == 401 then
+    return false, 'email ou senha inválidos, ou conta indisponível'
+  end
+  if status == 429 then
+    return false, 'muitas tentativas de login; aguarde e tente de novo'
+  end
+  if status >= 400 or not parsed
+      or type(parsed.accessToken) ~= 'string' then
+    return false, ('login falhou (HTTP %d)'):format(status)
+  end
+  local session = {
+    base_url = cfg.base_url,
+    access_token = parsed.accessToken,
+    email = parsed.email or email,
+    expires_at = parsed.expiresAt or '',
+  }
+  if not require('grandoj.security').write_private(
+      session_path(), vim.json.encode(session)) then
+    return false, 'não consegui gravar a sessão privada'
+  end
+  return true, 'login feito como ' .. session.email
+end
+
+--- Logout: revoga no servidor quando possível e apaga a sessão.
+---@return boolean havia sessão
+function M.logout()
+  local cfg = M.config()
+  local session = M.session(cfg)
+  M.cancel()
+  if session then
+    post_json(cfg.base_url .. '/api/v1/auth/logout',
+      session.access_token, {}, 10000)
+  end
+  local existed = vim.uv.fs_stat(session_path()) ~= nil
+  vim.uv.fs_unlink(session_path())
+  return existed
+end
+
 local function consent_path()
   return vim.fn.stdpath('state') .. '/grandoj-ai-consent.json'
 end
 
 local function consent_key(cfg)
-  return vim.fn.sha256(cfg.base_url .. '\n' .. cfg.model)
+  return vim.fn.sha256(cfg.provider .. '\n' .. cfg.base_url .. '\n' .. cfg.model)
 end
 
 local function read_consents()
@@ -185,17 +334,21 @@ end
 ---@return string texto do consentimento (o que sai da máquina)
 function M.consent_summary(cfg)
   local host = M.validate_base_url(cfg.base_url) or cfg.base_url
-  return ('Ligar a IA opcional?\n\n'
-    .. 'Provedor: %s\nModelo: %s\n\n'
+  local provider_name = cfg.provider == 'creatingj'
+    and 'CreatingJ' or 'OpenAI-compatible'
+  return ('Usar a IA do GrandoJ?\n\n'
+    .. 'Provedor: %s (%s)\nModelo: %s\n\n'
     .. 'O que sai da máquina, somente quando você pedir uma ação: '
     .. 'o texto da sua pergunta e o contexto que você escolher '
     .. '(seleção, arquivo atual ou erro) — nunca o projeto inteiro, '
     .. 'nunca ao digitar, nunca ao abrir o projeto. A chave vai no '
     .. 'cabeçalho de autorização para esse provedor e não é gravada '
-    .. 'pelo GrandoJ. O provedor pode cobrar pelo uso e reter os '
+    .. 'pelo GrandoJ. No CreatingJ, a conversa fica salva na sua '
+    .. 'conta no servidor. O provedor pode cobrar pelo uso e reter os '
     .. 'dados conforme os termos dele.\n\n'
     .. 'Você pode desligar a qualquer momento (:GrandoJAI disable).')
-    :format(host, cfg.model)
+    :format(provider_name, host,
+    cfg.model ~= '' and cfg.model or 'padrão do servidor')
 end
 
 --- Consentimento explícito, registrado por provedor+modelo em
@@ -246,7 +399,7 @@ function M.set_enabled(on, opts)
   if url_err then
     return false, url_err
   end
-  if cfg.model == '' then
+  if cfg.provider ~= 'creatingj' and cfg.model == '' then
     return false, 'ai.model não configurado'
   end
   local ok, err = M.ensure_consent(cfg, opts)
@@ -282,15 +435,25 @@ local function guard(opts)
   if url_err then
     return nil, url_err
   end
-  if cfg.model == '' then
+  if cfg.provider ~= 'creatingj' and cfg.model == '' then
     return nil, 'ai.model não configurado'
   end
   if vim.fn.executable('curl') ~= 1 then
     return nil, 'curl não encontrado no PATH (necessário para falar com o provedor)'
   end
-  local key, source = M.api_key(cfg)
-  if not key then
-    return nil, 'chave da IA indisponível: ' .. source
+  local key, source
+  if cfg.provider == 'creatingj' then
+    local session = M.session(cfg)
+    if not session then
+      return nil, 'faça login no CreatingJ para usar a IA '
+        .. '(:GrandoJAI login ou tecla L no painel)'
+    end
+    key, source = session.access_token, 'sessão CreatingJ'
+  else
+    key, source = M.api_key(cfg)
+    if not key then
+      return nil, 'chave da IA indisponível: ' .. source
+    end
   end
   local ok, err = M.ensure_consent(cfg, { confirm = opts.confirm })
   if not ok then
@@ -388,12 +551,45 @@ function M.request(messages, opts, callbacks)
   if not cfg then
     return nil, key
   end
-  local body = vim.json.encode({
-    model = cfg.model,
-    messages = messages,
-    stream = true,
-    stream_options = { include_usage = true },
-  })
+  local request_url, body
+  if cfg.provider == 'creatingj' then
+    -- CreatingJ: cria a conversa na conta do usuário e envia a
+    -- mensagem em streaming SSE (generation.*). O histórico fica
+    -- salvo no servidor, como declarado no consentimento.
+    local parts = {}
+    for _, message in ipairs(messages) do
+      parts[#parts + 1] = (message.role == 'system'
+        and 'Instruções:\n' or '') .. tostring(message.content or '')
+    end
+    local content = table.concat(parts, '\n\n')
+    if #content > 16000 then
+      content = content:sub(1, 16000)
+    end
+    local payload = { title = 'GrandoJ — ' .. (opts.summary or 'IA') }
+    if #payload.title > 160 then payload.title = payload.title:sub(1, 160) end
+    if cfg.model ~= '' then payload.modelId = cfg.model end
+    local status, parsed, perr = post_json(
+      cfg.base_url .. '/api/v1/conversations', key, payload, cfg.timeout_ms)
+    if not status then return nil, perr end
+    if status == 401 then
+      vim.uv.fs_unlink(session_path())
+      return nil, 'sessão CreatingJ expirada ou revogada; faça login de novo'
+    end
+    if status >= 400 or not parsed or type(parsed.id) ~= 'string' then
+      return nil, ('CreatingJ recusou a conversa (HTTP %d)'):format(status)
+    end
+    request_url = cfg.base_url .. '/api/v1/conversations/'
+      .. parsed.id .. '/messages/stream'
+    body = vim.json.encode({ content = content })
+  else
+    request_url = cfg.base_url .. '/chat/completions'
+    body = vim.json.encode({
+      model = cfg.model,
+      messages = messages,
+      stream = true,
+      stream_options = { include_usage = true },
+    })
+  end
   local security = require('grandoj.security')
   local body_file = vim.fn.tempname()
   local head_file = vim.fn.tempname()
@@ -406,7 +602,7 @@ function M.request(messages, opts, callbacks)
   local state = {
     job = nil, cancelled = false, timed_out = false, done = false,
     text = {}, raw = {}, raw_bytes = 0, usage = nil, model = nil,
-    stderr = {}, partial = '',
+    stderr = {}, partial = '', generation_id = nil, provider_error = nil,
   }
   running = state
   local timeout_ms = opts.timeout_ms or cfg.timeout_ms
@@ -447,6 +643,25 @@ function M.request(messages, opts, callbacks)
 
   local function handle_chunk(chunk)
     if type(chunk) ~= 'table' then
+      return
+    end
+    if cfg.provider == 'creatingj' then
+      state.generation_id = chunk.generationId or state.generation_id
+      if chunk.totalTokens or chunk.promptTokens then
+        state.usage = {
+          prompt_tokens = tonumber(chunk.promptTokens),
+          completion_tokens = tonumber(chunk.completionTokens),
+          total_tokens = tonumber(chunk.totalTokens),
+        }
+      end
+      if chunk.status == 'DELTA' and type(chunk.delta) == 'string'
+          and chunk.delta ~= '' then
+        state.text[#state.text + 1] = chunk.delta
+        if callbacks.on_delta then callbacks.on_delta(chunk.delta) end
+      elseif chunk.status == 'FAILED' then
+        state.provider_error = 'CreatingJ falhou na geração'
+          .. (chunk.errorCode and (' (' .. tostring(chunk.errorCode) .. ')') or '')
+      end
       return
     end
     state.model = chunk.model or state.model
@@ -495,7 +710,7 @@ function M.request(messages, opts, callbacks)
   local job = vim.fn.jobstart({
     'curl', '-K', '-', '-D', head_file,
     '--data-binary', '@' .. body_file,
-    cfg.base_url .. '/chat/completions',
+    request_url,
   }, {
     stdin = 'pipe',
     stdout_buffered = false,
@@ -563,6 +778,11 @@ function M.request(messages, opts, callbacks)
               detail = parsed.error
             end
           end
+          if status == 401 and cfg.provider == 'creatingj' then
+            vim.uv.fs_unlink(session_path())
+            finish_error('sessão CreatingJ expirada ou revogada; faça login de novo', 'http')
+            return
+          end
           finish_error(('provedor respondeu HTTP %d%s'):format(status,
             detail and (': ' .. tostring(detail)) or ''), 'http')
           return
@@ -580,6 +800,10 @@ function M.request(messages, opts, callbacks)
           if ok then
             handle_chunk(parsed)
           end
+        end
+        if state.provider_error then
+          finish_error(state.provider_error, 'http')
+          return
         end
         if #state.text == 0 then
           finish_error('provedor respondeu sem conteúdo', 'http')
@@ -1005,13 +1229,20 @@ function M.status()
   local cfg, errors = M.config()
   local host = M.validate_base_url(cfg.base_url)
   local key, source = nil, nil
-  if cfg.base_url ~= '' or cfg.api_key_file ~= '' then
+  local session = nil
+  if cfg.provider == 'creatingj' then
+    session = M.session(cfg)
+    if session then key, source = session.access_token, 'sessão CreatingJ' end
+  elseif cfg.base_url ~= '' or cfg.api_key_file ~= '' then
     key, source = M.api_key(cfg)
   end
   return {
     enabled = M.enabled(),
     lite = M.is_lite(),
-    configured = host ~= nil and cfg.model ~= '',
+    configured = host ~= nil and (cfg.provider == 'creatingj' or cfg.model ~= ''),
+    provider = cfg.provider,
+    logged_in = session ~= nil,
+    email = session and session.email or nil,
     host = host,
     model = cfg.model ~= '' and cfg.model or nil,
     key_present = key ~= nil,
@@ -1032,16 +1263,24 @@ function M.health_lines()
     lines[#lines + 1] = 'IA opcional: indisponível no modo Lite'
     return lines
   end
-  lines[#lines + 1] = 'IA opcional: ' .. (st.enabled and 'ligada' or 'desligada')
-    .. ' (desligada por padrão; nada é enviado ao digitar ou abrir projeto)'
+  lines[#lines + 1] = 'IA: ' .. (st.enabled and 'ligada' or 'desligada')
+    .. ' (nada é enviado ao digitar ou abrir projeto)'
   if st.configured then
-    lines[#lines + 1] = ('  provedor: %s · modelo: %s · consentimento: %s')
-      :format(st.host, st.model, st.consent and 'registrado' or 'pendente')
-    lines[#lines + 1] = '  chave: ' .. (st.key_present
-      and ('presente (' .. st.key_source .. ')')
-      or 'ausente (defina a variável ou o arquivo privado 0600)')
+    lines[#lines + 1] = ('  provedor: %s (%s) · modelo: %s · consentimento: %s')
+      :format(st.provider == 'creatingj' and 'CreatingJ' or 'OpenAI-compatible',
+        st.host, st.model or 'padrão do servidor',
+        st.consent and 'registrado' or 'pendente')
+    if st.provider == 'creatingj' then
+      lines[#lines + 1] = '  login: ' .. (st.logged_in
+        and ('feito como ' .. tostring(st.email))
+        or 'não feito — sem login nenhuma chamada de IA (:GrandoJAI login)')
+    else
+      lines[#lines + 1] = '  chave: ' .. (st.key_present
+        and ('presente (' .. st.key_source .. ')')
+        or 'ausente (defina a variável ou o arquivo privado 0600)')
+    end
   else
-    lines[#lines + 1] = '  provedor não configurado (ai.base_url/ai.model na sua configuração)'
+    lines[#lines + 1] = '  provedor não configurado (ai.base_url na sua configuração)'
   end
   if st.running then
     lines[#lines + 1] = '  pedido em andamento (cancele no painel de IA)'

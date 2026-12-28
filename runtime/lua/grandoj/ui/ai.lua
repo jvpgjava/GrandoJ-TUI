@@ -1,7 +1,6 @@
 --- Painel de IA (tool window inferior): transcript com streaming,
---- ações explícitas e preview antes de aplicar. Desligada por
---- padrão: o painel explica como ligar e não chama rede nenhuma
---- enquanto estiver desligada.
+--- ações explícitas e preview antes de aplicar. Ligada apontando
+--- CreatingJ; sem login nenhuma chamada de IA acontece.
 local M = {}
 
 local state = { buf = nil, lines = {}, history = {}, busy = false }
@@ -17,18 +16,25 @@ local function header_lines()
     lines[#lines + 1] = 'IA opcional — indisponível no modo Lite'
     lines[#lines + 1] = 'O Lite não carrega IA: edição, busca e explorador seguem leves.'
   elseif not st.enabled then
-    lines[#lines + 1] = 'IA opcional — desligada'
-    lines[#lines + 1] = 'Nada é enviado ao digitar ou abrir projeto. Para ligar:'
-    lines[#lines + 1] = 'configure ai.base_url/ai.model na sua configuração e aperte l'
-    lines[#lines + 1] = '(o consentimento mostra o que sai da máquina antes de ligar).'
+    lines[#lines + 1] = 'IA — desligada nesta sessão'
+    lines[#lines + 1] = 'Nada é enviado ao digitar ou abrir projeto. Aperte l para religar.'
+  elseif st.provider == 'creatingj' and not st.logged_in then
+    lines[#lines + 1] = 'IA CreatingJ — faça login para usar'
+    lines[#lines + 1] = 'Conta criada pelo dono da instância (sem auto-registro).'
+    lines[#lines + 1] = 'L login com email e senha · l desligar · q fechar'
+    lines[#lines + 1] = 'Sem login nenhuma chamada de IA acontece.'
   else
-    lines[#lines + 1] = ('IA opcional — ligada · %s · %s%s'):format(
-      st.host or '?', st.model or '?',
+    lines[#lines + 1] = ('IA — ligada · %s%s · %s%s'):format(
+      st.provider == 'creatingj' and 'CreatingJ ' or '',
+      st.host or '?', st.model or 'modelo padrão',
       state.busy and ' · respondendo… (x cancela)' or '')
+    if st.logged_in then
+      lines[#lines + 1] = 'logado como ' .. tostring(st.email)
+    end
     lines[#lines + 1] = 'i chat (contexto escolhido) · e explicar seleção/erro'
       .. ' · t gerar teste · r refatorar (preview) · c completar'
     lines[#lines + 1] = 'a aplicar preview · d descartar · x cancelar'
-      .. ' · l desligar · q fechar'
+      .. ' · O logout · l desligar · q fechar'
   end
   lines[#lines + 1] = string.rep('─', 60)
   return lines
@@ -169,6 +175,29 @@ function M.run(kind, opts)
   return true
 end
 
+--- Login CreatingJ: email visível, senha mascarada e nunca salva.
+function M.login_prompt()
+  vim.ui.input({ prompt = 'Email CreatingJ: ' }, function(email)
+    if not email or vim.trim(email) == '' then return end
+    local password = vim.fn.inputsecret('Senha CreatingJ: ')
+    if not password or password == '' then return end
+    local ok, message = ai().login(email, password)
+    password = nil
+    append_block('[' .. message .. ']')
+    if ok then
+      local cok, cerr = ai().set_enabled(true)
+      if not cok then append_block('[' .. tostring(cerr) .. ']') end
+    end
+    M.refresh()
+  end)
+end
+
+function M.logout()
+  append_block(ai().logout() and '[logout feito; sessão apagada]'
+    or '[nenhuma sessão para sair]')
+  M.refresh()
+end
+
 function M.chat_prompt()
   vim.ui.input({ prompt = 'Perguntar à IA: ' }, function(message)
     if not message or vim.trim(message) == '' then
@@ -266,6 +295,8 @@ function M.attach(buf)
     end
   end, 'GrandoJ IA: cancelar pedido')
   map('l', M.toggle, 'GrandoJ IA: ligar/desligar nesta sessão')
+  map('L', M.login_prompt, 'GrandoJ IA: login CreatingJ')
+  map('O', M.logout, 'GrandoJ IA: logout CreatingJ')
   map('R', function() M.refresh() end, 'GrandoJ IA: atualizar')
   map('q', function()
     require('grandoj.ui.layout').close_bottom()

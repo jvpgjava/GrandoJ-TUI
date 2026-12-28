@@ -308,15 +308,15 @@ local function create_commands()
       require('grandoj.ui.layout').open_bottom('ia')
     elseif sub == 'enable' then
       local ok, err = ai.set_enabled(true)
-      echo(ok and 'IA opcional ligada nesta sessão'
+      echo(ok and 'IA ligada nesta sessão'
         or tostring(err), ok and nil or 'WarningMsg')
       require('grandoj.ui.layout').open_bottom('ia')
     elseif sub == 'disable' then
       local ok, err = ai.set_enabled(false)
-      echo(ok and 'IA opcional desligada' or tostring(err),
+      echo(ok and 'IA desligada' or tostring(err),
         ok and nil or 'WarningMsg')
     elseif sub == 'status' then
-      show_float('IA opcional', ai.health_lines())
+      show_float('IA', ai.health_lines())
     elseif sub == 'explain' then
       require('grandoj.ui.ai').run('explain')
     elseif sub == 'explain-error' then
@@ -330,6 +330,12 @@ local function create_commands()
     elseif sub == 'chat' then
       require('grandoj.ui.layout').open_bottom('ia')
       require('grandoj.ui.ai').chat_prompt()
+    elseif sub == 'login' then
+      require('grandoj.ui.layout').open_bottom('ia')
+      require('grandoj.ui.ai').login_prompt()
+    elseif sub == 'logout' then
+      require('grandoj.ui.ai').logout()
+      require('grandoj.ui.layout').open_bottom('ia')
     elseif sub == 'cancel' then
       echo(ai.cancel() and 'pedido de IA cancelado'
         or 'nenhum pedido de IA em andamento')
@@ -341,14 +347,14 @@ local function create_commands()
         or 'nenhum preview aguardando')
     else
       echo('Uso: :GrandoJAI [panel|enable|disable|status|explain'
-        .. '|explain-error|test|refactor|complete|chat|cancel|apply|discard]',
+        .. '|explain-error|test|refactor|complete|chat|login|logout|cancel|apply|discard]',
         'ErrorMsg')
     end
-  end, { nargs = '?', desc = 'IA opcional do GrandoJ (desligada por padrão)',
+  end, { nargs = '?', desc = 'IA do GrandoJ (CreatingJ com login)',
     complete = function()
       return { 'panel', 'enable', 'disable', 'status', 'explain',
         'explain-error', 'test', 'refactor', 'complete', 'chat',
-        'cancel', 'apply', 'discard' }
+        'login', 'logout', 'cancel', 'apply', 'discard' }
     end })
   vim.api.nvim_create_user_command('GrandoJPlugins', function(cmd)
     local plugins = require('grandoj.plugins')
