@@ -12,8 +12,15 @@ end
 
 local function make_project()
   return lua([[
-    local root = vim.fn.tempname()
+    -- fora da arvore do repo e com marcador proprio: tempname() pode cair
+    -- dentro de build/, cujos ancestrais tem marcadores e o root detectado
+    -- vira o repo (breakpoint e painel de testes apontam para ele)
+    local base = vim.fn.has('win32') == 1 and vim.fn.expand('$TEMP') or '/tmp'
+    local root = base .. '/grandoj-gj13-' .. vim.fn.getpid()
+      .. '-' .. math.floor(vim.uv.hrtime() / 1000)
     vim.fn.mkdir(root .. '/tests', 'p')
+    vim.fn.writefile({ '[project]', 'name = "fixture"' },
+      root .. '/pyproject.toml')
     vim.fn.writefile({
       'def soma(a, b):',
       '    total = a + b',
