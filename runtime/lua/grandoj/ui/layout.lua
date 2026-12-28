@@ -1,11 +1,17 @@
---- Layout IDE do GrandoJ: sidebar de projeto, painel inferior,
---- tabline de buffers e statusline, tudo em buffers/janelas nativos.
---- O explorador completo e da GJ06; aqui a árvore e simples e honesta.
+--- Layout IDE do GrandoJ na linguagem visual das IDEs modernas:
+--- toolbar superior (projeto, branch, run/debug/search), faixa de
+--- tool windows à esquerda, sidebar de projeto, abas de editor,
+--- breadcrumbs, painéis inferiores com abas e status bar rica.
+--- Referência de design system apenas; identidade verde própria,
+--- sem assets ou marca de terceiros. Tudo em buffers/janelas
+--- nativos, clicável e operável por teclado.
 local M = {}
 
 local state = {
   sidebar_win = nil,
   sidebar_buf = nil,
+  strip_win = nil,
+  strip_buf = nil,
   bottom_win = nil,
   bottom_panel = nil,
   bottom_bufs = {},
@@ -17,11 +23,52 @@ local function config()
   return require('grandoj.core').state().config
 end
 
+local icon_sets = {
+  unicode = {
+    dir_open = '▾ ', dir_closed = '▸ ', file = '  ', branch = '◈ ',
+    project = '▦', search = '⌕', git = '◈', run = '▶', debug = '◎',
+    problems = '⚠', terminal = '❯', tests = '✓', close = '×',
+    modified = '●', sep = '›',
+  },
+  nerd = {
+    dir_open = '▾ ', dir_closed = '▸ ', file = '  ', branch = '\u{e0a0} ',
+    project = '\u{f07b}', search = '\u{f002}', git = '\u{f1d3}',
+    run = '\u{f04b}', debug = '\u{f188}', problems = '\u{f071}',
+    terminal = '\u{f120}', tests = '\u{f00c}', close = '×',
+    modified = '●', sep = '›',
+  },
+  ascii = {
+    dir_open = '- ', dir_closed = '+ ', file = '  ', branch = 'git:',
+    project = 'P', search = '?', git = 'G', run = '>', debug = 'D',
+    problems = '!', terminal = '$', tests = 'T', close = 'x',
+    modified = '*', sep = '>',
+  },
+}
+
 local function icons()
-  if config().icons == 'ascii' then
-    return { dir_open = '- ', dir_closed = '+ ', file = '  ', branch = '' }
+  return icon_sets[config().icons] or icon_sets.unicode
+end
+
+--- Ícone de arquivo por extensão: letra em selo, como nas IDEs.
+local file_badges = {
+  java = 'J', kt = 'K', kts = 'K', scala = 'S', ts = 'TS', tsx = 'TS',
+  js = 'JS', jsx = 'JS', html = 'H', css = 'C', scss = 'C', py = 'Py',
+  go = 'Go', rs = 'Rs', c = 'C', h = 'C', cpp = 'C+', cs = 'C#',
+  php = 'Php', rb = 'Rb', lua = 'Lua', md = 'Md', json = '{}',
+  yml = 'Y', yaml = 'Y', toml = 'T', xml = 'X', sql = 'SQL',
+  sh = '$', properties = 'P', env = 'E', gradle = 'G', dockerfile = 'D',
+}
+
+local function file_icon(name)
+  local base = vim.fn.fnamemodify(name, ':t'):lower()
+  if base == 'dockerfile' or base == 'containerfile' then
+    return file_badges.dockerfile
   end
-  return { dir_open = '▾ ', dir_closed = '▸ ', file = '  ', branch = 'git ' }
+  if base == 'jenkinsfile' then
+    return 'Jk'
+  end
+  local ext = base:match('%.([%w]+)$')
+  return (ext and file_badges[ext]) or '·'
 end
 
 local function valid_win(win)
@@ -101,6 +148,151 @@ function M.load_saved()
   return data
 end
 
+
+-- Faixa de tool windows ---------------------------------------------------
+-- Coluna estreita à esquerda, como nas IDEs modernas: cada item
+-- abre/fecha sua ferramenta com clique ou Enter, sem tirar o
+-- teclado de quem prefere atalho.
+
+local strip_items = {
+  { id = 'projeto', icon = 'project', label = 'Proj' },
+  { id = 'buscar', icon = 'search', label = 'Busc' },
+  { id = 'git', icon = 'git', label = 'Git' },
+  { id = 'rodar', icon = 'run', label = 'Run' },
+  { id = 'debug', icon = 'debug', label = 'Dbg' },
+  { id = 'problemas', icon = 'problems', label = 'Prob' },
+  { id = 'terminal', icon = 'terminal', label = 'Term' },
+  { id = 'testes', icon = 'tests', label = 'Test' },
+}
+
+local strip_ns = vim.api.nvim_create_namespace('grandoj_strip')
+
+local function strip_active(id)
+  if id == 'projeto' then
+    return valid_win(state.sidebar_win)
+  end
+  local panel = ({ git = 'git', rodar = 'tarefas', debug = 'debug',
+    problemas = 'problemas', terminal = 'terminal',
+    testes = 'testes' })[id]
+  return panel ~= nil and valid_win(state.bottom_win)
+    and state.bottom_panel == panel
+end
+
+function M.refresh_strip()
+  if not valid_buf(state.strip_buf) then
+    return
+  end
+  local ic = icons()
+  local lines = { ' GJ_', '' }
+  for _, item in ipairs(strip_items) do
+    lines[#lines + 1] = '  ' .. ic[item.icon]
+    lines[#lines + 1] = ' ' .. item.label
+  end
+  vim.bo[state.strip_buf].modifiable = true
+  vim.api.nvim_buf_set_lines(state.strip_buf, 0, -1, false, lines)
+  vim.bo[state.strip_buf].modifiable = false
+  vim.api.nvim_buf_clear_namespace(state.strip_buf, strip_ns, 0, -1)
+  vim.api.nvim_buf_add_highlight(state.strip_buf, strip_ns,
+    'GrandoJAccent', 0, 0, -1)
+  for i, item in ipairs(strip_items) do
+    if strip_active(item.id) then
+      local first = 2 + (i - 1) * 2
+      vim.api.nvim_buf_add_highlight(state.strip_buf, strip_ns,
+        'GrandoJToolWindowActive', first, 0, -1)
+      vim.api.nvim_buf_add_highlight(state.strip_buf, strip_ns,
+        'GrandoJToolWindowActive', first + 1, 0, -1)
+    end
+  end
+end
+
+local function run_action(id, fallback)
+  local ok = require('grandoj.core.actions').run(id,
+    { optional_features = config().optional_features })
+  if not ok and fallback then
+    fallback()
+  end
+end
+
+function M.strip_activate(id)
+  if id == 'projeto' then
+    M.toggle_sidebar()
+  elseif id == 'buscar' then
+    run_action('grandoj.search.everywhere', function()
+      require('grandoj.ui.search').open('everywhere')
+    end)
+  else
+    local panel = ({ git = 'git', rodar = 'tarefas', debug = 'debug',
+      problemas = 'problemas', terminal = 'terminal',
+      testes = 'testes' })[id]
+    if panel then
+      M.toggle_bottom(panel)
+    end
+  end
+  M.refresh_strip()
+end
+
+local function strip_item_at_line(line)
+  local idx = math.floor((line - 3) / 2) + 1
+  if line >= 3 and strip_items[idx] then
+    return strip_items[idx].id
+  end
+  return nil
+end
+
+function M.open_strip()
+  if not config().ui_toolwindow_bar then
+    return nil
+  end
+  if valid_win(state.strip_win) then
+    M.refresh_strip()
+    return state.strip_win
+  end
+  if not valid_buf(state.strip_buf) then
+    state.strip_buf = vim.api.nvim_create_buf(false, true)
+    vim.bo[state.strip_buf].buftype = 'nofile'
+    vim.bo[state.strip_buf].bufhidden = 'hide'
+    vim.bo[state.strip_buf].swapfile = false
+    vim.bo[state.strip_buf].filetype = 'grandoj-toolwindows'
+    vim.api.nvim_buf_set_name(state.strip_buf, 'grandoj://ferramentas')
+    local function activate()
+      local id = strip_item_at_line(vim.api.nvim_win_get_cursor(0)[1])
+      if id then
+        M.strip_activate(id)
+      end
+    end
+    vim.keymap.set('n', '<CR>', activate,
+      { buffer = state.strip_buf, silent = true,
+        desc = 'GrandoJ: abrir ferramenta' })
+    vim.keymap.set('n', '<LeftMouse>', function()
+      vim.cmd([[execute "normal! \<LeftMouse>"]])
+      activate()
+    end, { buffer = state.strip_buf, silent = true,
+      desc = 'GrandoJ: abrir ferramenta com clique' })
+  end
+  vim.cmd('topleft vertical 6split')
+  state.strip_win = vim.api.nvim_get_current_win()
+  vim.api.nvim_win_set_width(state.strip_win, 6)
+  vim.api.nvim_win_set_buf(state.strip_win, state.strip_buf)
+  vim.wo[state.strip_win].number = false
+  vim.wo[state.strip_win].relativenumber = false
+  vim.wo[state.strip_win].signcolumn = 'no'
+  vim.wo[state.strip_win].winfixwidth = true
+  vim.wo[state.strip_win].wrap = false
+  vim.wo[state.strip_win].cursorline = false
+  vim.wo[state.strip_win].winhighlight =
+    'Normal:GrandoJToolWindowBar,NormalNC:GrandoJToolWindowBar,'
+    .. 'EndOfBuffer:GrandoJToolWindowBar'
+  M.refresh_strip()
+  return state.strip_win
+end
+
+function M.close_strip()
+  if valid_win(state.strip_win) then
+    vim.api.nvim_win_close(state.strip_win, false)
+  end
+  state.strip_win = nil
+end
+
 -- Sidebar ---------------------------------------------------------------
 
 function M.refresh_sidebar()
@@ -124,8 +316,26 @@ function M.open_sidebar()
       M.close_sidebar()
     end, { buffer = state.sidebar_buf, silent = true })
   end
-  vim.cmd('topleft vertical ' .. config().sidebar_width .. 'split')
+  if config().ui_toolwindow_bar then
+    M.open_strip()
+    vim.api.nvim_set_current_win(state.strip_win)
+    local width = config().sidebar_width
+    if vim.o.columns < 100 then
+      width = math.min(width, 24)
+    end
+    vim.cmd('vertical rightbelow ' .. width .. 'split')
+  else
+    vim.cmd('topleft vertical ' .. config().sidebar_width .. 'split')
+  end
   state.sidebar_win = vim.api.nvim_get_current_win()
+  local sidebar_width = config().sidebar_width
+  if vim.o.columns < 100 then
+    sidebar_width = math.min(sidebar_width, 24)
+  end
+  vim.api.nvim_win_set_width(state.sidebar_win, sidebar_width)
+  if valid_win(state.strip_win) then
+    vim.api.nvim_win_set_width(state.strip_win, 6)
+  end
   vim.api.nvim_win_set_buf(state.sidebar_win, state.sidebar_buf)
   vim.wo[state.sidebar_win].number = false
   vim.wo[state.sidebar_win].relativenumber = false
@@ -134,8 +344,10 @@ function M.open_sidebar()
   vim.wo[state.sidebar_win].wrap = false
   vim.wo[state.sidebar_win].winhighlight =
     'Normal:GrandoJPanel,NormalNC:GrandoJPanel,EndOfBuffer:GrandoJPanel'
-  vim.wo[state.sidebar_win].winbar = '%#GrandoJPanelTitle# PROJETO %*'
+  vim.wo[state.sidebar_win].winbar = '%#GrandoJPanelTitle# '
+    .. icons().project .. ' Projeto %*'
   require('grandoj.ui.explorer').attach(state.sidebar_buf, state.sidebar_win)
+  M.refresh_strip()
   M.save()
   return state.sidebar_win
 end
@@ -146,6 +358,7 @@ function M.close_sidebar()
     vim.api.nvim_win_close(state.sidebar_win, false)
   end
   state.sidebar_win = nil
+  M.refresh_strip()
   M.focus_editor()
   M.save()
 end
@@ -306,10 +519,31 @@ function M.refresh_bottom()
   end
 end
 
+local panel_labels = {
+  terminal = { 'terminal', 'Terminal' },
+  problemas = { 'problems', 'Problemas' },
+  tarefas = { 'run', 'Rodar' },
+  java = { 'project', 'Java' },
+  git = { 'git', 'Git' },
+  debug = { 'debug', 'Debug' },
+  testes = { 'tests', 'Testes' },
+}
+
 bottom_winbar = function(active)
+  local ic = icons()
   local parts = {}
   for _, panel in ipairs(panels) do
-    local label = panel:upper()
+    local meta = panel_labels[panel]
+    local label = ic[meta[1]] .. ' ' .. meta[2]
+    if vim.o.columns < 100 and panel ~= active then
+      label = ic[meta[1]]
+    elseif vim.o.columns < 100 then
+      local short = ({ Terminal = 'Term', Problemas = 'Prob',
+        Testes = 'Test' })[meta[2]]
+      if short then
+        label = ic[meta[1]] .. ' ' .. short
+      end
+    end
     if panel == active then
       parts[#parts + 1] = '%#GrandoJPanelTitle# ' .. label .. ' %*'
     else
@@ -345,7 +579,13 @@ function M.open_bottom(panel)
       M.focus_editor()
     end
     state.editor_win = vim.api.nvim_get_current_win()
-    vim.cmd('botright ' .. config().bottom_height .. 'split')
+    if valid_win(state.strip_win) or valid_win(state.sidebar_win) then
+      M.focus_editor()
+      state.editor_win = vim.api.nvim_get_current_win()
+      vim.cmd('belowright ' .. config().bottom_height .. 'split')
+    else
+      vim.cmd('botright ' .. config().bottom_height .. 'split')
+    end
     state.bottom_win = vim.api.nvim_get_current_win()
     vim.wo[state.bottom_win].winfixheight = true
     vim.wo[state.bottom_win].number = false
@@ -384,6 +624,15 @@ function M.open_bottom(panel)
       end
     end)
   end
+  if valid_win(state.strip_win) then
+    vim.api.nvim_win_set_width(state.strip_win, 6)
+  end
+  if valid_win(state.sidebar_win) then
+    local w = config().sidebar_width
+    if vim.o.columns < 100 then w = math.min(w, 24) end
+    vim.api.nvim_win_set_width(state.sidebar_win, w)
+  end
+  M.refresh_strip()
   M.save()
   return state.bottom_win
 end
@@ -393,6 +642,7 @@ function M.close_bottom()
     vim.api.nvim_win_close(state.bottom_win, false)
   end
   state.bottom_win = nil
+  M.refresh_strip()
   M.focus_editor()
   M.save()
 end
@@ -420,12 +670,14 @@ end
 
 function M.focus_editor()
   if valid_win(state.editor_win) and state.editor_win ~= state.sidebar_win
-      and state.editor_win ~= state.bottom_win then
+      and state.editor_win ~= state.bottom_win
+      and state.editor_win ~= state.strip_win then
     vim.api.nvim_set_current_win(state.editor_win)
     return true
   end
   for _, win in ipairs(vim.api.nvim_list_wins()) do
     if win ~= state.sidebar_win and win ~= state.bottom_win
+        and win ~= state.strip_win
         and vim.api.nvim_win_get_config(win).relative == '' then
       state.editor_win = win
       vim.api.nvim_set_current_win(win)
@@ -468,12 +720,14 @@ function M.close_ide()
     vim.api.nvim_win_close(state.sidebar_win, false)
     state.sidebar_win = nil
   end
+  M.close_strip()
   M.focus_editor()
   M.save()
 end
 
 function M.toggle_ide()
-  if valid_win(state.sidebar_win) or valid_win(state.bottom_win) then
+  if valid_win(state.sidebar_win) or valid_win(state.bottom_win)
+      or valid_win(state.strip_win) then
     M.close_ide()
     return false
   end
@@ -483,30 +737,219 @@ end
 
 -- Tabline de buffers e statusline ------------------------------------------
 
-function M.tabline()
-  local parts = {}
-  local current = vim.api.nvim_get_current_buf()
-  for _, buf in ipairs(vim.fn.getbufinfo({ buflisted = 1 })) do
-    if vim.bo[buf.bufnr].buftype ~= '' then
-      goto continue
+local branch_cache = { cwd = nil, value = nil, at = 0 }
+local git_branch -- definido abaixo, usado na toolbar e na status bar
+
+-- Toolbar superior + abas de editor ---------------------------------------
+-- Uma linha só (tabline): à esquerda projeto/branch e botões
+-- Run/Debug/Search/Git/Terminal clicáveis, depois as abas com
+-- ícone, modificado e fechar. Em 80 colunas os rótulos somem e
+-- ficam só os ícones, para as abas não serem expulsas.
+
+local toolbar_buttons = {
+  { code = 910001, icon = 'run', label = 'Run', hl = 'GrandoJToolbarRun',
+    action = 'grandoj.tasks.run' },
+  { code = 910002, icon = 'debug', label = 'Debug',
+    hl = 'GrandoJToolbarButton', action = 'grandoj.debug.start' },
+  { code = 910003, icon = 'search', label = 'Buscar',
+    hl = 'GrandoJToolbarButton', action = 'grandoj.search.everywhere' },
+  { code = 910004, icon = 'git', label = 'Git',
+    hl = 'GrandoJToolbarButton', action = 'grandoj.git.panel' },
+  { code = 910005, icon = 'terminal', label = 'Terminal',
+    hl = 'GrandoJToolbarButton', action = 'grandoj.terminal.toggle' },
+}
+
+function M.toolbar_click(code)
+  if code > 800000 and code < 900000 then
+    local buf = code - 800000
+    if vim.api.nvim_buf_is_valid(buf) then
+      M.close_buffer(buf)
     end
-    local name = buf.name ~= '' and vim.fn.fnamemodify(buf.name, ':t') or '[sem nome]'
-    if buf.changed == 1 then
-      name = name .. ' +'
-    end
-    local group = buf.bufnr == current and '%#GrandoJTabActive#' or '%#GrandoJTabInactive#'
-    parts[#parts + 1] = '%' .. buf.bufnr .. '@v:lua.grandoj_tab_click@'
-      .. group .. ' ' .. truncate(require('grandoj.security').display(name), 28):gsub('%%', '%%%%') .. ' %*%X'
-    ::continue::
+    return
   end
-  if #parts == 0 then
-    return '%#GrandoJTabInactive# GrandoJ %*'
+  for _, button in ipairs(toolbar_buttons) do
+    if button.code == code then
+      run_action(button.action, function()
+        if button.icon == 'git' then
+          M.toggle_bottom('git')
+        elseif button.icon == 'terminal' then
+          M.toggle_bottom('terminal')
+        elseif button.icon == 'search' then
+          require('grandoj.ui.search').open('everywhere')
+        elseif button.icon == 'run' then
+          require('grandoj.ui.tasks').run_main()
+        elseif button.icon == 'debug' then
+          M.open_bottom('debug')
+        end
+      end)
+      return
+    end
+  end
+end
+
+local function project_name()
+  local root
+  if package.loaded['grandoj.ui.explorer'] then
+    local ok, value = pcall(require('grandoj.ui.explorer').root)
+    if ok then root = value end
+  end
+  root = root or vim.fn.getcwd()
+  return vim.fn.fnamemodify(root, ':t')
+end
+
+function M.tabline()
+  local ic = icons()
+  local columns = vim.o.columns
+  local parts = {}
+  if config().ui_toolbar then
+    local wide = columns >= 110
+    local project = truncate(
+      require('grandoj.security').display(project_name()),
+      wide and 24 or 12):gsub('%%', '%%%%')
+    parts[#parts + 1] = '%#GrandoJToolbarProject# GJ_ ' .. project .. ' %*'
+    local branch = git_branch()
+    if branch and wide then
+      parts[#parts + 1] = '%#GrandoJToolbarButton# ' .. ic.branch
+        .. truncate(require('grandoj.security').display(branch), 20)
+          :gsub('%%', '%%%%') .. ' %*'
+    end
+    for _, button in ipairs(toolbar_buttons) do
+      local text = ' ' .. ic[button.icon]
+        .. (wide and (' ' .. button.label) or '') .. ' '
+      parts[#parts + 1] = '%' .. button.code
+        .. '@v:lua.grandoj_toolbar_click@%#' .. button.hl .. '#'
+        .. text .. '%*%X'
+    end
+    parts[#parts + 1] = '%#GrandoJToolbar#│%*'
+  end
+  local current = vim.api.nvim_get_current_buf()
+  local tabs = {}
+  for _, buf in ipairs(vim.fn.getbufinfo({ buflisted = 1 })) do
+    if vim.bo[buf.bufnr].buftype == '' then
+      local name = buf.name ~= '' and vim.fn.fnamemodify(buf.name, ':t')
+        or '[sem nome]'
+      local group = buf.bufnr == current and '%#GrandoJTabActive#'
+        or '%#GrandoJTabInactive#'
+      local mark = buf.changed == 1
+        and ('%#GrandoJTabModified#' .. ic.modified .. '%*')
+        or ('%#GrandoJTabClose#' .. ic.close .. '%*')
+      tabs[#tabs + 1] = '%' .. buf.bufnr .. '@v:lua.grandoj_tab_click@'
+        .. group .. ' ' .. file_icon(name) .. ' '
+        .. truncate(require('grandoj.security').display(name), 28)
+          :gsub('%%', '%%%%') .. ' %*%X'
+        .. '%' .. (800000 + buf.bufnr)
+        .. '@v:lua.grandoj_toolbar_click@' .. mark .. ' %X'
+    end
+  end
+  if #tabs == 0 then
+    tabs[1] = '%#GrandoJTabInactive# GrandoJ %*'
+  end
+  parts[#parts + 1] = table.concat(tabs, '')
+  if config().ui_toolbar and columns >= 140 then
+    parts[#parts + 1] = '%=%#GrandoJToolbarButton# ' .. ic.search
+      .. ' Buscar em tudo  Ctrl+Shift+A %*'
   end
   return table.concat(parts, '')
 end
 
-local branch_cache = { cwd = nil, value = nil, at = 0 }
-local function git_branch()
+-- Breadcrumbs --------------------------------------------------------------
+-- Caminho relativo ao projeto + classe/método envolvente, na winbar
+-- do editor, como nas IDEs modernas. Detecção textual barata e com
+-- cache por buffer/linha: nada de LSP a cada tecla.
+
+local breadcrumb_cache = {}
+
+local function enclosing_symbol(buf, lnum)
+  local patterns = {
+    'class%s+([%w_]+)', 'interface%s+([%w_]+)', 'enum%s+([%w_]+)',
+    'record%s+([%w_]+)', 'object%s+([%w_]+)',
+    'fun%s+([%w_]+)%s*%(', 'def%s+([%w_]+)%s*%(',
+    'function%s+([%w_]+)%s*%(', 'func%s+([%w_]+)%s*%(',
+    'fn%s+([%w_]+)%s*%(',
+    '[%w_<>%[%]]+%s+([%w_]+)%s*%([^)]*%)%s*{',
+  }
+  local first = math.max(1, lnum - 300)
+  local lines = vim.api.nvim_buf_get_lines(buf, first - 1, lnum, false)
+  local found = {}
+  for i = #lines, 1, -1 do
+    local line = lines[i]
+    for pi, pattern in ipairs(patterns) do
+      local name = line:match(pattern)
+      if name and name ~= 'if' and name ~= 'for' and name ~= 'while'
+          and name ~= 'return' and name ~= 'new' then
+        found[pi <= 5 and 'type' or 'method'] = found[pi <= 5 and 'type'
+          or 'method'] or name
+        break
+      end
+    end
+    if found.type and found.method then
+      break
+    end
+  end
+  return found.type, found.method
+end
+
+function M.breadcrumbs(buf)
+  buf = buf or vim.api.nvim_get_current_buf()
+  if not vim.api.nvim_buf_is_valid(buf) then
+    return ''
+  end
+  local name = vim.api.nvim_buf_get_name(buf)
+  if name == '' or vim.bo[buf].buftype ~= '' then
+    return ''
+  end
+  local win = vim.api.nvim_get_current_win()
+  local lnum = vim.api.nvim_win_get_buf(win) == buf
+    and vim.api.nvim_win_get_cursor(win)[1] or 1
+  local key = buf .. ':' .. lnum .. ':' .. name
+  if breadcrumb_cache.key == key then
+    return breadcrumb_cache.value
+  end
+  local ic = icons()
+  local rel = vim.fn.fnamemodify(name, ':~:.')
+  local segments = vim.split(rel, '/', { plain = true })
+  local parts = {}
+  for i, segment in ipairs(segments) do
+    local hl = i == #segments and '%#GrandoJBreadcrumbFile#'
+      or '%#GrandoJBreadcrumb#'
+    parts[#parts + 1] = hl .. ' '
+      .. require('grandoj.security').display(segment):gsub('%%', '%%%%')
+      .. ' %*'
+  end
+  local type_name, method = enclosing_symbol(buf, lnum)
+  for _, symbol in ipairs({ type_name, method }) do
+    if symbol then
+      parts[#parts + 1] = '%#GrandoJBreadcrumb#' .. ic.sep .. '%*'
+        .. '%#GrandoJBreadcrumb# '
+        .. require('grandoj.security').display(symbol):gsub('%%', '%%%%')
+        .. ' %*'
+    end
+  end
+  local value = table.concat(parts, '')
+  breadcrumb_cache = { key = key, value = value }
+  return value
+end
+
+function M.update_breadcrumbs()
+  for _, win in ipairs(vim.api.nvim_list_wins()) do
+    if win ~= state.sidebar_win and win ~= state.bottom_win
+        and win ~= state.strip_win
+        and vim.api.nvim_win_get_config(win).relative == '' then
+      local buf = vim.api.nvim_win_get_buf(win)
+      if config().ui_breadcrumbs
+          and not vim.bo[buf].filetype:match('^grandoj%-') then
+        local bar = M.breadcrumbs(buf)
+        if vim.wo[win].winbar ~= bar then
+          vim.wo[win].winbar = bar
+        end
+      elseif vim.wo[win].winbar:match('GrandoJBreadcrumb') then
+        vim.wo[win].winbar = ''
+      end
+    end
+  end
+end
+
+git_branch = function()
   -- statusline redesenha a cada tecla: branch vem de cache curto
   local now = vim.uv.now()
   if branch_cache.cwd == vim.fn.getcwd() and now - branch_cache.at < 2000 then
@@ -560,14 +1003,34 @@ function M.statusline()
   if filetype == 'grandoj-splash' then
     name, filetype = 'GrandoJ', 'início'
   end
+  -- diagnósticos do buffer, como os contadores da status bar
+  local diag = { 0, 0 }
+  for _, d in ipairs(vim.diagnostic.get(buf)) do
+    if d.severity == vim.diagnostic.severity.ERROR then
+      diag[1] = diag[1] + 1
+    elseif d.severity == vim.diagnostic.severity.WARN then
+      diag[2] = diag[2] + 1
+    end
+  end
+  local diag_text = ''
+  if diag[1] > 0 or diag[2] > 0 then
+    diag_text = '%#GrandoJDiagError# ' .. icons().problems .. ' ' .. diag[1]
+      .. ' %*%#GrandoJDiagWarn# ' .. diag[2] .. ' %*'
+  end
+  local indent = vim.bo[buf].expandtab
+    and ('espaços:' .. vim.bo[buf].shiftwidth) or 'tab'
+  local eol = ({ unix = 'LF', dos = 'CRLF', mac = 'CR' })[vim.bo[buf].fileformat]
+    or vim.bo[buf].fileformat
   -- 80 colunas: segmentos opcionais saem antes de cortar o modo
   local columns = vim.o.columns
-  local right = (' %s | %s | %s | %d:%d '):format(
-    filetype, encoding, lsp, pos[1], pos[2] + 1)
-  if columns < 100 then
-    right = (' %s | %s | %d:%d '):format(filetype, lsp, pos[1], pos[2] + 1)
+  local right = diag_text .. (' %s | %s | %s | %s | %s | %d:%d '):format(
+    filetype, indent, eol, encoding, lsp, pos[1], pos[2] + 1)
+  if columns < 120 then
+    right = diag_text .. (' %s | %s | %d:%d '):format(
+      filetype, lsp, pos[1], pos[2] + 1)
   end
-  local fixed = #mode + 2 + vim.fn.strdisplaywidth(right) + #flags + 2
+  local right_visible = right:gsub('%%#[^#]*#', ''):gsub('%%[*=]', '')
+  local fixed = #mode + 2 + vim.fn.strdisplaywidth(right_visible) + #flags + 2
   local extras = {}
   if branch then
     local label = ' ' .. icons().branch
@@ -645,6 +1108,8 @@ function M.state()
     bottom_panel = state.bottom_panel,
     sidebar_win = state.sidebar_win,
     bottom_win = state.bottom_win,
+    strip_open = valid_win(state.strip_win),
+    strip_win = state.strip_win,
   }
 end
 
@@ -671,6 +1136,7 @@ function M.teardown()
     require('grandoj.ui.terminal').teardown()
   end
   M.close_ide()
+  state.strip_buf = nil
   state.bottom_bufs = {}
   state.sidebar_buf = nil
 end

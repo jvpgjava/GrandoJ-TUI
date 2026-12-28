@@ -336,6 +336,7 @@ function M.setup(config)
     end
   end
   _G.grandoj_statusline = layout.statusline
+  _G.grandoj_toolbar_click = layout.toolbar_click
   -- intro do Neovim upstream nunca aparece (Lite incluso)
   vim.opt.shortmess:append('I')
   vim.o.showtabline = 2
@@ -352,6 +353,13 @@ function M.setup(config)
     desc = 'GrandoJ: diretório abre layout IDE; sem arquivo, abertura',
     callback = function()
       M.handle_startup()
+    end,
+  })
+  vim.api.nvim_create_autocmd({ 'BufEnter', 'WinEnter', 'CursorMoved' }, {
+    group = group,
+    desc = 'GrandoJ: breadcrumbs acompanham arquivo e cursor',
+    callback = function()
+      layout.update_breadcrumbs()
     end,
   })
   vim.api.nvim_create_autocmd('VimResized', {

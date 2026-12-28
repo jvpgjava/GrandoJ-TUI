@@ -11,6 +11,11 @@ M.defaults = {
   theme = 'grandoj',
   splash = true,
   icons = 'unicode',
+  -- Chrome visual estilo IDE: toolbar superior, faixa de tool
+  -- windows e breadcrumbs; cada barra pode ser desligada.
+  ui_toolbar = true,
+  ui_toolwindow_bar = true,
+  ui_breadcrumbs = true,
   sidebar_width = 30,
   bottom_height = 10,
   layout_restore = true,
@@ -53,7 +58,10 @@ local schema = {
   optional_features = { type = 'boolean' },
   theme = { type = 'string', values = { grandoj = true, ['grandoj-light'] = true, none = true } },
   splash = { type = 'boolean' },
-  icons = { type = 'string', values = { unicode = true, ascii = true } },
+  icons = { type = 'string', values = { unicode = true, ascii = true, nerd = true } },
+  ui_toolbar = { type = 'boolean' },
+  ui_toolwindow_bar = { type = 'boolean' },
+  ui_breadcrumbs = { type = 'boolean' },
   sidebar_width = { type = 'number', integer = true, min = 16, max = 48 },
   bottom_height = { type = 'number', integer = true, min = 4, max = 20 },
   layout_restore = { type = 'boolean' },
@@ -145,6 +153,9 @@ function M.validate(opts)
     if explicit.layout_restore == nil then config.layout_restore = false end
     if explicit.lsp_enabled == nil then config.lsp_enabled = false end
     if explicit.treesitter == nil then config.treesitter = false end
+    if explicit.ui_toolbar == nil then config.ui_toolbar = false end
+    if explicit.ui_toolwindow_bar == nil then config.ui_toolwindow_bar = false end
+    if explicit.ui_breadcrumbs == nil then config.ui_breadcrumbs = false end
   end
   return config, errors
 end
