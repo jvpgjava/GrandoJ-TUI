@@ -155,7 +155,7 @@ local function create_commands(run)
   end, {
     nargs = '?',
     complete = function()
-      return { 'terminal', 'problemas', 'tarefas' }
+      return { 'terminal', 'problemas', 'tarefas', 'java' }
     end,
     desc = 'Alternar painel inferior',
   })

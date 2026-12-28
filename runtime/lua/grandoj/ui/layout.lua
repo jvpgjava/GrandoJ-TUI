@@ -156,7 +156,7 @@ end
 
 -- Painel inferior ---------------------------------------------------------
 
-local panels = { 'terminal', 'problemas', 'tarefas' }
+local panels = { 'terminal', 'problemas', 'tarefas', 'java' }
 local problemas_items = {}
 
 local function panel_buffer(panel)
@@ -177,6 +177,9 @@ local function panel_buffer(panel)
     vim.bo[buf].filetype = 'grandoj-' .. panel
     if panel == 'tarefas' then
       require('grandoj.ui.tasks').attach(buf)
+    end
+    if panel == 'java' then
+      require('grandoj.ui.java').attach(buf)
     end
     if panel == 'problemas' then
       vim.keymap.set('n', '<CR>', function()
@@ -228,6 +231,12 @@ local function refresh_tarefas()
   end
 end
 
+local function refresh_java()
+  if valid_buf(state.bottom_bufs.java) then
+    require('grandoj.ui.java').refresh()
+  end
+end
+
 --- Só a winbar do painel inferior (status de tarefa/sessão mudou).
 function M.update_winbar()
   if valid_win(state.bottom_win) then
@@ -254,6 +263,8 @@ function M.refresh_bottom()
     refresh_tarefas()
   elseif state.bottom_panel == 'problemas' then
     refresh_problemas()
+  elseif state.bottom_panel == 'java' then
+    refresh_java()
   end
 end
 
@@ -283,7 +294,7 @@ bottom_winbar = function(active)
   return bar
 end
 
----@param panel string|nil terminal|problemas|tarefas
+---@param panel string|nil terminal|problemas|tarefas|java
 function M.open_bottom(panel)
   panel = panel or state.bottom_panel or 'terminal'
   if not vim.tbl_contains(panels, panel) then
@@ -312,6 +323,8 @@ function M.open_bottom(panel)
     refresh_problemas()
   elseif panel == 'tarefas' then
     refresh_tarefas()
+  elseif panel == 'java' then
+    refresh_java()
   elseif panel == 'terminal'
       and vim.api.nvim_get_current_win() == state.bottom_win
       and vim.api.nvim_get_mode().mode:sub(1, 1) == 'n' then
@@ -556,6 +569,9 @@ end
 function M.teardown()
   require('grandoj.ui.explorer').teardown()
   require('grandoj.ui.tasks').teardown()
+  if package.loaded['grandoj.ui.java'] then
+    require('grandoj.ui.java').teardown()
+  end
   require('grandoj.ui.terminal').teardown()
   M.close_ide()
   state.bottom_bufs = {}

@@ -348,6 +348,57 @@ function M.register_all()
     { 'grandoj.tasks.panel', 'Painel de tarefas, build e testes', function()
       return require('grandoj.ui.layout').open_bottom('tarefas')
     end },
+    { 'grandoj.java.panel', 'Painel Java/Spring (endpoints e beans)', function()
+      return require('grandoj.ui.layout').open_bottom('java')
+    end },
+    { 'grandoj.java.goto_test', 'Alternar classe e teste correspondente', function()
+      if vim.bo.buftype ~= '' then
+        require('grandoj.ui.layout').focus_editor()
+      end
+      local path, err = require('grandoj.java').goto_counterpart()
+      if err then
+        return notify(err, vim.log.levels.WARN)
+      end
+      return path
+    end },
+    { 'grandoj.java.create', 'Criar classe/interface/record/enum/teste Java', function()
+      local kinds = { 'class', 'interface', 'record', 'enum', 'test' }
+      vim.ui.select(kinds, { prompt = 'Tipo:' }, function(kind)
+        if not kind then
+          return
+        end
+        vim.ui.input({ prompt = 'Nome (pode ser pacote.Nome): ' }, function(name)
+          if name and name ~= '' then
+            local path, err = require('grandoj.java').create_type(kind, name)
+            notify(path and ('criado: ' .. path) or tostring(err),
+              path and vim.log.levels.INFO or vim.log.levels.WARN)
+          end
+        end)
+      end)
+      return 'aguardando tipo e nome'
+    end },
+    { 'grandoj.java.organize_imports', 'Organizar imports Java (básico, sem LSP)', function()
+      local summary, err = require('grandoj.java').organize_imports(0)
+      if not summary then
+        return notify(tostring(err), vim.log.levels.WARN)
+      end
+      notify(('imports: %d -> %d'):format(summary.before, summary.after))
+      return summary.after
+    end },
+    { 'grandoj.java.test_method', 'Rodar teste do método atual (Java)', function()
+      local root = require('grandoj.workspace.project').root()
+      local file = vim.api.nvim_buf_get_name(0)
+      local task, err = require('grandoj.java').test_filter_task(root, file)
+      if not task then
+        return notify(tostring(err), vim.log.levels.WARN)
+      end
+      task.available = vim.fn.executable(task.cmd[1]) == 1
+        or vim.uv.fs_stat(task.cmd[1]) ~= nil
+      task.missing = not task.available and task.cmd[1] or nil
+      task.cwd, task.env, task.destructive = root, task.env or {}, false
+      local run = require('grandoj.ui.tasks').run_task(task)
+      return run and run.task.name or nil
+    end },
   }
   for _, item in ipairs(editor) do
     register({ id = item[1], description = item[2], context = 'editor', callback = item[3] })

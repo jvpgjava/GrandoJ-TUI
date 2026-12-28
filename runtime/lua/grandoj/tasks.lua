@@ -71,48 +71,17 @@ end
 
 -- Descoberta --------------------------------------------------------------
 
-local function discover_maven(root, list)
-  if not exists(root .. '/pom.xml') then
-    return
-  end
-  local mvn = exists(root .. '/mvnw') and (root .. '/mvnw') or 'mvn'
-  local pom = read_file(root .. '/pom.xml') or ''
-  add(list, { id = 'maven:build', name = 'Maven: package', source = 'maven', root = root,
-    kind = 'build', cmd = { mvn, '-B', 'package', '-DskipTests' } })
-  add(list, { id = 'maven:test', name = 'Maven: test', source = 'maven', root = root,
-    kind = 'test', cmd = { mvn, '-B', 'test' } })
-  add(list, { id = 'maven:verify', name = 'Maven: verify', source = 'maven', root = root,
-    kind = 'test', cmd = { mvn, '-B', 'verify' } })
-  add(list, { id = 'maven:clean', name = 'Maven: clean', source = 'maven', root = root,
-    kind = 'clean', destructive = true, cmd = { mvn, '-B', 'clean' } })
-  if pom:match('spring%-boot') then
-    add(list, { id = 'maven:run', name = 'Maven: spring-boot:run', source = 'maven',
-      root = root, kind = 'run', cmd = { mvn, '-B', 'spring-boot:run' } })
-  end
-end
-
-local function discover_gradle(root, list)
-  local build = exists(root .. '/build.gradle') and root .. '/build.gradle'
-    or exists(root .. '/build.gradle.kts') and root .. '/build.gradle.kts'
-    or nil
-  if not build and not exists(root .. '/settings.gradle')
+--- Maven/Gradle/Spring moram em grandoj.java (GJ10), carregado só
+--- quando há descoberta de tarefas: abrir texto não paga Java.
+local function discover_java(root, list)
+  if not exists(root .. '/pom.xml') and not exists(root .. '/build.gradle')
+      and not exists(root .. '/build.gradle.kts')
+      and not exists(root .. '/settings.gradle')
       and not exists(root .. '/settings.gradle.kts') then
     return
   end
-  local gradle = exists(root .. '/gradlew') and (root .. '/gradlew') or 'gradle'
-  local content = build and read_file(build) or ''
-  add(list, { id = 'gradle:build', name = 'Gradle: build', source = 'gradle', root = root,
-    kind = 'build', cmd = { gradle, 'build', '-x', 'test' } })
-  add(list, { id = 'gradle:test', name = 'Gradle: test', source = 'gradle', root = root,
-    kind = 'test', cmd = { gradle, 'test' } })
-  add(list, { id = 'gradle:clean', name = 'Gradle: clean', source = 'gradle', root = root,
-    kind = 'clean', destructive = true, cmd = { gradle, 'clean' } })
-  if content:match('springframework%.boot') or content:match('spring%-boot') then
-    add(list, { id = 'gradle:run', name = 'Gradle: bootRun', source = 'gradle', root = root,
-      kind = 'run', cmd = { gradle, 'bootRun' } })
-  elseif content:match('application') then
-    add(list, { id = 'gradle:run', name = 'Gradle: run', source = 'gradle', root = root,
-      kind = 'run', cmd = { gradle, 'run' } })
+  for _, task in ipairs(require('grandoj.java').tasks(root)) do
+    add(list, task)
   end
 end
 
@@ -375,8 +344,7 @@ end
 function M.discover(opts)
   local root = root_of(opts)
   local list, errors = {}, {}
-  discover_maven(root, list)
-  discover_gradle(root, list)
+  discover_java(root, list)
   discover_node(root, list)
   discover_make(root, list)
   discover_cargo_go(root, list)
@@ -461,10 +429,25 @@ local function save_run_config(root, task_id)
   state.history[root] = recents
 end
 
+--- Perfis Spring da configuração de execução (só o nome do perfil,
+--- nunca segredo): lidos por grandoj.java ao descobrir tarefas.
+---@param root string
+---@param profiles string
+function M.save_profiles(root, profiles)
+  local configs = read_configs()
+  local key = vim.fn.sha256(root):sub(1, 16)
+  local entry = configs[key] or {}
+  entry.profiles = profiles
+  configs[key] = entry
+  write_configs(configs)
+end
+
 -- Parse de erros e resumo de testes ---------------------------------------
 
 local error_patterns = {
+  { '^%[ERROR%] (.-%.java):%[(%d+),(%d+)%]', 'maven' },
   { '^(.-%.java):(%d+): error:', 'javac' },
+  { '^(.-%.java):(%d+):(%d+): error:', 'javac' },
   { '^(.-%.tsx?):(%d+),(%d+) %- error', 'tsc' },
   { '^(.-%.go):(%d+):(%d+):', 'go' },
   { '^(.-%.go):(%d+):', 'go' },
@@ -866,7 +849,13 @@ function M.test_file_task(opts)
     local rel = dir:sub(#root + 2)
     return make('go:test-file', 'Go: test ' .. (rel ~= '' and rel or '.'),
       { 'go', 'test', rel ~= '' and ('./' .. rel) or '.' })
-  elseif ext == 'java' or ext == 'kt' then
+  elseif ext == 'java' then
+    local task, err = require('grandoj.java').test_filter_task(root, file)
+    if not task then
+      return nil, err
+    end
+    return add({}, task)
+  elseif ext == 'kt' then
     if exists(root .. '/pom.xml') then
       local mvn = exists(root .. '/mvnw') and (root .. '/mvnw') or 'mvn'
       return make('maven:test-file', 'Maven: -Dtest=' .. base,

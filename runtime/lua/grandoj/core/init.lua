@@ -130,6 +130,137 @@ local function create_commands()
     end,
     desc = 'Servidores LSP do GrandoJ',
   })
+  vim.api.nvim_create_user_command('GrandoJJava', function(cmd)
+    -- módulo Java só carrega quando o comando é usado (GJ10)
+    local java = require('grandoj.java')
+    local sub = cmd.fargs[1] or 'panel'
+    local root = require('grandoj.workspace.project').root()
+    if sub == 'goto-test' or sub == 'create' or sub == 'imports'
+        or sub == 'test-class' or sub == 'test-method' or sub == 'run-main' then
+      -- a partir de um painel, o arquivo alvo é o do editor
+      if vim.bo.buftype ~= '' then
+        require('grandoj.ui.layout').focus_editor()
+      end
+    end
+    local function echo(msg, level)
+      vim.api.nvim_echo({ { msg, level } }, true, {})
+    end
+    local function show_lines(title, lines)
+      local buf = vim.api.nvim_create_buf(false, true)
+      vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+      vim.bo[buf].modifiable = false
+      vim.bo[buf].bufhidden = 'wipe'
+      local width = math.min(100, vim.o.columns - 4)
+      local wrapped = 0
+      for _, line in ipairs(lines) do
+        wrapped = wrapped + math.max(1, math.ceil(vim.fn.strdisplaywidth(line) / width))
+      end
+      local height = math.min(wrapped, vim.o.lines - 4)
+      local win = vim.api.nvim_open_win(buf, true, {
+        relative = 'editor',
+        width = width,
+        height = height,
+        col = math.floor((vim.o.columns - width) / 2),
+        row = math.floor((vim.o.lines - height) / 2),
+        style = 'minimal',
+        border = 'rounded',
+        title = ' ' .. title .. ' ',
+      })
+      vim.wo[win].wrap = true
+      vim.wo[win].linebreak = true
+      for _, key in ipairs({ 'q', '<Esc>' }) do
+        vim.keymap.set('n', key, '<cmd>close<CR>', { buffer = buf, silent = true })
+      end
+    end
+    if sub == 'panel' or sub == 'endpoints' or sub == 'beans' then
+      require('grandoj.ui.layout').open_bottom('java')
+    elseif sub == 'info' then
+      show_lines('Java/Spring Boot', java.health_lines(root))
+    elseif sub == 'goto-test' then
+      local _, err = java.goto_counterpart()
+      if err then echo(err, 'WarningMsg') end
+    elseif sub == 'create' then
+      local kind, name = cmd.fargs[2], cmd.fargs[3]
+      if not kind or not name then
+        echo('Uso: :GrandoJJava create class|interface|record|enum|test <Nome>', 'ErrorMsg')
+        return
+      end
+      local path, err = java.create_type(kind, name, { root = root })
+      echo(path and ('criado: ' .. path) or tostring(err), path and nil or 'WarningMsg')
+    elseif sub == 'imports' then
+      local summary, err = java.organize_imports(0)
+      if summary then
+        echo(('imports: %d -> %d (ordenados, duplicados e não usados óbvios'
+          .. ' removidos; wildcard/static ficam sem o jdtls)')
+          :format(summary.before, summary.after))
+      else
+        echo(tostring(err), 'WarningMsg')
+      end
+    elseif sub == 'profile' then
+      if cmd.fargs[2] == nil then
+        local active = java.active_profiles(root)
+        echo('perfil Spring ativo: ' .. (active ~= '' and active or '(nenhum)'))
+      else
+        local name = cmd.fargs[2] == 'none' and '' or cmd.fargs[2]
+        local saved, err = java.set_profiles(root, name)
+        echo(saved ~= nil and ('perfil Spring ativo: '
+          .. (saved ~= '' and saved or '(nenhum)')) or tostring(err),
+          saved ~= nil and nil or 'WarningMsg')
+      end
+    elseif sub == 'test-class' or sub == 'test-method' or sub == 'run-main' then
+      local file = vim.api.nvim_buf_get_name(0)
+      local task, err
+      if sub == 'run-main' then
+        task, err = java.run_main_task(root, file)
+      else
+        task, err = java.test_filter_task(root, file,
+          { method = sub == 'test-method' and nil or false })
+      end
+      if not task then
+        echo(tostring(err), 'WarningMsg')
+        return
+      end
+      local tasks = require('grandoj.tasks')
+      -- disponibilidade da ferramenta, como na descoberta
+      task.available = vim.fn.executable(task.cmd[1]) == 1
+        or vim.uv.fs_stat(task.cmd[1]) ~= nil
+      task.missing = not task.available and task.cmd[1] or nil
+      task.cwd, task.env, task.destructive = root, task.env or {}, false
+      require('grandoj.ui.tasks').run_task(task)
+    elseif sub == 'properties' then
+      local info = java.detect(root)
+      if #info.config_files == 0 then
+        echo('nenhum application.properties/yml neste projeto', 'WarningMsg')
+        return
+      end
+      local lines = {}
+      for _, entry in ipairs(info.config_files) do
+        lines[#lines + 1] = entry.name
+        for _, key in ipairs(java.properties_keys_in_file(entry.file)) do
+          lines[#lines + 1] = '  ' .. key.key
+        end
+      end
+      lines[#lines + 1] = 'completar chaves conhecidas: Ctrl+X Ctrl+O no arquivo'
+      show_lines('Configuração Spring', lines)
+    else
+      echo('Uso: :GrandoJJava [panel|info|goto-test|create <tipo> <Nome>|'
+        .. 'imports|profile [nome|none]|test-class|test-method|run-main|properties]',
+        'ErrorMsg')
+    end
+  end, {
+    nargs = '*',
+    complete = function(_, line)
+      local parts = vim.split(line, '%s+')
+      if #parts <= 2 then
+        return { 'panel', 'info', 'goto-test', 'create', 'imports', 'profile',
+          'test-class', 'test-method', 'run-main', 'properties' }
+      elseif parts[2] == 'create' and #parts == 3 then
+        return { 'class', 'interface', 'record', 'enum', 'test' }
+      end
+      return {}
+    end,
+    desc = 'Java e Spring Boot do GrandoJ',
+  })
 end
 
 ---@param opts table|nil configuração do usuário (ver grandoj.config)
@@ -159,6 +290,18 @@ function M.setup(opts)
 
   local group = vim.api.nvim_create_augroup('grandoj_core', { clear = true })
   if config.optional_features then
+    vim.api.nvim_create_autocmd('FileType', {
+      group = group,
+      pattern = { 'properties', 'yaml' },
+      desc = 'GrandoJ: completar chaves Spring em application*',
+      callback = function(args)
+        local name = vim.fn.fnamemodify(vim.api.nvim_buf_get_name(args.buf), ':t')
+        if name:match('^application.*%.properties$')
+            or name:match('^application.*%.ya?ml$') then
+          vim.bo[args.buf].omnifunc = "v:lua.require'grandoj.java'.complete_properties"
+        end
+      end,
+    })
     vim.api.nvim_create_autocmd('DirChanged', {
       group = group,
       desc = 'Atualizar estado de confiança do workspace',
@@ -189,7 +332,7 @@ function M.teardown()
   require('grandoj.keymaps').teardown()
   require('grandoj.ui').teardown()
   pcall(vim.api.nvim_del_augroup_by_name, 'grandoj_core')
-  for _, cmd in ipairs({ 'GrandoJHealth', 'GrandoJActions', 'GrandoJTrust', 'GrandoJLsp' }) do
+  for _, cmd in ipairs({ 'GrandoJHealth', 'GrandoJActions', 'GrandoJTrust', 'GrandoJLsp', 'GrandoJJava' }) do
     pcall(vim.api.nvim_del_user_command, cmd)
   end
   require('grandoj.core.actions').clear()
