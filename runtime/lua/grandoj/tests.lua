@@ -34,9 +34,23 @@ local function scan_file(root, file, spec)
     cases = {},
   }
   local current_class = nil
+  local pending_test = false
   local lnum = 0
   for line in f:lines() do
     lnum = lnum + 1
+    if (spec.lang == 'java' or spec.lang == 'kotlin')
+        and line:match('@Test%f[^%w]') then
+      pending_test = true
+    elseif pending_test and line:match('%S') and not line:match('^%s*@') then
+      local annotated = line:match('^%s*[%w<>%[%]]+%s+([%w_]+)%s*%(')
+        or line:match('^%s*fun%s+`?([%w_ ]+)`?%s*%(')
+      if annotated and annotated ~= 'main' then
+        suite.cases[#suite.cases + 1] = {
+          name = annotated, class = current_class, line = lnum, file = file,
+        }
+      end
+      pending_test = false
+    end
     if spec.class then
       local class = line:match(spec.class)
       if class then
@@ -48,7 +62,8 @@ local function scan_file(root, file, spec)
     end
     if spec.method_line then
       local method = line:match(spec.method_line)
-      if method and method ~= 'main' then
+      local last = suite.cases[#suite.cases]
+      if method and method ~= 'main' and not (last and last.line == lnum) then
         suite.cases[#suite.cases + 1] = {
           name = method, class = current_class, line = lnum, file = file,
         }

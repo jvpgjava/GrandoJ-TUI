@@ -544,6 +544,30 @@ describe('grandoj auditoria funcional', function()
     end
   end)
 
+  it('testes: JUnit anotado com qualquer nome e reconhecido uma vez', function()
+    local out = lua([[
+      local dir = vim.fn.tempname()
+      vim.fn.mkdir(dir .. '/src/test/java/app', 'p')
+      vim.fn.writefile({
+        'package app;',
+        'import org.junit.jupiter.api.Test;',
+        'class CarrinhoTest {',
+        '    @Test',
+        '    void somaItens() {}',
+        '    @Test',
+        '    void testTotal() {}',
+        '}',
+      }, dir .. '/src/test/java/app/CarrinhoTest.java')
+      local suites = require('grandoj.tests').discover(dir)
+      local cases = {}
+      for _, suite in ipairs(suites) do
+        for _, case in ipairs(suite.cases) do cases[#cases + 1] = case.name end
+      end
+      return cases
+    ]])
+    eq({ 'somaItens', 'testTotal' }, out)
+  end)
+
   it('pacote: pasta interna estavel, permissoes normalizadas e readme honesto', function()
     local root = repo_root()
     local package = read(root .. '/scripts/grandoj/package.sh')
