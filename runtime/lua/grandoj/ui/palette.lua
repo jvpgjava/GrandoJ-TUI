@@ -3,6 +3,7 @@
 local M = {}
 
 local state = { win = nil, buf = nil, items = {}, filter = '' }
+local collect
 
 local function close()
   if state.win and vim.api.nvim_win_is_valid(state.win) then
@@ -15,10 +16,11 @@ local function render()
   if not (state.buf and vim.api.nvim_buf_is_valid(state.buf)) then
     return
   end
-  local lines = {}
-  if state.filter ~= '' then
-    lines[#lines + 1] = 'Filtro: ' .. state.filter
-  end
+  local float = require('grandoj.ui.float')
+  local width = state.win and vim.api.nvim_win_is_valid(state.win)
+    and vim.api.nvim_win_get_width(state.win) or 72
+  local lines = { state.filter ~= '' and ('Filtro: ' .. state.filter)
+    or 'Digite para filtrar · Enter executa · Esc fecha' }
   if #state.items == 0 then
     lines[#lines + 1] = 'Nenhuma ação encontrada.'
   end
@@ -27,15 +29,30 @@ local function render()
   end
   vim.bo[state.buf].modifiable = true
   vim.api.nvim_buf_set_lines(state.buf, 0, -1, false,
-    require('grandoj.security').lines(lines))
+    float.truncate_lines(require('grandoj.security').lines(lines), width))
   vim.bo[state.buf].modifiable = false
   if state.win and vim.api.nvim_win_is_valid(state.win) then
-    local height = math.min(#lines + 2, math.max(3, vim.o.lines - 6))
-    vim.api.nvim_win_set_height(state.win, height)
+    local w, height, row, col = float.geometry(width, #lines)
+    vim.api.nvim_win_set_config(state.win, {
+      relative = 'editor', width = w, height = height, row = row, col = col,
+    })
+    local cursor = vim.api.nvim_win_get_cursor(state.win)[1]
+    if cursor > #lines then
+      vim.api.nvim_win_set_cursor(state.win, { math.max(2, #lines), 0 })
+    end
   end
 end
 
-local function collect(filter)
+local function set_filter(filter)
+  state.filter = filter
+  state.items = collect(filter)
+  render()
+  if state.win and vim.api.nvim_win_is_valid(state.win) then
+    vim.api.nvim_win_set_cursor(state.win, { 2, 0 })
+  end
+end
+
+collect = function(filter)
   local actions = require('grandoj.core.actions')
   local optional = require('grandoj.core').state().config.optional_features
   local items = {}
@@ -51,8 +68,7 @@ local function collect(filter)
 end
 
 local function selected()
-  local offset = state.filter ~= '' and 1 or 0
-  local line = vim.api.nvim_win_get_cursor(state.win)[1] - offset
+  local line = vim.api.nvim_win_get_cursor(state.win)[1] - 1
   return state.items[line]
 end
 
@@ -78,19 +94,20 @@ function M.open()
   vim.bo[state.buf].bufhidden = 'wipe'
   vim.bo[state.buf].swapfile = false
   vim.bo[state.buf].filetype = 'grandoj-palette'
-  local width = math.min(72, math.max(40, vim.o.columns - 8))
-  local height = math.min(#state.items + 2, math.max(6, vim.o.lines - 6))
+  local width, height, row, col = require('grandoj.ui.float')
+    .geometry(math.min(72, math.max(40, vim.o.columns - 8)), #state.items + 1)
   state.win = vim.api.nvim_open_win(state.buf, true, {
     relative = 'editor',
     width = width,
     height = height,
-    row = math.max(1, math.floor((vim.o.lines - height) / 3)),
-    col = math.max(0, math.floor((vim.o.columns - width) / 2)),
+    row = row,
+    col = col,
     style = 'minimal',
     border = 'rounded',
     title = ' Ações do GrandoJ ',
     title_pos = 'center',
   })
+  vim.wo[state.win].wrap = false
   vim.wo[state.win].cursorline = true
   vim.wo[state.win].winhighlight = 'Normal:NormalFloat,CursorLine:GrandoJPaletteSel'
   render()
@@ -104,25 +121,48 @@ function M.open()
     end
   end, opts)
   vim.keymap.set('n', '<Esc>', close, opts)
-  vim.keymap.set('n', 'q', close, opts)
+  -- Digitar filtra de verdade: cada tecla imprimível entra no
+  -- filtro (o buffer é somente leitura; nada vaza nem dá E21).
+  -- Setas navegam; Backspace apaga; Esc fecha.
+  for ch in ('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'
+      .. '0123456789 -_./'):gmatch('.') do
+    if ch ~= '/' then
+      vim.keymap.set('n', ch, function()
+        set_filter(state.filter .. ch)
+      end, opts)
+    end
+  end
+  for _, ch in ipairs(vim.fn.split('áàâãéêíóôõúüçÁÀÂÃÉÊÍÓÔÕÚÜÇ', '\\zs')) do
+    vim.keymap.set('n', ch, function()
+      set_filter(state.filter .. ch)
+    end, opts)
+  end
+  vim.keymap.set('n', '<BS>', function()
+    set_filter(state.filter:sub(1, -2))
+  end, opts)
+  vim.keymap.set('n', '<C-u>', function() set_filter('') end, opts)
   vim.keymap.set('n', '/', function()
     vim.ui.input({ prompt = 'Filtrar ações: ', default = state.filter }, function(input)
-      if input == nil then
-        return
-      end
-      state.filter = input
-      state.items = collect(input)
-      render()
-      if state.win and vim.api.nvim_win_is_valid(state.win) then
-        vim.api.nvim_win_set_cursor(state.win, { state.filter ~= '' and 2 or 1, 0 })
+      if input ~= nil then
+        set_filter(input)
       end
     end)
   end, opts)
+  vim.api.nvim_win_set_cursor(state.win, { 2, 0 })
   return state.win
 end
 
 function M.close()
   close()
+end
+
+---@return table estado para testes/diagnóstico
+function M.state()
+  local ids = {}
+  for _, action in ipairs(state.items) do
+    ids[#ids + 1] = action.id
+  end
+  return { filter = state.filter, items = ids, win = state.win, buf = state.buf }
 end
 
 function M.is_open()

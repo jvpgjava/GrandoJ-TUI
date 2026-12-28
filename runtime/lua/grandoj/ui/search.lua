@@ -344,9 +344,13 @@ function M.open(scope, query)
   state.status = ''
   state.open = true
 
-  local width = math.min(110, math.max(50, vim.o.columns - 8))
-  local col = math.max(0, math.floor((vim.o.columns - width) / 2))
-  local row = math.max(1, math.floor(vim.o.lines / 8))
+  local float = require('grandoj.ui.float')
+  local width = math.min(110, math.max(40, vim.o.columns - 8))
+  local row = 1
+  -- entrada (3 com borda) + resultados cabem acima da statusline
+  local results_height = math.max(3, vim.o.lines - row - 9)
+  width, results_height, row = float.geometry(width, results_height, row)
+  local col = math.max(0, math.floor((vim.o.columns - width - 2) / 2))
   local with_preview = vim.o.columns >= 110
   local results_width = with_preview and math.floor(width * 0.58) or width
 
@@ -367,6 +371,7 @@ function M.open(scope, query)
     title = ' ' .. scopes[state.scope] .. ' ',
     title_pos = 'center',
   })
+  vim.wo[state.input_win].wrap = false
   vim.wo[state.input_win].winhighlight = 'Normal:NormalFloat'
 
   state.results_buf = vim.api.nvim_create_buf(false, true)
@@ -377,7 +382,7 @@ function M.open(scope, query)
   state.results_win = vim.api.nvim_open_win(state.results_buf, false, {
     relative = 'editor',
     width = results_width,
-    height = math.max(6, vim.o.lines - row - 8),
+    height = results_height,
     row = row + 3,
     col = col,
     style = 'minimal',
@@ -397,7 +402,7 @@ function M.open(scope, query)
     state.preview_win = vim.api.nvim_open_win(state.preview_buf, false, {
       relative = 'editor',
       width = width - results_width - 2,
-      height = math.max(6, vim.o.lines - row - 8),
+      height = results_height,
       row = row + 3,
       col = col + results_width + 2,
       style = 'minimal',

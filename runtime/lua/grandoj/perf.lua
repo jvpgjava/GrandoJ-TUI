@@ -5,6 +5,7 @@
 local M = {}
 
 local config = {}
+local large_notified = false
 
 --- Orçamento declarado (medido por scripts/grandoj/benchmark.py,
 --- mediana de 30 aberturas headless, cache quente, sem LSP):
@@ -94,11 +95,12 @@ function M.mark_large(bufnr, reason)
     vim.wo[win].cursorline = false
     vim.wo[win].foldmethod = 'manual'
   end
-  vim.notify(
-    'GrandoJ: arquivo grande (' .. reason .. ') — destaque, LSP e '
-      .. 'pares automáticos desligados neste buffer; edição e busca '
-      .. 'normais. Limites em large_file_bytes/lines/long_line_bytes.',
-    vim.log.levels.WARN, { title = 'GrandoJ' })
+  if not large_notified then
+    large_notified = true
+    require('grandoj.ui.layout').notify(
+      'Arquivo grande: destaque/LSP desligados neste buffer (:GrandoJPerf)',
+      vim.log.levels.WARN)
+  end
 end
 
 ---@return string[] módulos grandoj já carregados (auditoria lazy)
@@ -199,6 +201,7 @@ function M.setup(cfg)
 end
 
 function M.teardown()
+  large_notified = false
   pcall(vim.api.nvim_del_augroup_by_name, 'grandoj_perf')
 end
 

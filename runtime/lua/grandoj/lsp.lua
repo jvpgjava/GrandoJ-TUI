@@ -152,7 +152,7 @@ local statuses = {} -- [nome@root] = { state, detail, root, name }
 local notified = {}
 
 local function notify(msg, level)
-  vim.api.nvim_echo({ { msg, level == vim.log.levels.WARN and 'WarningMsg' or nil } }, true, {})
+  require('grandoj.ui.layout').notify(msg, level)
 end
 
 local function set_status(name, root, state, detail)
@@ -359,11 +359,12 @@ function M.maybe_start(bufnr)
     return nil, 'bloqueado'
   end
   if absent then
-    local key = absent.name .. '@' .. root
-    if not notified[key] then
-      notified[key] = true
-      notify(('LSP %s ausente: %s. Nada foi instalado.'):format(absent.name, absent.hint),
-        vim.log.levels.WARN)
+    -- uma vez por sessão e servidor, curto e sem bloquear a abertura;
+    -- a instrução completa fica no :GrandoJHealth
+    if not notified[absent.name] then
+      notified[absent.name] = true
+      notify(('LSP %s ausente — como instalar: :GrandoJHealth')
+        :format(absent.name), vim.log.levels.WARN)
     end
     return nil, 'ausente'
   end

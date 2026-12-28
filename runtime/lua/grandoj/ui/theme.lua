@@ -262,6 +262,35 @@ function M.register_variant(name, colors)
   return true
 end
 
+---@return string nome da variante atual (dark|light|registrada)
+function M.current()
+  local name = vim.g.colors_name
+  if name == 'grandoj-light' then return 'light' end
+  if name == 'grandoj' or not name then return 'dark' end
+  local variant = name:match('^grandoj%-(.+)$')
+  return variant and M.palettes[variant] and variant or 'dark'
+end
+
+--- Comando de tema: sem argumento lista as variantes (não alterna
+--- em silêncio); nome inválido avisa e mantém o tema atual.
+---@param name string|nil dark|light|grandoj|grandoj-light|variante
+---@return string msg, boolean ok, string|nil applied
+function M.command(name)
+  local variants = M.variants()
+  if not name or name == '' then
+    return ('temas: %s (atual: %s) — use :GrandoJTheme <nome>')
+      :format(table.concat(variants, ', '), M.current()), true, nil
+  end
+  local variant = ({ grandoj = 'dark', ['grandoj-light'] = 'light' })[name]
+    or name
+  if not M.palettes[variant] then
+    return ('tema desconhecido: %s — mantido %s; temas: %s')
+      :format(name, M.current(), table.concat(variants, ', ')), false, nil
+  end
+  M.apply(variant)
+  return 'tema ' .. variant .. ' aplicado', true, variant
+end
+
 ---@return string[] variantes registradas
 function M.variants()
   local out = {}

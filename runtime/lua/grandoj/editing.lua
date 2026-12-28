@@ -33,6 +33,9 @@ local function try_treesitter(bufnr)
   for _, win in ipairs(vim.fn.win_findbuf(bufnr)) do
     vim.wo[win].foldmethod = 'expr'
     vim.wo[win].foldexpr = 'v:lua.vim.treesitter.foldexpr()'
+    -- arquivo abre desdobrado; dobrar continua disponível (zc/za)
+    vim.wo[win].foldenable = true
+    vim.wo[win].foldlevel = 99
   end
   if vim.treesitter.query.get(lang, 'indents') then
     vim.bo[bufnr].indentexpr = "v:lua.require'grandoj.editing'.indentexpr()"
@@ -133,6 +136,7 @@ end
 
 function M.setup(cfg)
   config = cfg or {}
+  vim.o.foldlevel = 99
   local group = vim.api.nvim_create_augroup('grandoj_editing', { clear = true })
   vim.api.nvim_create_autocmd('FileType', {
     group = group,

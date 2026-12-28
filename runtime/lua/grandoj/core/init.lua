@@ -18,7 +18,7 @@ local function default_actions()
     description = 'Mostrar diagnóstico do GrandoJ',
     callback = function()
       local lines = require('grandoj.health').report()
-      vim.api.nvim_echo({ { table.concat(lines, '\n') } }, true, {})
+      require('grandoj.ui.float').open('Diagnóstico do GrandoJ', lines)
       return lines
     end,
   })
@@ -30,7 +30,7 @@ local function default_actions()
       for _, action in ipairs(actions.list()) do
         lines[#lines + 1] = ('%s - %s'):format(action.id, action.description)
       end
-      vim.api.nvim_echo({ { table.concat(lines, '\n') } }, true, {})
+      require('grandoj.ui.float').open('Ações do GrandoJ', lines)
       return lines
     end,
   })
@@ -119,7 +119,7 @@ local function create_commands()
       local _, state = lsp.maybe_start(0)
       vim.api.nvim_echo({ { 'LSP: ' .. tostring(state) } }, true, {})
     elseif sub == 'status' then
-      vim.api.nvim_echo({ { table.concat(lsp.health_lines(), '\n') } }, true, {})
+      require('grandoj.ui.float').open('Servidores LSP', lsp.health_lines())
     else
       vim.api.nvim_echo({ { 'Uso: :GrandoJLsp [status|start|restart]', 'ErrorMsg' } }, true, {})
     end
@@ -131,28 +131,7 @@ local function create_commands()
     desc = 'Servidores LSP do GrandoJ',
   })
   local function show_float(title, lines)
-    lines = require('grandoj.security').lines(lines)
-    local buf = vim.api.nvim_create_buf(false, true)
-    vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
-    vim.bo[buf].modifiable = false
-    vim.bo[buf].bufhidden = 'wipe'
-    local width = math.min(100, math.max(20, vim.o.columns - 4))
-    local wrapped = 0
-    for _, line in ipairs(lines) do
-      wrapped = wrapped + math.max(1, math.ceil(vim.fn.strdisplaywidth(line) / width))
-    end
-    local win = vim.api.nvim_open_win(buf, true, {
-      relative = 'editor', width = width,
-      height = math.min(wrapped, vim.o.lines - 4),
-      col = math.floor((vim.o.columns - width) / 2),
-      row = math.floor((vim.o.lines - math.min(wrapped, vim.o.lines - 4)) / 2),
-      style = 'minimal', border = 'rounded', title = ' ' .. title .. ' ',
-    })
-    vim.wo[win].wrap = true
-    vim.wo[win].linebreak = true
-    for _, key in ipairs({ 'q', '<Esc>' }) do
-      vim.keymap.set('n', key, '<cmd>close<CR>', { buffer = buf, silent = true })
-    end
+    require('grandoj.ui.float').open(title, lines)
   end
   local function echo(msg, level)
     vim.api.nvim_echo({ { msg, level } }, true, {})
@@ -215,7 +194,7 @@ local function create_commands()
     local sub = cmd.fargs[1] or 'info'
     local root = require('grandoj.workspace.project').root()
     if sub == 'info' then
-      show_float('Linguagens', langs.health_lines(root))
+      show_float('Linguagens', langs.info_lines(root, 0))
     elseif sub == 'validate' then
       local err = langs.validate(0)
       if err then
@@ -386,23 +365,6 @@ local function create_commands()
       echo('Uso: :GrandoJConfig export|import <arquivo.json>', 'ErrorMsg')
     end
   end, { nargs = '*', desc = 'Exportar/importar configuração como dados' })
-  vim.api.nvim_create_user_command('GrandoJTheme', function(cmd)
-    local theme = require('grandoj.ui.theme')
-    local name = cmd.fargs[1]
-    if not name then
-      echo('temas: ' .. table.concat(theme.variants(), ', '))
-      return
-    end
-    if not theme.palettes[name] then
-      echo('tema desconhecido: ' .. name, 'ErrorMsg')
-      return
-    end
-    theme.apply(name)
-    echo('tema ' .. name .. ' aplicado')
-  end, { nargs = '?', desc = 'Tema do GrandoJ',
-    complete = function()
-      return require('grandoj.ui.theme').variants()
-    end })
   vim.api.nvim_create_user_command('GrandoJPerf', function(cmd)
     local perf = require('grandoj.perf')
     local sub = cmd.fargs[1] or 'status'
@@ -433,32 +395,7 @@ local function create_commands()
       vim.api.nvim_echo({ { msg, level } }, true, {})
     end
     local function show_lines(title, lines)
-      lines = require('grandoj.security').lines(lines)
-      local buf = vim.api.nvim_create_buf(false, true)
-      vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
-      vim.bo[buf].modifiable = false
-      vim.bo[buf].bufhidden = 'wipe'
-      local width = math.min(100, vim.o.columns - 4)
-      local wrapped = 0
-      for _, line in ipairs(lines) do
-        wrapped = wrapped + math.max(1, math.ceil(vim.fn.strdisplaywidth(line) / width))
-      end
-      local height = math.min(wrapped, vim.o.lines - 4)
-      local win = vim.api.nvim_open_win(buf, true, {
-        relative = 'editor',
-        width = width,
-        height = height,
-        col = math.floor((vim.o.columns - width) / 2),
-        row = math.floor((vim.o.lines - height) / 2),
-        style = 'minimal',
-        border = 'rounded',
-        title = ' ' .. title .. ' ',
-      })
-      vim.wo[win].wrap = true
-      vim.wo[win].linebreak = true
-      for _, key in ipairs({ 'q', '<Esc>' }) do
-        vim.keymap.set('n', key, '<cmd>close<CR>', { buffer = buf, silent = true })
-      end
+      require('grandoj.ui.float').open(title, lines)
     end
     if sub == 'panel' or sub == 'endpoints' or sub == 'beans' then
       require('grandoj.ui.layout').open_bottom('java')
@@ -633,6 +570,14 @@ function M.setup(opts)
   if config.mode ~= 'lite' then
     require('grandoj.plugins').load_all()
   end
+  if first and #errors > 0 then
+    -- aviso curto na abertura, sem hit-enter; detalhe no health
+    vim.schedule(function()
+      require('grandoj.ui.layout').notify(
+        'Configuração com problema — detalhes em :GrandoJHealth',
+        vim.log.levels.WARN)
+    end)
+  end
   return state
 end
 
@@ -651,7 +596,7 @@ function M.teardown()
   require('grandoj.ui').teardown()
   pcall(vim.api.nvim_del_augroup_by_name, 'grandoj_core')
   pcall(vim.api.nvim_del_augroup_by_name, 'grandoj_lazy')
-  for _, cmd in ipairs({ 'GrandoJHealth', 'GrandoJActions', 'GrandoJTrust', 'GrandoJLsp', 'GrandoJJava', 'GrandoJAngular', 'GrandoJKotlin', 'GrandoJLang', 'GrandoJGit', 'GrandoJDebug', 'GrandoJTests', 'GrandoJPlugins', 'GrandoJConfig', 'GrandoJTheme', 'GrandoJPerf' }) do
+  for _, cmd in ipairs({ 'GrandoJHealth', 'GrandoJActions', 'GrandoJTrust', 'GrandoJLsp', 'GrandoJJava', 'GrandoJAngular', 'GrandoJKotlin', 'GrandoJLang', 'GrandoJGit', 'GrandoJDebug', 'GrandoJTests', 'GrandoJPlugins', 'GrandoJConfig', 'GrandoJPerf' }) do
     pcall(vim.api.nvim_del_user_command, cmd)
   end
   require('grandoj.core.actions').clear()
