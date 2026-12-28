@@ -86,8 +86,8 @@ pipeline {
                     set -eu
                     tmp=$(mktemp -d)
                     trap 'rm -rf "$tmp"' EXIT
-                    tar -xzf dist/grandoj-*-linux-*.tar.gz -C "$tmp"
-                    pkg=$(echo "$tmp"/grandoj-*-linux-*)
+                    tar -xzf dist/grandoj-linux-*.tar.gz -C "$tmp"
+                    pkg=$(echo "$tmp"/grandoj-linux-*)
                     "$pkg/install.sh" "$tmp/prefixo"
                     "$tmp/prefixo/bin/grandoj" --version
                     echo 'public class Ola {}' > "$tmp/Ola.java"
