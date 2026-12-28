@@ -62,7 +62,14 @@ pipeline {
                 // unitaria tem falhas conhecidas rodando como root).
                 sh 'TEST_FILE=test/functional/grandoj/ make functionaltest'
                 sh 'TEST_FILE=test/functional/api/buffer_spec.lua make functionaltest'
-                sh 'make unittest'
+                // Agente sem o binario hostname: shim local honesto
+                // para o unitario upstream que o consulta.
+                sh '''
+                    mkdir -p .ci-bin
+                    printf '#!/bin/sh\ncat /etc/hostname\n' > .ci-bin/hostname
+                    chmod +x .ci-bin/hostname
+                    PATH="$PWD/.ci-bin:$PATH" make unittest
+                '''
             }
         }
 
