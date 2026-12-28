@@ -33,6 +33,11 @@ function M.report()
     local found = vim.fn.executable(tool) == 1
     lines[#lines + 1] = ('  %s: %s'):format(tool, found and 'encontrada' or 'ausente')
   end
+  for _, line in ipairs(require('grandoj.lsp').health_lines()) do
+    lines[#lines + 1] = line
+  end
+  local ts_state, ts_lang = require('grandoj.editing').treesitter_status(0)
+  lines[#lines + 1] = ('tree-sitter no buffer atual: %s (%s)'):format(ts_state, ts_lang or 'sem linguagem')
   return lines
 end
 

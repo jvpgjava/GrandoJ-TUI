@@ -5,7 +5,8 @@ local M = {}
 M.markers = {
   '.git', 'pom.xml', 'build.gradle', 'build.gradle.kts',
   'settings.gradle', 'settings.gradle.kts', 'package.json',
-  'angular.json', 'Cargo.toml', 'go.mod', 'pyproject.toml',
+  'angular.json', 'Cargo.toml', 'go.mod', 'go.work', 'pyproject.toml',
+  'composer.json', 'Gemfile', 'build.sbt', 'deno.json', 'nx.json',
 }
 
 local manual_root = nil

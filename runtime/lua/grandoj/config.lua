@@ -21,6 +21,14 @@ M.defaults = {
   -- Remapeamento por ID de ação: 'grandoj.editor.save' = '<C-s>'
   -- troca as teclas, false remove os atalhos da ação no perfil.
   keybindings = {},
+  lsp_enabled = true,
+  -- Servidores do usuário: nome = { cmd = {...}, filetypes = {...} }
+  -- ou false para desligar um servidor conhecido.
+  lsp_servers = {},
+  treesitter = true,
+  autopairs = true,
+  env_mask = false,
+  snippets = {},
 }
 
 local schema = {
@@ -39,6 +47,12 @@ local schema = {
   search_limit = { type = 'number', min = 10, max = 2000 },
   search_timeout_ms = { type = 'number', min = 500, max = 60000 },
   keybindings = { type = 'table' },
+  lsp_enabled = { type = 'boolean' },
+  lsp_servers = { type = 'table' },
+  treesitter = { type = 'boolean' },
+  autopairs = { type = 'boolean' },
+  env_mask = { type = 'boolean' },
+  snippets = { type = 'table' },
 }
 
 ---@param opts table|nil
