@@ -119,7 +119,8 @@ local function render()
     state.selected = math.max(1, #flat)
   end
   vim.bo[state.results_buf].modifiable = true
-  vim.api.nvim_buf_set_lines(state.results_buf, 0, -1, false, lines)
+  vim.api.nvim_buf_set_lines(state.results_buf, 0, -1, false,
+    require('grandoj.security').lines(lines))
   vim.bo[state.results_buf].modifiable = false
   if valid(state.results_win) then
     local height = math.min(math.max(#lines, 3), math.max(6, vim.o.lines - 8))
@@ -148,9 +149,12 @@ function M.update_preview()
       local all = vim.fn.readfile(item.path, '', 400)
       local center = item.lnum or 1
       local first = math.max(1, center - 6)
+      local security = require('grandoj.security')
+      local env_file = security.is_env_file(item.path)
       for i = first, math.min(#all, first + 24) do
         local marker = i == center and '>' or ' '
-        lines[#lines + 1] = ('%s %4d %s'):format(marker, i, all[i])
+        local text = env_file and security.mask_env_line(all[i]) or all[i]
+        lines[#lines + 1] = ('%s %4d %s'):format(marker, i, text)
       end
       if #lines == 0 then
         lines = { '(arquivo vazio)' }
@@ -162,7 +166,8 @@ function M.update_preview()
     lines = { '(sem preview)' }
   end
   vim.bo[state.preview_buf].modifiable = true
-  vim.api.nvim_buf_set_lines(state.preview_buf, 0, -1, false, lines)
+  vim.api.nvim_buf_set_lines(state.preview_buf, 0, -1, false,
+    require('grandoj.security').lines(lines))
   vim.bo[state.preview_buf].modifiable = false
 end
 
@@ -483,11 +488,9 @@ function M.replace_prompt()
         show_hidden = config().search_show_hidden == true,
         limit = 5000,
         confirm = function(rel, count, preview)
-          local msg = ('%s: %d ocorrência(s)\n%s\nSubstituir neste arquivo?'):format(
-            rel,
-            count,
-            table.concat(preview, '\n')
-          )
+          local msg = require('grandoj.security').display(
+            ('%s: %d ocorrência(s)\n%s\nSubstituir neste arquivo?'):format(
+              rel, count, table.concat(preview, '\n')))
           local choice = vim.fn.confirm(msg, '&Sim\n&Não\n&Cancelar', 2)
           if choice == 3 then
             return 'cancel'

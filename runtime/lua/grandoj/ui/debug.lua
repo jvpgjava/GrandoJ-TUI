@@ -66,7 +66,8 @@ function M.refresh()
       { file = bp.file, line = bp.line })
   end
   vim.bo[buf].modifiable = true
-  vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false,
+    require('grandoj.security').lines(lines))
   vim.bo[buf].modifiable = false
   require('grandoj.ui.layout').update_winbar()
 end

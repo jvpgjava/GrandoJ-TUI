@@ -59,7 +59,7 @@ function M.lines(width)
   local seen = {}
   local project_files = require('grandoj.workspace.project').recents()
   for _, file in ipairs(vim.list_extend(project_files, vim.v.oldfiles or {})) do
-    if vim.fn.filereadable(file) == 1 and not seen[file] then
+    if type(file) == 'string' and vim.fn.filereadable(file) == 1 and not seen[file] then
       seen[file] = true
       recents[#recents + 1] = file
       if #recents >= 5 then
@@ -90,6 +90,7 @@ function M.show()
   vim.bo[buf].bufhidden = 'wipe'
   vim.bo[buf].swapfile = false
   vim.bo[buf].filetype = 'grandoj-splash'
+  lines = require('grandoj.security').lines(lines)
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
   vim.bo[buf].modifiable = false
   local ns = vim.api.nvim_create_namespace('grandoj_splash')
