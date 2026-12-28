@@ -107,7 +107,6 @@ jobs:
           scripts/grandoj/package.sh --out dist
           cd dist
           # Nomes estaveis para os links releases/latest do README.
-          mv grandoj-*-linux-x86_64.tar.gz grandoj-linux-x86_64.tar.gz
           mv grandoj_*_amd64.deb grandoj-linux-amd64.deb
           rm -f SHA256SUMS
 
@@ -209,7 +208,7 @@ jobs:
 
           Instaladores gerados automaticamente deste merge, compilados e testados em maquinas nativas de cada sistema:
 
-          - **Linux x86_64**: \`grandoj-linux-x86_64.tar.gz\` (qualquer prefixo, sem sudo) ou \`grandoj-linux-amd64.deb\` (Debian/Ubuntu)
+          - **Linux x86_64**: \`grandoj-linux-x86_64.tar.gz\` (extraia e rode \`./grandoj-linux-x86_64/install.sh ~/.local\`, sem sudo) ou \`grandoj-linux-amd64.deb\` (Debian/Ubuntu)
           - **Windows x86_64**: \`grandoj-windows-x86_64.zip\` (descompacte e rode \`bin\\grandoj.exe\`)
           - **macOS Apple Silicon**: \`grandoj-macos-arm64.tar.gz\` (descompacte e rode \`bin/grandoj\`)
 
