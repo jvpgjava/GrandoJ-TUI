@@ -85,6 +85,7 @@ O GrandoJ TUI é criado e mantido por **João Vitor Prestes Grando**, engenheiro
 - **Profundidade extra onde ela existe**: Java/Spring (Maven/Gradle multi-módulo, endpoints e beans navegáveis, classe↔teste), Angular (componente↔template/estilo/teste, rotas, `tsconfig paths`) e Kotlin/KMP (source sets por alvo) têm painéis e navegações próprias — e Go, Python, Rust, C/C++, C#, PHP, Ruby, Scala e as demais linguagens funcionam pelo mesmo caminho universal de LSP, tarefas e diagnóstico.
 - **Rodar, testar e depurar no mesmo lugar**: terminal integrado, tarefas descobertas automaticamente (Maven, Gradle, npm, Make, Cargo, Go, pytest, Compose), erros clicáveis para arquivo:linha, painel de testes e depuração DAP com breakpoints persistidos.
 - **Git sem trocar de janela**: status, diff por hunk com stage/unstage, commit, log, branches, stash, blame e histórico — fetch, pull e push só por ação explícita, com a credencial do seu Git.
+- **IA opcional, desligada por padrão**: se você ligar, ela explica seleção ou erro, gera teste, refatora com preview em diff, completa sob demanda e conversa com o contexto que você escolher — nada é enviado ao digitar nem ao abrir projeto, e o modo Lite nem carrega IA. Detalhes em [IA opcional](#ia-opcional-desligada-por-padrão).
 - **Abrir repositório de estranho não executa código dele**: workspace nasce não confiável; tarefa, script, binário do projeto e servidor que constrói o projeto só rodam depois da sua aprovação explícita e revogável (`:GrandoJTrust`).
 
 ---
@@ -92,7 +93,7 @@ O GrandoJ TUI é criado e mantido por **João Vitor Prestes Grando**, engenheiro
 ## Destaques por área
 
 - **Atalhos do IntelliJ, Vim e híbrido** — três perfis sobre um registro de ações independente da tecla: salvar, desfazer, copiar/colar, duplicar e excluir linha, comentar, buscar, paleta de ações, pesquisa universal, declaração, referências, renomear com preview e correções rápidas. Troca de perfil sem reiniciar (`:GrandoJKeymap`), ajuda de atalhos e conflitos, remapeamento sem editar internos e mapeamento do usuário nunca sobrescrito.
-- **Layout de IDE no terminal** — na linguagem visual das IDEs modernas, com identidade verde própria: toolbar superior com projeto, branch e botões Run/Debug/Buscar/Git/Terminal clicáveis, faixa de tool windows à esquerda (Projeto, Buscar, Git, Run, Debug, Problemas, Terminal, Testes), explorador, abas de editor com ícone, indicador de modificado e fechar, breadcrumbs de caminho/classe/método clicáveis, painéis inferiores com abas clicáveis — tudo respondendo no primeiro clique, sem clique só para focar —, status bar com branch, diagnósticos, indentação, fim de linha e posição, paleta flutuante de ações, temas escuro e claro originais e layout que se adapta de 80×24 a telas largas. Cada barra pode ser desligada na configuração.
+- **Layout de IDE no terminal** — na linguagem visual das IDEs modernas, com identidade verde própria: toolbar superior com projeto, branch e botões Run/Debug/Buscar/Git/Terminal clicáveis, faixa de tool windows à esquerda (Projeto, Buscar, Git, Run, Debug, Problemas, Terminal, Testes, IA), explorador, abas de editor com ícone, indicador de modificado e fechar, breadcrumbs de caminho/classe/método clicáveis, painéis inferiores com abas clicáveis — tudo respondendo no primeiro clique, sem clique só para focar —, status bar com branch, diagnósticos, indentação, fim de linha e posição, paleta flutuante de ações, temas escuro e claro originais e layout que se adapta de 80×24 a telas largas. Cada barra pode ser desligada na configuração.
 - **Explorador com clique** — root do projeto por marcadores, gitignore respeitado, status Git por arquivo, clicar expande pastas e abre arquivos (teclado completo também), criar/renomear/mover/excluir com confirmação, atualização automática quando arquivos mudam, sessões e recentes salvos como dados.
 - **Pesquisa universal** — uma entrada só para arquivos por nome, conteúdo no projeto, ações, buffers abertos e recentes, agrupados e com preview; motor ripgrep quando presente e fallback interno quando não, substituir no projeto só com preview e confirmação por arquivo.
 - **LSP e Tree-sitter** — cliente sobre o `vim.lsp` upstream com registro extensível de servidores conhecidos por linguagem, ativação automática só quando o binário já existe na máquina, diagnóstico honesto com instrução de instalação quando falta e nenhum download automático. Declaração, referências, renomear multifile com preview, formatar, code actions, hover, assinatura, símbolos na pesquisa universal e diagnósticos no painel de problemas. Tree-sitter sob demanda quando há parser, sintaxe clássica como fallback declarado, pares automáticos e snippets do usuário.
@@ -219,6 +220,10 @@ Perfil IntelliJ (padrão). As sequências com vírgula são alternativas de term
 | Commit (Git) | `Ctrl+K` | `,v` |
 | Push / pull (Git) | `Ctrl+Shift+K` / `Ctrl+T` | `,V` / `,p` |
 | Painel Angular | `Ctrl+Alt+A` | `,A` |
+| Painel de IA opcional | `Alt+7` | `,7` |
+| IA: explicar seleção ou erro | `Ctrl+Alt+I` | `,I` |
+| IA: chat com contexto escolhido | `Ctrl+Alt+C` | `,C` |
+| IA: completar sob demanda | `Ctrl+Alt+Espaço` | `,S` |
 | Alternar classe e teste (Kotlin) | `Ctrl+Alt+K` | `,k` |
 
 Além da tabela: desfazer `Ctrl+Z`, refazer `Ctrl+Shift+Z`, recortar/copiar/colar `Ctrl+X/C/V`, selecionar tudo `Ctrl+A`, mover linha `Alt+Shift+↑/↓`, buscar `Ctrl+F`, substituir `Ctrl+R`, ir para linha `Ctrl+G`, fechar buffer `Ctrl+F4`, navegar buffers `Ctrl+Tab`/`Alt+←/→`. `Ctrl+C` só copia no Visual; no terminal integrado as teclas do shell não são interceptadas.
@@ -248,6 +253,7 @@ Nem toda combinação chega a todo terminal: terminais legados não distinguem v
 | `:GrandoJGit [panel\|commit\|amend\|fetch\|pull\|push [force]\|log\|blame\|history\|branch [nome]]` | Git integrado: painel, commit, remoto explícito, log, blame e histórico |
 | `:GrandoJDebug [panel\|start\|stop\|breakpoint\|watch\|eval]` | Depuração DAP |
 | `:GrandoJTests` | Painel de testes suite/caso |
+| `:GrandoJAI [panel\|enable\|disable\|status\|explain\|explain-error\|test\|refactor\|complete\|chat\|cancel\|apply\|discard]` | IA opcional (desligada por padrão) |
 | `:GrandoJPlugins [list\|enable\|disable\|rollback\|install]` | Plugins locais |
 | `:GrandoJTheme [dark\|light\|grandoj\|grandoj-light\|variante]` | Temas e variantes (sem argumento lista; nome inválido avisa e mantém o atual) |
 | `:GrandoJConfig export\|import <arquivo>` | Configuração como dados |
@@ -285,10 +291,46 @@ return {
   tasks = {                   -- tarefas suas, argumentos em lista
     { name = 'Meu build', cmd = { 'make', 'all' } },
   },
+  ai = {                      -- IA opcional: desligada por padrão
+    enabled = false,          -- true só liga depois do consentimento
+    base_url = '',            -- provedor OpenAI-compatible (https)
+    model = '',               -- modelo do provedor
+    api_key_env = 'GRANDOJ_AI_API_KEY', -- variável com a chave
+    -- api_key_file = '~/.config/grandoj/ai-key', -- ou arquivo 0600
+  },
 }
 ```
 
 Tarefas e servidores definidos **pelo projeto** (`.grandoj/tasks.json`, `.grandoj/lsp.json`) só executam em workspace confiável.
+
+---
+
+## IA opcional, desligada por padrão
+
+O GrandoJ funciona inteiro sem IA — e é assim que ele abre. A IA é um recurso opcional, desligado por padrão, fora do modo Lite, que só liga com opt-in explícito seu e consentimento registrado do que sai da máquina. Nenhum pedido nasce sozinho: nada é enviado ao digitar, ao abrir projeto ou ao salvar arquivo, e configuração de projeto nunca liga IA nem escolhe provedor — só a sua configuração (`~/.config/grandoj/grandoj.lua`) faz isso.
+
+Com ela ligada, o painel de IA (`Alt+7`, `:GrandoJAI`, faixa de tool windows ou paleta de ações) oferece:
+
+- **Explicar** a seleção ou o erro/diagnóstico atual (`Ctrl+Alt+I`);
+- **Gerar teste** a partir da seleção ou do arquivo — o resultado é preview e, ao aplicar, abre em buffer novo para você salvar onde quiser;
+- **Refatorar a seleção** com preview em diff: nada muda no buffer até você confirmar (`a` aplica, `d` descarta), e proposta velha não sobrescreve edição nova;
+- **Completar sob demanda** no cursor (`Ctrl+Alt+Espaço`), também com preview — sem sugestão automática ao digitar;
+- **Chat** (`Ctrl+Alt+C`) com contexto escolhido por mensagem: nenhum, seleção, arquivo atual ou erro. Sem escolha, só a sua pergunta sai da máquina.
+
+A resposta chega em streaming no painel, pode ser cancelada (`x`) e tem timeout configurável; erro do provedor aparece como ele é (HTTP, rede, tempo esgotado), e uso/custo são mostrados quando o provedor informa — quando não informa, o painel diz isso em vez de inventar número. Em workspace não confiável, cada pedido pede confirmação explícita mostrando o que será enviado.
+
+O provedor é qualquer serviço **OpenAI-compatible** que você configurar (`ai.base_url` + `ai.model`); por exemplo, um provedor como o TryStac entra com a URL e o modelo dele, sem nada embutido no editor:
+
+```lua
+ai = {
+  enabled = true,
+  base_url = 'https://api.do-seu-provedor.example/v1',
+  model = 'modelo-do-provedor',
+  api_key_env = 'GRANDOJ_AI_API_KEY',
+}
+```
+
+A chave nunca entra na configuração, no repositório, em log ou no diagnóstico: ela vem da variável de ambiente indicada ou de um arquivo privado seu com permissão `0600` (`ai.api_key_file` — arquivo com permissão aberta é recusado), viaja só no cabeçalho de autorização para o provedor configurado (https obrigatório, http só em localhost) e é mascarada até de mensagem de erro que a ecoe. O consentimento é por provedor+modelo: trocar um dos dois pede de novo, e `:GrandoJAI disable` desliga na hora. O que o provedor cobra e retém segue os termos dele — o GrandoJ não tem backend, conta nem telemetria no caminho. Para falar com o provedor o editor usa o `curl` do sistema, descoberto no PATH e nunca baixado; sem ele, o painel declara a ausência.
 
 ---
 
@@ -341,6 +383,7 @@ A suíte própria do GrandoJ cobre bootstrap e isolamento de diretórios, config
 
 O que ainda não existe, declarado sem maquiagem:
 
+- **IA opcional é um cliente, não um serviço**: sem provedor configurado por você ela não faz nada; a qualidade, o custo e a retenção de dados são do provedor escolhido, e completar é sob demanda com preview — não há sugestão fantasma ao digitar nem agente autônomo mexendo no projeto.
 - **Uma tarefa por vez**: o painel de tarefas executa uma tarefa de cada vez; rodar build e testes em paralelo ainda não existe.
 - **Ecossistema de plugins** ainda pequeno: manifesto, permissões declaradas, SHA-256 conferido a cada carga e rollback existem, mas plugin continua sendo código Lua com acesso local total — permissões são contrato e transparência, não sandbox.
 - **Servidor de linguagem que só lê** (pyright, clangd e afins) pode iniciar sem confiança quando o binário já existe no PATH: ele lê os arquivos do projeto para diagnosticar, como em qualquer editor. Quem importa, constrói ou carrega código do projeto exige confiança, e download de schema JSON/YAML fica desligado.

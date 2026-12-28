@@ -29,20 +29,20 @@ local icon_sets = {
   unicode = {
     dir_open = '▾ ', dir_closed = '▸ ', file = '  ', branch = '◈ ',
     project = '▦', search = '⌕', git = '◈', run = '▶', debug = '◎',
-    problems = '⚠', terminal = '❯', tests = '✓', close = '×',
+    problems = '⚠', terminal = '❯', tests = '✓', ai = '✦', close = '×',
     modified = '●', sep = '›',
   },
   nerd = {
     dir_open = '▾ ', dir_closed = '▸ ', file = '  ', branch = '\u{e0a0} ',
     project = '\u{f07b}', search = '\u{f002}', git = '\u{f1d3}',
     run = '\u{f04b}', debug = '\u{f188}', problems = '\u{f071}',
-    terminal = '\u{f120}', tests = '\u{f00c}', close = '×',
+    terminal = '\u{f120}', tests = '\u{f00c}', ai = '\u{f0e7}', close = '×',
     modified = '●', sep = '›',
   },
   ascii = {
     dir_open = '- ', dir_closed = '+ ', file = '  ', branch = 'git:',
     project = 'P', search = '?', git = 'G', run = '>', debug = 'D',
-    problems = '!', terminal = '$', tests = 'T', close = 'x',
+    problems = '!', terminal = '$', tests = 'T', ai = 'I', close = 'x',
     modified = '*', sep = '>',
   },
 }
@@ -171,6 +171,7 @@ local strip_items = {
   { id = 'problemas', icon = 'problems', label = 'Prob' },
   { id = 'terminal', icon = 'terminal', label = 'Term' },
   { id = 'testes', icon = 'tests', label = 'Test' },
+  { id = 'ia', icon = 'ai', label = 'IA' },
 }
 
 local strip_ns = vim.api.nvim_create_namespace('grandoj_strip')
@@ -181,7 +182,7 @@ local function strip_active(id)
   end
   local panel = ({ git = 'git', rodar = 'tarefas', debug = 'debug',
     problemas = 'problemas', terminal = 'terminal',
-    testes = 'testes' })[id]
+    testes = 'testes', ia = 'ia' })[id]
   return panel ~= nil and valid_win(state.bottom_win)
     and state.bottom_panel == panel
 end
@@ -231,7 +232,7 @@ function M.strip_activate(id)
   else
     local panel = ({ git = 'git', rodar = 'tarefas', debug = 'debug',
       problemas = 'problemas', terminal = 'terminal',
-      testes = 'testes' })[id]
+      testes = 'testes', ia = 'ia' })[id]
     if panel then
       M.toggle_bottom(panel)
     end
@@ -387,7 +388,7 @@ end
 
 -- Painel inferior ---------------------------------------------------------
 
-local panels = { 'terminal', 'problemas', 'tarefas', 'java', 'git', 'debug', 'testes' }
+local panels = { 'terminal', 'problemas', 'tarefas', 'java', 'git', 'debug', 'testes', 'ia' }
 local problemas_items = {}
 
 local function panel_buffer(panel)
@@ -420,6 +421,9 @@ local function panel_buffer(panel)
     end
     if panel == 'testes' then
       require('grandoj.ui.tests').attach(buf)
+    end
+    if panel == 'ia' then
+      require('grandoj.ui.ai').attach(buf)
     end
     if panel == 'problemas' then
       vim.keymap.set('n', '<CR>', function()
@@ -488,6 +492,12 @@ local function refresh_testes()
   end
 end
 
+local function refresh_ia()
+  if valid_buf(state.bottom_bufs.ia) then
+    require('grandoj.ui.ai').refresh()
+  end
+end
+
 local function refresh_git()
   if valid_buf(state.bottom_bufs.git) then
     require('grandoj.ui.git').refresh()
@@ -534,6 +544,8 @@ function M.refresh_bottom()
     refresh_debug()
   elseif state.bottom_panel == 'testes' then
     refresh_testes()
+  elseif state.bottom_panel == 'ia' then
+    refresh_ia()
   end
 end
 
@@ -545,6 +557,7 @@ local panel_labels = {
   git = { 'git', 'Git' },
   debug = { 'debug', 'Debug' },
   testes = { 'tests', 'Testes' },
+  ia = { 'ai', 'IA' },
 }
 
 bottom_winbar = function(active)
@@ -637,6 +650,8 @@ function M.open_bottom(panel)
     refresh_debug()
   elseif panel == 'testes' then
     refresh_testes()
+  elseif panel == 'ia' then
+    refresh_ia()
   elseif panel == 'terminal'
       and vim.api.nvim_get_current_win() == state.bottom_win
       and vim.api.nvim_get_mode().mode:sub(1, 1) == 'n' then
@@ -1324,6 +1339,9 @@ function M.teardown()
   end
   if package.loaded['grandoj.ui.tests'] then
     require('grandoj.ui.tests').teardown()
+  end
+  if package.loaded['grandoj.ui.ai'] then
+    require('grandoj.ui.ai').teardown()
   end
   if package.loaded['grandoj.ui.terminal'] then
     require('grandoj.ui.terminal').teardown()

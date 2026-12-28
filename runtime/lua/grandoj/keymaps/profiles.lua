@@ -72,6 +72,12 @@ local function intellij_bindings(hybrid)
     binding('grandoj.debug.step_over', { '<F8>' }, NIV, { ',o' }),
     binding('grandoj.debug.step_into', { '<F7>' }, NIV, { ',i' }),
     binding('grandoj.debug.step_out', { '<S-F8>' }, NIV, { ',O' }),
+    -- IA opcional (desligada por padrão; atalho abre o painel e
+    -- explica, nunca envia sozinho)
+    binding('grandoj.ai.panel', { '<A-7>' }, NIV, { ',7' }),
+    binding('grandoj.ai.explain', { '<C-A-i>' }, NV, { ',I' }),
+    binding('grandoj.ai.chat', { '<C-A-c>' }, NIV, { ',C' }),
+    binding('grandoj.ai.complete', { '<C-A-Space>' }, { 'n', 'i' }, { ',S' }),
   }
   if hybrid then
     list[#list + 1] = binding('grandoj.layout.sidebar', { '<leader>e' }, { 'n' })

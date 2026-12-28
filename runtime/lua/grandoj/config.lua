@@ -52,6 +52,11 @@ M.defaults = {
   large_file_lines = 100000,
   long_line_bytes = 10000,
   explorer_limit = 2000,
+  -- IA opcional: desligada por padrão. Tabela validada em
+  -- grandoj.ai (enabled, base_url, model, api_key_env,
+  -- api_key_file, timeout_ms, max_context_bytes). A chave em si
+  -- nunca entra aqui: só o nome da variável ou o arquivo privado.
+  ai = {},
 }
 
 local schema = {
@@ -90,6 +95,7 @@ local schema = {
   large_file_lines = { type = 'number', integer = true, min = 1000, max = 10000000 },
   long_line_bytes = { type = 'number', integer = true, min = 500, max = 1000000 },
   explorer_limit = { type = 'number', integer = true, min = 100, max = 20000 },
+  ai = { type = 'table' },
 }
 
 ---@param opts table|nil
@@ -160,6 +166,9 @@ function M.validate(opts)
     if explicit.ui_toolbar == nil then config.ui_toolbar = false end
     if explicit.ui_toolwindow_bar == nil then config.ui_toolwindow_bar = false end
     if explicit.ui_breadcrumbs == nil then config.ui_breadcrumbs = false end
+    -- Lite não tem IA, mesmo se a configuração pedir: leveza e
+    -- nenhuma chamada de rede no modo enxuto.
+    config.ai = vim.tbl_extend('force', config.ai, { enabled = false })
   end
   return config, errors
 end
