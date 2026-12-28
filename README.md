@@ -222,7 +222,7 @@ Perfil IntelliJ (padrão). As sequências com vírgula são alternativas de term
 | Painel Angular | `Ctrl+Alt+A` | `,A` |
 | Painel de IA opcional | `Alt+7` | `,7` |
 | IA: explicar seleção ou erro | `Ctrl+Alt+I` | `,I` |
-| IA: chat com contexto escolhido | `Ctrl+Alt+C` | `,C` |
+| IA: chatzinho (Enter envia, Ctrl+J quebra linha) | `Ctrl+Alt+C` | `,C` |
 | IA: completar sob demanda | `Ctrl+Alt+Espaço` | `,S` |
 | Alternar classe e teste (Kotlin) | `Ctrl+Alt+K` | `,k` |
 
@@ -315,9 +315,9 @@ Com login feito, o painel de IA (`Alt+7`, `:GrandoJAI`, faixa de tool windows ou
 - **Gerar teste** a partir da seleção ou do arquivo — o resultado é preview e, ao aplicar, abre em buffer novo para você salvar onde quiser;
 - **Refatorar a seleção** com preview em diff: nada muda no buffer até você confirmar (`a` aplica, `d` descarta), e proposta velha não sobrescreve edição nova;
 - **Completar sob demanda** no cursor (`Ctrl+Alt+Espaço`), também com preview — sem sugestão automática ao digitar;
-- **Chat** (`Ctrl+Alt+C`) com contexto escolhido por mensagem: nenhum, seleção, arquivo atual ou erro. Sem escolha, só a sua pergunta sai da máquina.
+- **Chatzinho** (`Alt+7` ou `Ctrl+Alt+C`): conversa com histórico em bolhas Você/IA, campo de entrada dedicado embaixo — `Enter` envia, `Ctrl+J` quebra linha, `[Enviar]` e o campo respondem ao clique —, resposta em streaming na bolha com indicador e `[Cancelar]`, contexto anexado visível antes de enviar (`Ctrl+T` ou clique alterna nenhum/seleção/arquivo/erro), `N` ou `[Nova conversa]` começa outra conversa na sua conta e `[Limpar]` limpa a tela. As ações acima viram mensagens na mesma conversa, mantendo preview/diff antes de aplicar qualquer código.
 
-A resposta chega em streaming no painel, pode ser cancelada (`x`) e tem timeout configurável; erro aparece como ele é (login inválido, sessão expirada, HTTP, rede, tempo esgotado) e o uso de tokens é mostrado quando o servidor informa. Em workspace não confiável, cada pedido pede confirmação explícita mostrando o que será enviado.
+A resposta chega em streaming na bolha da IA, pode ser cancelada (`x` ou `[Cancelar]`) e tem timeout configurável; erro aparece como ele é (login inválido, sessão expirada, HTTP, rede, tempo esgotado) e o uso de tokens é mostrado quando o servidor informa. Em workspace não confiável, cada pedido pede confirmação explícita mostrando o que será enviado.
 
 O endereço da instância é configurável na sua configuração (`~/.config/grandoj/grandoj.lua`) — configuração de projeto nunca liga IA, troca provedor nem faz login por você:
 
