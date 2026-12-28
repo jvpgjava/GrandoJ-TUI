@@ -54,6 +54,13 @@ function M.detect(root)
           info.kotlin = true
         end
         if content:find('multiplatform', 1, true) then info.kmp = true end
+        if content:find('application', 1, true) then
+          info.application = true
+        end
+        info.main_class = info.main_class
+          or content:match('mainClass%s*%.?%s*set%s*%(%s*"([^"]+)"')
+          or content:match('mainClass%s*=%s*"([^"]+)"')
+          or content:match("mainClass%s*=%s*'([^']+)'")
         if content:find('android', 1, true) then info.android = true end
         info.kotlin_version = info.kotlin_version
           or content:match('kotlin%("jvm"%)%s*version%s*"([^"]+)"')
@@ -134,6 +141,9 @@ function M.tasks(root)
     vim.list_extend(cmd, args)
     out[#out + 1] = { id = id, name = name, source = 'kotlin', root = root,
       kind = kind, cmd = cmd }
+  end
+  if info.application or info.main_class then
+    add('kotlin:run', 'Kotlin: run (Gradle application)', 'run', { 'run' })
   end
   add('kotlin:build', 'Kotlin: build (Gradle)', 'build', { 'build' })
   add('kotlin:test', 'Kotlin: test (Gradle)', 'test', { 'test' })

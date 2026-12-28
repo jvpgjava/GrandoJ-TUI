@@ -55,7 +55,8 @@ function M.refresh()
   end
   local mod = tasks()
   local list, errors, root = mod.discover()
-  local trust = require('grandoj.workspace.trust').status(root)
+  local trust_mod = require('grandoj.workspace.trust')
+  local trust = trust_mod.status_label(trust_mod.status(root))
   local lines = {}
   state.line_task = {}
   state.line_error = {}
@@ -223,6 +224,17 @@ end
 ---@return table line_task, table line_error (testes)
 function M.mappings()
   return state.line_task, state.line_error
+end
+
+--- Executar o arquivo atual como tarefa (mesma confiança).
+function M.run_current_file()
+  require('grandoj.ui.layout').focus_editor()
+  local task, err = tasks().current_file_task()
+  if not task then
+    require('grandoj.ui.layout').notify(tostring(err), vim.log.levels.WARN)
+    return nil, err
+  end
+  return run_and_refresh(task)
 end
 
 function M.teardown()
