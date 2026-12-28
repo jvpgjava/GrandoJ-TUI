@@ -30,7 +30,7 @@ O GrandoJ TUI é criado e mantido por **João Vitor Prestes Grando**, engenheiro
 ## O que ele faz hoje
 
 - **Atalhos do IntelliJ, Vim e híbrido** — três perfis sobre um registro de ações independente da tecla: salvar, desfazer, copiar/colar, duplicar e excluir linha, comentar, buscar, paleta de ações, pesquisa universal, declaração, referências, renomear com preview e correções rápidas. Troca de perfil sem reiniciar (`:GrandoJKeymap`), ajuda de atalhos e conflitos, remapeamento sem editar internos e mapeamento do usuário nunca sobrescrito.
-- **Layout de IDE no terminal** — explorador de projeto, abas de buffers, statusline própria, painel inferior com terminal, problemas, tarefas e painel Java, paleta flutuante de ações, temas escuro e claro originais com o verde da logo, tela de abertura `GJ_` e layout que se adapta de 80×24 a telas largas.
+- **Layout de IDE no terminal** — explorador de projeto, abas de buffers, statusline própria, painel inferior com terminal, problemas, tarefas, painel Java e painel Git, paleta flutuante de ações, temas escuro e claro originais com o verde da logo, tela de abertura `GJ_` e layout que se adapta de 80×24 a telas largas.
 - **Explorador com clique** — root do projeto por marcadores, gitignore respeitado, status Git por arquivo, clicar expande pastas e abre arquivos (teclado completo também), criar/renomear/mover/excluir com confirmação, atualização automática quando arquivos mudam, sessões e recentes salvos como dados.
 - **Pesquisa universal** — uma entrada só para arquivos por nome, conteúdo no projeto, ações, buffers abertos e recentes, agrupados e com preview; motor ripgrep quando presente e fallback interno quando não, substituir no projeto só com preview e confirmação por arquivo.
 - **LSP e Tree-sitter** — cliente sobre o `vim.lsp` upstream com registro extensível de servidores conhecidos por linguagem, ativação automática só quando o binário já existe na máquina, diagnóstico honesto com instrução de instalação quando falta e nenhum download automático. Declaração, referências, renomear multifile com preview, formatar, code actions, hover, assinatura, símbolos na pesquisa universal e diagnósticos no painel de problemas. Tree-sitter sob demanda quando há parser, sintaxe clássica como fallback declarado, pares automáticos e snippets do usuário.
@@ -40,6 +40,7 @@ O GrandoJ TUI é criado e mantido por **João Vitor Prestes Grando**, engenheiro
 - **Kotlin e KMP** — Gradle Kotlin DSL, source sets `commonMain`/`androidMain`/`iosMain`/`jvmMain` e testes correspondentes, classe↔teste, servidor Kotlin conhecido e tarefas Gradle por alvo.
 - **Demais linguagens** — Go, Python, Rust, C/C++, C#, PHP, Ruby e Scala com detecção de projeto, servidor conhecido, tarefas de build/teste e diagnóstico de ferramentas; HTML/CSS/SCSS/JSON/YAML com servidores conhecidos, formatação via prettier quando presente e validação de JSON/YAML com linha do erro.
 - **Todo tipo de arquivo de projeto** — `.properties`, `.env`, YAML de CI e docker-compose, `Dockerfile`, `Jenkinsfile`, TOML, INI, JSON/JSONC, XML, Gradle, Terraform, shell, Makefile/CMake, SQL, GraphQL, Proto, HTTP, Markdown/AsciiDoc e CSV são detectados com destaque e comentário no formato certo. Valores de `.env` nunca vão para log ou diagnóstico, e há máscara opcional para escondê-los na tela.
+- **Git integrado** — painel de versão (`Alt+9`) com status por branch (ahead/behind), staged/modificados/não rastreados/conflitos, diff por arquivo e por hunk com stage/unstage do hunk, descartar só com confirmação forte, commit com mensagem editável no editor e amend confirmado, log gráfico textual, branches locais e remotas com checkout honesto em árvore suja, stash com confirmação, blame e histórico do arquivo. Fetch/pull/push só por ação explícita — nunca ao abrir o projeto — com a credencial do seu Git (o GrandoJ não pede nem guarda senha) e force push somente com `--force-with-lease` confirmado. Hooks do projeto só rodam em workspace confiável.
 - **Segurança por padrão** — workspace nasce não confiável: abrir um repositório não executa código dele. Tarefa, script, plugin local ou servidor configurado pelo projeto só roda depois de aprovação explícita e revogável (`:GrandoJTrust`). Configuração inválida vira diagnóstico com fallback por campo, não editor quebrado.
 - **Leve para PC fraco** — módulos de linguagem carregam sob demanda: projeto sem aquela linguagem não carrega nem varre nada. Os números medidos estão em [Leveza medida](#leveza-medida).
 
@@ -99,6 +100,9 @@ Perfil IntelliJ (padrão). As sequências com vírgula são alternativas de term
 | Painel Java/Spring | `Ctrl+Alt+E` | `,e` |
 | Organizar imports (Java) | `Ctrl+Alt+O` | `,u` |
 | Componente/template/estilo (Angular) | `Ctrl+Alt+T` | `,m` |
+| Painel Git | `Alt+9` | `,G` |
+| Commit (Git) | `Ctrl+K` | `,v` |
+| Push / pull (Git) | `Ctrl+Shift+K` / `Ctrl+T` | `,V` / `,p` |
 | Painel Angular | `Ctrl+Alt+A` | `,A` |
 | Alternar classe e teste (Kotlin) | `Ctrl+Alt+K` | `,k` |
 
@@ -120,6 +124,7 @@ Nem toda combinação chega a todo terminal: terminais legados não distinguem v
 | `:GrandoJAngular [info\|routes\|related\|generate]` | Angular e TypeScript |
 | `:GrandoJKotlin [info\|goto-test]` | Kotlin e KMP |
 | `:GrandoJLang [info\|validate\|format]` | Demais linguagens; validar JSON/YAML; formatar com prettier |
+| `:GrandoJGit [panel\|commit\|amend\|fetch\|pull\|push [force]\|log\|blame\|history\|branch [nome]]` | Git integrado: painel, commit, remoto explícito, log, blame e histórico |
 | `:GrandoJActions` | Todas as ações registradas |
 
 ## Configuração
@@ -181,7 +186,6 @@ Sem backend obrigatório, conta, telemetria, Electron, navegador embarcado, serv
 
 O que ainda não existe, declarado sem maquiagem:
 
-- **Git integrado** além de status no explorador: stage, commit, diff, branch e conflitos dentro do editor.
 - **Depuração** com adaptadores por linguagem e painel de testes hierárquico.
 - **Plugins e temas de terceiros** com manifesto e permissões.
 - **Distribuição multiplataforma**: pacotes e instaladores, macOS e Windows validados, pipeline de CI do projeto.
@@ -190,7 +194,7 @@ O que ainda não existe, declarado sem maquiagem:
 
 ## Qualidade
 
-A suíte própria do GrandoJ cobre bootstrap e isolamento de diretórios, configuração e confiança de workspace, layout e temas, perfis de atalhos, explorador e clique, pesquisa universal, LSP com servidor de teste falando o protocolo de verdade, terminal e tarefas, Java/Spring, Angular/Kotlin e demais linguagens — dezenas de testes funcionais rodando sobre a infraestrutura de testes upstream, ao lado dos testes unitários e funcionais herdados da base. Defeito encontrado em sessão real de uso vira correção com captura de prova, não nota de rodapé.
+A suíte própria do GrandoJ cobre bootstrap e isolamento de diretórios, configuração e confiança de workspace, layout e temas, perfis de atalhos, explorador e clique, pesquisa universal, LSP com servidor de teste falando o protocolo de verdade, terminal e tarefas, Java/Spring, Angular/Kotlin e demais linguagens, Git integrado com repositório e remoto locais de teste — dezenas de testes funcionais rodando sobre a infraestrutura de testes upstream, ao lado dos testes unitários e funcionais herdados da base. Defeito encontrado em sessão real de uso vira correção com captura de prova, não nota de rodapé.
 
 ## Origem do código
 

@@ -156,7 +156,7 @@ end
 
 -- Painel inferior ---------------------------------------------------------
 
-local panels = { 'terminal', 'problemas', 'tarefas', 'java' }
+local panels = { 'terminal', 'problemas', 'tarefas', 'java', 'git' }
 local problemas_items = {}
 
 local function panel_buffer(panel)
@@ -180,6 +180,9 @@ local function panel_buffer(panel)
     end
     if panel == 'java' then
       require('grandoj.ui.java').attach(buf)
+    end
+    if panel == 'git' then
+      require('grandoj.ui.git').attach(buf)
     end
     if panel == 'problemas' then
       vim.keymap.set('n', '<CR>', function()
@@ -231,6 +234,12 @@ local function refresh_tarefas()
   end
 end
 
+local function refresh_git()
+  if valid_buf(state.bottom_bufs.git) then
+    require('grandoj.ui.git').refresh()
+  end
+end
+
 local function refresh_java()
   if valid_buf(state.bottom_bufs.java) then
     require('grandoj.ui.java').refresh()
@@ -265,6 +274,8 @@ function M.refresh_bottom()
     refresh_problemas()
   elseif state.bottom_panel == 'java' then
     refresh_java()
+  elseif state.bottom_panel == 'git' then
+    refresh_git()
   end
 end
 
@@ -294,7 +305,7 @@ bottom_winbar = function(active)
   return bar
 end
 
----@param panel string|nil terminal|problemas|tarefas|java
+---@param panel string|nil terminal|problemas|tarefas|java|git
 function M.open_bottom(panel)
   panel = panel or state.bottom_panel or 'terminal'
   if not vim.tbl_contains(panels, panel) then
@@ -325,6 +336,8 @@ function M.open_bottom(panel)
     refresh_tarefas()
   elseif panel == 'java' then
     refresh_java()
+  elseif panel == 'git' then
+    refresh_git()
   elseif panel == 'terminal'
       and vim.api.nvim_get_current_win() == state.bottom_win
       and vim.api.nvim_get_mode().mode:sub(1, 1) == 'n' then
@@ -571,6 +584,9 @@ function M.teardown()
   require('grandoj.ui.tasks').teardown()
   if package.loaded['grandoj.ui.java'] then
     require('grandoj.ui.java').teardown()
+  end
+  if package.loaded['grandoj.ui.git'] then
+    require('grandoj.ui.git').teardown()
   end
   require('grandoj.ui.terminal').teardown()
   M.close_ide()
