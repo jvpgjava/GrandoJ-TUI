@@ -481,11 +481,42 @@ function M.register_all()
   for _, item in ipairs(git_actions) do
     register({ id = item[1], description = item[2], context = 'workspace', callback = item[3] })
   end
-  register(unavailable('grandoj.debug.start', 'Iniciar depuração', 'dap', 'GJ13 (debug)'))
-  register(unavailable('grandoj.debug.breakpoint', 'Alternar breakpoint', 'dap', 'GJ13 (debug)'))
-  register(unavailable('grandoj.debug.step_over', 'Step over', 'dap', 'GJ13 (debug)'))
-  register(unavailable('grandoj.debug.step_into', 'Step into', 'dap', 'GJ13 (debug)'))
-  register(unavailable('grandoj.debug.step_out', 'Step out', 'dap', 'GJ13 (debug)'))
+  local debug_actions = {
+    { 'grandoj.debug.start', 'Iniciar ou continuar depuração (DAP)', function()
+      return require('grandoj.ui.debug').start_or_continue()
+    end },
+    { 'grandoj.debug.stop', 'Parar depuração', function()
+      local ok = require('grandoj.dap').disconnect()
+      require('grandoj.ui.debug').refresh()
+      return ok
+    end },
+    { 'grandoj.debug.pause', 'Pausar depuração', function()
+      return require('grandoj.dap').pause()
+    end },
+    { 'grandoj.debug.breakpoint', 'Alternar breakpoint na linha', function()
+      local active = require('grandoj.dap').toggle_breakpoint()
+      notify(active and 'breakpoint definido' or 'breakpoint removido')
+      return active
+    end },
+    { 'grandoj.debug.step_over', 'Step over (debug)', function()
+      return require('grandoj.dap').step_over()
+    end },
+    { 'grandoj.debug.step_into', 'Step into (debug)', function()
+      return require('grandoj.dap').step_into()
+    end },
+    { 'grandoj.debug.step_out', 'Step out (debug)', function()
+      return require('grandoj.dap').step_out()
+    end },
+    { 'grandoj.debug.panel', 'Painel de debug (stack, variáveis, console)', function()
+      return require('grandoj.ui.layout').open_bottom('debug')
+    end },
+    { 'grandoj.tests.panel', 'Painel de testes (suite e caso)', function()
+      return require('grandoj.ui.layout').open_bottom('testes')
+    end },
+  }
+  for _, item in ipairs(debug_actions) do
+    register({ id = item[1], description = item[2], context = 'editor', callback = item[3] })
+  end
 end
 
 return M

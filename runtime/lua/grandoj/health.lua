@@ -67,6 +67,9 @@ function M.report()
   for _, line in ipairs(require('grandoj.git').health_lines()) do
     lines[#lines + 1] = line
   end
+  for _, line in ipairs(require('grandoj.dap').health_lines()) do
+    lines[#lines + 1] = line
+  end
   lines[#lines + 1] = 'terminal integrado: shell ' .. require('grandoj.ui.terminal').shell()
     .. ', sessões ' .. #require('grandoj.ui.terminal').list()
   local ts_state, ts_lang = require('grandoj.editing').treesitter_status(0)
