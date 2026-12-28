@@ -12,7 +12,7 @@
   <img alt="Base Neovim v0.13.0" src="https://img.shields.io/badge/base-Neovim_v0.13.0-14532D?style=flat-square" />
   <img alt="C" src="https://img.shields.io/badge/n%C3%BAcleo-C-14532D?style=flat-square" />
   <img alt="Lua" src="https://img.shields.io/badge/extens%C3%B5es-Lua-14532D?style=flat-square" />
-  <img alt="Linux primeiro" src="https://img.shields.io/badge/Linux-primeiro-14532D?style=flat-square" />
+  <img alt="Linux, Windows e macOS" src="https://img.shields.io/badge/Linux%20%7C%20Windows%20%7C%20macOS-14532D?style=flat-square" />
 </p>
 
 ## Sobre
@@ -63,16 +63,18 @@ O orçamento é regressivo: o script de benchmark sai com erro se algum cenário
 
 Limites que seguram máquina fraca e repositório grande, todos configuráveis: arquivo acima de 2 MiB, 100 mil linhas ou linha acima de 10 mil bytes (minificado) abre sem destaque/Tree-sitter/LSP/pares automáticos, com aviso — edição, busca no buffer, undo e swap normais. Explorador lista até 2.000 entradas e declara o corte; busca de conteúdo para no limite de resultados (padrão 200) com timeout e cancelamento, sem guardar a saída inteira do ripgrep na memória. Nada é baixado ou instalado sem consentimento.
 
-## Instalação (Linux)
+## Instalação
 
-Os pacotes Linux trazem binário, runtime completo, página de manual, entrada de desktop e ícone — sem precisar de Neovim instalado e sem tocar na configuração dele. Confira sempre o checksum antes de instalar:
+Cada merge na `main` gera automaticamente uma versão nova: o GitHub Actions compila, testa e empacota em máquinas nativas de Linux, Windows e macOS e publica a [release mais recente](https://github.com/jvpgjava/GrandoJ-TUI/releases/latest) com os instaladores e o `SHA256SUMS`. Se qualquer build ou teste falhar, nada é publicado. Confira sempre o checksum antes de instalar. Os pacotes trazem binário e runtime completo — sem precisar de Neovim instalado e sem tocar na configuração dele.
+
+**Linux x86_64** — [tarball](https://github.com/jvpgjava/GrandoJ-TUI/releases/latest/download/grandoj-linux-x86_64.tar.gz) ou [.deb](https://github.com/jvpgjava/GrandoJ-TUI/releases/latest/download/grandoj-linux-amd64.deb) (Debian/Ubuntu):
 
 ```bash
 sha256sum -c SHA256SUMS
 
 # Tarball: instala em qualquer prefixo, sem sudo (padrão ~/.local)
-tar -xzf grandoj-0.1.0-dev-linux-x86_64.tar.gz
-./grandoj-0.1.0-dev-linux-x86_64/install.sh ~/.local
+tar -xzf grandoj-linux-x86_64.tar.gz
+./grandoj-linux-x86_64/install.sh ~/.local
 grandoj --version
 grandoj .
 
@@ -80,14 +82,24 @@ grandoj .
 ~/.local/share/grandoj/uninstall.sh ~/.local
 
 # Debian/Ubuntu: pacote .deb
-sudo dpkg -i grandoj_0.1.0~dev_amd64.deb
+sudo dpkg -i grandoj-linux-amd64.deb
 ```
 
-Instalar de novo por cima é seguro (idempotente) e serve como atualização manual: baixe o pacote novo, confira o checksum e instale; para voltar, instale o pacote anterior do mesmo jeito. Não há atualização automática silenciosa. Os artefatos são gerados de forma reproduzível por `scripts/grandoj/package.sh` e pelo pipeline Jenkins do projeto (`Jenkinsfile`: build, testes, pacote, checksum e smoke de instalação limpa, sem Docker). AppImage não é oferecido por enquanto: a ferramenta oficial não vem nas distribuições e o projeto não baixa nada por você.
+**Windows x86_64** — [zip](https://github.com/jvpgjava/GrandoJ-TUI/releases/latest/download/grandoj-windows-x86_64.zip): descompacte em qualquer pasta e rode `bin\grandoj.exe` no Windows Terminal ou PowerShell. Nada é escrito no registro. O WSL também funciona, com o pacote Linux acima.
 
-**macOS e Windows:** ainda não validados — não há pacote nem promessa de suporte nativo hoje. O caminho declarado no Windows é o WSL com o pacote Linux acima. O `Jenkinsfile` já declara os labels de agente `macos` e `windows` (desligados por padrão) para compilar e fazer smoke quando houver máquina real dessas plataformas; até lá, compilar em Linux não conta como suporte. Quem quiser experimentar no macOS pode compilar do código-fonte seguindo o [`BUILD.md`](BUILD.md), sabendo que terminal, clipboard e caminhos não foram testados lá.
+**macOS Apple Silicon** — [tarball](https://github.com/jvpgjava/GrandoJ-TUI/releases/latest/download/grandoj-macos-arm64.tar.gz):
 
-A versão tem fonte única no arquivo [`VERSION`](VERSION): binário, camada Lua, pacotes e [`CHANGELOG.md`](CHANGELOG.md) leem ou conferem o mesmo valor, e o `--version` mostra também a base Neovim.
+```bash
+tar -xzf grandoj-macos-arm64.tar.gz
+./grandoj-macos-arm64/install.sh ~/.local
+grandoj --version
+```
+
+O binário macOS ainda não é assinado/notarizado: na primeira execução o Gatekeeper pode pedir confirmação em Ajustes do Sistema → Privacidade e Segurança.
+
+Instalar de novo por cima é seguro (idempotente) e serve como atualização manual: baixe o pacote novo, confira o checksum e instale; para voltar, instale o pacote anterior do mesmo jeito. Não há atualização automática silenciosa. Os pacotes Linux são gerados de forma reproduzível por `scripts/grandoj/package.sh`; o pipeline Jenkins do projeto (`Jenkinsfile`) valida build, testes, pacote e smoke de instalação limpa no Linux e arquiva o artefato dele, enquanto a publicação multiplataforma é do GitHub Actions (`.github/workflows/release.yml`). AppImage não é oferecido por enquanto: a ferramenta oficial não vem nas distribuições e o projeto não baixa nada por você.
+
+A versão tem fonte única no arquivo [`VERSION`](VERSION): binário, camada Lua, pacotes e [`CHANGELOG.md`](CHANGELOG.md) leem ou conferem o mesmo valor, e a tag de cada release acrescenta o número sequencial da publicação (ex. `v0.1.0-dev.42`). O `--version` mostra também a base Neovim.
 
 ## Como compilar e rodar
 
@@ -220,7 +232,7 @@ O núcleo é o do Neovim em C, com TUI, API `vim.*`, buffers, macros, undo/redo 
 
 Dois princípios atravessam o desenho. **Baixo consumo medido:** recurso pesado só carrega quando é usado, e os números de startup e memória são acompanhados como orçamento, não como curiosidade. **Segurança desde a fundação:** abrir um repositório não executa código dele; um editor executa código por design, e aqui isso é decisão explícita do usuário, revogável a qualquer momento.
 
-Sem backend obrigatório, conta, telemetria, Electron, navegador embarcado, servidor web ou JVM para a interface. Linux primeiro; macOS e Windows nativo são caminho planejado, ainda não validados.
+Sem backend obrigatório, conta, telemetria, Electron, navegador embarcado, servidor web ou JVM para a interface. Linux, Windows e macOS com instalador a cada merge, gerado e testado em máquina nativa de cada sistema.
 
 ## Limitações e próximos passos
 
@@ -228,7 +240,7 @@ O que ainda não existe, declarado sem maquiagem:
 
 - **Ecossistema de plugins** ainda pequeno: manifesto, permissões declaradas, SHA-256 conferido a cada carga e rollback existem, mas plugin continua sendo código Lua com acesso local total — permissões são contrato e transparência, não sandbox.
 - **Servidor de linguagem que só lê** (pyright, clangd e afins) pode iniciar sem confiança quando o binário já existe no PATH: ele lê os arquivos do projeto para diagnosticar, como em qualquer editor. Quem importa, constrói ou carrega código do projeto exige confiança, e download de schema JSON/YAML fica desligado.
-- **Distribuição**: tarball e `.deb` Linux existem e são testados instalando e removendo de verdade; macOS e Windows nativo seguem não validados (no Windows, o caminho declarado é WSL com o pacote Linux), sem AppImage, sem assinatura de pacote e sem atualização automática — atualização é manual, com checksum conferido.
+- **Distribuição**: cada merge publica instaladores Linux (tarball e `.deb`, testados instalando e removendo de verdade), Windows (zip) e macOS (tarball), compilados e com smoke test em máquina nativa de cada sistema. Ainda sem AppImage, sem assinatura/notarização de pacote e sem atualização automática — atualização é manual, com checksum conferido. Windows e macOS são o caminho mais novo: a prova contínua é a automação verde a cada merge, e uso real nessas plataformas ainda está amadurecendo.
 - Servidores de linguagem e parsers Tree-sitter além dos embarcados dependem do que você instalar — o editor diagnostica e instrui, nunca baixa sozinho. Alvos iOS de KMP compilam só em macOS com Xcode.
 - Reconhecimentos textuais (endpoints Spring, rotas Angular) têm limite declarado: constantes e montagens em runtime quem resolve é o servidor da linguagem.
 

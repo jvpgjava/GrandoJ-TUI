@@ -1,6 +1,9 @@
 // Pipeline do GrandoJ TUI: build, testes, pacote Linux com checksum e
 // smoke de instalacao limpa. Sem Docker e sem segredo embutido: este
-// pipeline nao assina nem publica nada, so gera e arquiva artefatos.
+// pipeline valida e arquiva o artefato Linux; quem publica a release
+// multiplataforma (Linux, Windows, macOS) a cada merge na main e o
+// GitHub Actions (.github/workflows/release.yml). Sem publicacao
+// duplicada: aqui nao se cria release nem tag.
 // Credencial de assinatura/publicacao, quando existir, entra pelo
 // cofre do Jenkins (credentials binding), nunca neste arquivo.
 //
