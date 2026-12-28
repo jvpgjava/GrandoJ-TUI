@@ -62,7 +62,7 @@ local function hl(group, opts)
   vim.api.nvim_set_hl(0, group, opts)
 end
 
----@param variant 'dark'|'light'
+---@param variant string dark|light|variante registrada
 function M.apply(variant)
   local p = M.palettes[variant] or M.palettes.dark
   -- Sem limpar colors_name, trocar 'background' recarrega o tema
@@ -73,7 +73,8 @@ function M.apply(variant)
   if vim.fn.exists('syntax_on') == 1 then
     vim.cmd('syntax reset')
   end
-  vim.g.colors_name = variant == 'light' and 'grandoj-light' or 'grandoj'
+  vim.g.colors_name = variant == 'light' and 'grandoj-light'
+    or (M.palettes[variant] and variant ~= 'dark' and ('grandoj-' .. variant) or 'grandoj')
 
   hl('Normal', { fg = p.fg, bg = p.bg, ctermfg = p.cterm.fg, ctermbg = p.cterm.bg })
   hl('NormalNC', { fg = p.fg, bg = p.bg, ctermfg = p.cterm.fg, ctermbg = p.cterm.bg })
@@ -212,6 +213,63 @@ function M.contrast(a, b)
     la, lb = lb, la
   end
   return (la + 0.05) / (lb + 0.05)
+end
+
+--- Registra variante de tema vinda de plugin/usuário: cores são
+--- dados validados, contraste texto/fundo mínimo WCAG AA.
+---@param name string
+---@param colors table parcial sobre dark/light
+---@return boolean ok, string|nil err
+function M.register_variant(name, colors)
+  if type(name) ~= 'string' or not name:match('^[%w][%w%._%-]*$')
+      or name == 'dark' or name == 'light' then
+    return false, 'nome de tema inválido ou reservado'
+  end
+  if type(colors) ~= 'table' then
+    return false, 'cores do tema devem ser uma tabela de dados'
+  end
+  local base = colors.background == 'light' and M.palettes.light or M.palettes.dark
+  local palette = vim.deepcopy(base)
+  for key, value in pairs(colors) do
+    if key == 'background' then
+      if value ~= 'dark' and value ~= 'light' then
+        return false, 'background deve ser dark ou light'
+      end
+      palette.background = value
+    elseif key == 'cterm' then
+      if type(value) == 'table' then
+        for ck, cv in pairs(value) do
+          if palette.cterm[ck] ~= nil and type(cv) == 'number'
+              and cv % 1 == 0 and cv >= 0 and cv <= 255 then
+            palette.cterm[ck] = cv
+          end
+        end
+      end
+    elseif palette[key] ~= nil then
+      if type(value) ~= 'string' or not value:match('^#%x%x%x%x%x%x$') then
+        return false, 'cor inválida para ' .. key .. ': ' .. tostring(value)
+      end
+      palette[key] = value
+    else
+      return false, 'chave de tema desconhecida: ' .. tostring(key)
+    end
+  end
+  if M.contrast(palette.fg, palette.bg) < 4.5 then
+    return false, ('contraste texto/fundo %.2f abaixo de 4.5 (WCAG AA)')
+      :format(M.contrast(palette.fg, palette.bg))
+  end
+  M.palettes[name] = palette
+  return true
+end
+
+---@return string[] variantes registradas
+function M.variants()
+  local out = {}
+  for name in pairs(M.palettes) do
+    out[#out + 1] = name
+  end
+  table.sort(out)
+  return out
 end
 
 return M
