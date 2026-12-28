@@ -119,6 +119,20 @@ describe('GrandoJ chrome visual estilo IDE', function()
     eq(true, lite_on.ui_toolbar)
   end)
 
+  it('fundo transparente segue o terminal sem perder acento', function()
+    local cfg = lua([[
+      return require('grandoj.config').validate(
+        { transparent_background = true })]])
+    eq(true, cfg.transparent_background)
+    lua([[require('grandoj.ui.theme').apply('dark', { transparent = true })]])
+    eq(true, lua([[return vim.api.nvim_get_hl(0, { name = 'Normal' }).bg == nil]]))
+    eq(true, lua([[return vim.api.nvim_get_hl(0, { name = 'GrandoJPanel' }).bg == nil]]))
+    eq(true, lua([[return vim.api.nvim_get_hl(0,
+      { name = 'GrandoJTabActive' }).bg ~= nil]]))
+    lua([[require('grandoj.ui.theme').apply('dark', { transparent = false })]])
+    eq(true, lua([[return vim.api.nvim_get_hl(0, { name = 'Normal' }).bg ~= nil]]))
+  end)
+
   it('contraste AA das superficies novas nos dois temas', function()
     local ratios = lua([[
       local theme = require('grandoj.ui.theme')

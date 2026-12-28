@@ -16,6 +16,9 @@ M.defaults = {
   ui_toolbar = true,
   ui_toolwindow_bar = true,
   ui_breadcrumbs = true,
+  -- Fundo transparente: editor e painéis seguem o fundo do
+  -- terminal (transparência/blur dele, se houver).
+  transparent_background = false,
   sidebar_width = 30,
   bottom_height = 10,
   layout_restore = true,
@@ -62,6 +65,7 @@ local schema = {
   ui_toolbar = { type = 'boolean' },
   ui_toolwindow_bar = { type = 'boolean' },
   ui_breadcrumbs = { type = 'boolean' },
+  transparent_background = { type = 'boolean' },
   sidebar_width = { type = 'number', integer = true, min = 16, max = 48 },
   bottom_height = { type = 'number', integer = true, min = 4, max = 20 },
   layout_restore = { type = 'boolean' },
