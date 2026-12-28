@@ -233,7 +233,12 @@ function M.strip_activate(id)
     local panel = ({ git = 'git', rodar = 'tarefas', debug = 'debug',
       problemas = 'problemas', terminal = 'terminal',
       testes = 'testes', ia = 'ia' })[id]
-    if panel then
+    if panel == 'ia'
+        and not (valid_win(state.bottom_win)
+          and state.bottom_panel == 'ia') then
+      -- entrar na IA sem sessão pede login direto, sem apertar L
+      require('grandoj.ui.ai').open()
+    elseif panel then
       M.toggle_bottom(panel)
     end
   end
@@ -601,7 +606,9 @@ end
 ---@param code integer 920001.. na ordem de panels
 function M.bottom_click(code)
   local panel = panels[code - 920000]
-  if panel then
+  if panel == 'ia' then
+    require('grandoj.ui.ai').open()
+  elseif panel then
     M.open_bottom(panel)
   end
 end

@@ -305,12 +305,12 @@ local function create_commands()
     local ai = require('grandoj.ai')
     local sub = cmd.fargs[1] or 'panel'
     if sub == 'panel' then
-      require('grandoj.ui.layout').open_bottom('ia')
+      require('grandoj.ui.ai').open()
     elseif sub == 'enable' then
       local ok, err = ai.set_enabled(true)
       echo(ok and 'IA ligada nesta sessão'
         or tostring(err), ok and nil or 'WarningMsg')
-      require('grandoj.ui.layout').open_bottom('ia')
+      require('grandoj.ui.ai').open()
     elseif sub == 'disable' then
       local ok, err = ai.set_enabled(false)
       echo(ok and 'IA desligada' or tostring(err),
@@ -328,8 +328,10 @@ local function create_commands()
     elseif sub == 'complete' then
       require('grandoj.ui.ai').run('complete')
     elseif sub == 'chat' then
-      require('grandoj.ui.layout').open_bottom('ia')
-      require('grandoj.ui.ai').chat_prompt()
+      local _, login_pedido = require('grandoj.ui.ai').open()
+      if not login_pedido then
+        require('grandoj.ui.ai').chat_prompt()
+      end
     elseif sub == 'login' then
       require('grandoj.ui.layout').open_bottom('ia')
       require('grandoj.ui.ai').login_prompt()

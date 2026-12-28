@@ -138,6 +138,70 @@ describe('grandoj ia creatingj', function()
     eq(false, out.logged_after)
   end)
 
+  it('clicar na IA pede login direto; cancelar não chama, logado não repete', function()
+    local out = lua([[
+      local server = start_fake()
+      local ai = setup(server)
+      local layout = require('grandoj.ui.layout')
+      local prompts, answers = {}, { false, 'joao@creatingj.dev', false }
+      vim.ui.input = function(opts, cb)
+        prompts[#prompts + 1] = opts.prompt
+        local answer = table.remove(answers, 1)
+        cb(answer or nil)
+      end
+      vim.fn.inputsecret = function(prompt)
+        prompts[#prompts + 1] = prompt
+        return 'senha-falsa'
+      end
+      local function panel_text()
+        local buf = vim.api.nvim_get_current_buf()
+        return table.concat(
+          vim.api.nvim_buf_get_lines(buf, 0, -1, false), '\n')
+      end
+      -- clique no botão da IA sem sessão: login pedido na hora
+      layout.strip_activate('ia')
+      local after_cancel = {
+        prompts = #prompts, first = prompts[1],
+        count = read_state(server).count,
+        logged_in = ai.status().logged_in,
+        cancelled = panel_text():find('login cancelado', 1, true) ~= nil,
+      }
+      -- aba inferior da IA: pede de novo e o login entra
+      layout.bottom_click(920008)
+      local after_login = {
+        prompts = #prompts, secret = prompts[3],
+        logged_in = ai.status().logged_in,
+        count = read_state(server).count,
+      }
+      -- logado: fechar e reabrir pelo botão não pede login
+      layout.strip_activate('ia')
+      layout.strip_activate('ia')
+      local prompts_logged = #prompts
+      -- logout: entrar de novo volta a exigir login
+      require('grandoj.ui.ai').logout()
+      layout.strip_activate('ia')
+      layout.strip_activate('ia')
+      return {
+        after_cancel = after_cancel, after_login = after_login,
+        prompts_logged = prompts_logged,
+        prompts_after_logout = #prompts,
+        logged_final = ai.status().logged_in,
+      }
+    ]])
+    eq(1, out.after_cancel.prompts)
+    eq('Email CreatingJ: ', out.after_cancel.first)
+    eq(0, out.after_cancel.count)
+    eq(false, out.after_cancel.logged_in)
+    eq(true, out.after_cancel.cancelled)
+    eq(3, out.after_login.prompts)
+    eq('Senha CreatingJ: ', out.after_login.secret)
+    eq(true, out.after_login.logged_in)
+    eq(true, out.after_login.count >= 1)
+    eq(3, out.prompts_logged)
+    eq(4, out.prompts_after_logout)
+    eq(false, out.logged_final)
+  end)
+
   it('sessão expirada é recusada sem chamar a rede', function()
     local out = lua([[
       local server = start_fake()
