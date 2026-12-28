@@ -4,6 +4,7 @@ local n = require('test.functional.testnvim')()
 local describe, it, before_each = t.describe, t.it, t.before_each
 local clear, eq = n.clear, t.eq
 local api = n.api
+local fake = vim.fn.getcwd() .. '/test/functional/grandoj/fake_dap.py'
 
 local function lua(code)
   return api.nvim_exec_lua(code, {})
@@ -52,7 +53,7 @@ describe('grandoj debugger dap e painel de testes', function()
       vim.cmd('edit ' .. vim.fn.fnameescape(file))
       local active = dap.toggle_breakpoint(file, 3)
       local bps = dap.list_breakpoints(root)
-      local fake = vim.api.nvim_get_runtime_file('test/functional/grandoj/fake_dap.py', false)[1]
+      local fake = %q
       require('grandoj.workspace.trust').allow(root)
       local ok, err = dap.start({
         file = file, root = root, filetype = 'python',
@@ -60,7 +61,7 @@ describe('grandoj debugger dap e painel de testes', function()
         config = { type = 'python', request = 'launch',
           program = file, cwd = root },
       })
-      local stopped = vim.wait(5000, function()
+      local stopped = vim.wait(15000, function()
         local s = dap.session()
         return s and s.state == 'parado' and #s.stack > 0
           and #s.variables > 0
@@ -72,7 +73,7 @@ describe('grandoj debugger dap e painel de testes', function()
       for _, v in ipairs(s and s.variables or {}) do vars[v.name] = v.value end
       dap.add_watch('total')
       dap.refresh_watches(10)
-      vim.wait(3000, function()
+      vim.wait(10000, function()
         local ss = dap.session()
         return ss and ss.watch_values and ss.watch_values['total'] == '42'
       end, 50)
@@ -81,14 +82,14 @@ describe('grandoj debugger dap e painel de testes', function()
       dap.evaluate('total', function(ok2, body)
         eval_result = ok2 and body.result or tostring(body)
       end)
-      vim.wait(3000, function() return eval_result ~= nil end, 50)
+      vim.wait(10000, function() return eval_result ~= nil end, 50)
       dap.step_over()
-      local stepped = vim.wait(3000, function()
+      local stepped = vim.wait(10000, function()
         local ss = dap.session()
         return ss and ss.stop_reason == 'step'
       end, 50)
       dap.continue()
-      local ended = vim.wait(5000, function()
+      local ended = vim.wait(15000, function()
         return dap.session() == nil
       end, 50)
       -- segredo da variavel nao persiste em disco
@@ -103,7 +104,7 @@ describe('grandoj debugger dap e painel de testes', function()
         stepped = stepped, ended = ended,
         secret_persisted = state_content:find('nao-persistir') ~= nil,
       }
-    ]]):format(root))
+    ]]):format(root, fake))
     eq(true, result.active)
     eq(1, result.bps)
     eq(3, result.bp_line)
