@@ -282,6 +282,43 @@ local function create_commands()
       return { 'panel', 'commit', 'amend', 'fetch', 'pull', 'push',
         'log', 'blame', 'history', 'branch' }
     end })
+
+  vim.api.nvim_create_user_command('GrandoJDebug', function(cmd)
+    local sub = cmd.fargs[1] or 'panel'
+    local dap = require('grandoj.dap')
+    local ui = require('grandoj.ui.debug')
+    if sub == 'panel' then
+      require('grandoj.ui.layout').open_bottom('debug')
+    elseif sub == 'start' or sub == 'continue' then
+      ui.start_or_continue()
+    elseif sub == 'stop' then
+      dap.disconnect()
+      ui.refresh()
+    elseif sub == 'pause' then dap.pause()
+    elseif sub == 'step-over' then dap.step_over()
+    elseif sub == 'step-into' then dap.step_into()
+    elseif sub == 'step-out' then dap.step_out()
+    elseif sub == 'breakpoint' then
+      local active = dap.toggle_breakpoint()
+      echo(active and 'breakpoint definido' or 'breakpoint removido')
+      ui.refresh()
+    elseif sub == 'watch' and cmd.fargs[2] then
+      dap.add_watch(table.concat(cmd.fargs, ' ', 2))
+      require('grandoj.ui.layout').open_bottom('debug')
+    elseif sub == 'eval' and cmd.fargs[2] then
+      dap.evaluate(table.concat(cmd.fargs, ' ', 2))
+    else
+      echo('Uso: :GrandoJDebug [panel|start|continue|stop|pause|step-over|'
+        .. 'step-into|step-out|breakpoint|watch <expr>|eval <expr>]', 'ErrorMsg')
+    end
+  end, { nargs = '*', desc = 'Depuração DAP do GrandoJ',
+    complete = function()
+      return { 'panel', 'start', 'continue', 'stop', 'pause', 'step-over',
+        'step-into', 'step-out', 'breakpoint', 'watch', 'eval' }
+    end })
+  vim.api.nvim_create_user_command('GrandoJTests', function()
+    require('grandoj.ui.layout').open_bottom('testes')
+  end, { desc = 'Painel de testes do GrandoJ' })
   vim.api.nvim_create_user_command('GrandoJJava', function(cmd)
     -- módulo Java só carrega quando o comando é usado (GJ10)
     local java = require('grandoj.java')
@@ -473,10 +510,12 @@ function M.setup(opts)
   require('grandoj.editing').setup(config)
   require('grandoj.tasks').setup(config)
   require('grandoj.ui.terminal').setup(config)
+  require('grandoj.dap').setup()
   return state
 end
 
 function M.teardown()
+  require('grandoj.dap').teardown()
   require('grandoj.tasks').teardown()
   require('grandoj.editing').teardown()
   require('grandoj.lsp').teardown()
@@ -484,7 +523,7 @@ function M.teardown()
   require('grandoj.keymaps').teardown()
   require('grandoj.ui').teardown()
   pcall(vim.api.nvim_del_augroup_by_name, 'grandoj_core')
-  for _, cmd in ipairs({ 'GrandoJHealth', 'GrandoJActions', 'GrandoJTrust', 'GrandoJLsp', 'GrandoJJava', 'GrandoJAngular', 'GrandoJKotlin', 'GrandoJLang', 'GrandoJGit' }) do
+  for _, cmd in ipairs({ 'GrandoJHealth', 'GrandoJActions', 'GrandoJTrust', 'GrandoJLsp', 'GrandoJJava', 'GrandoJAngular', 'GrandoJKotlin', 'GrandoJLang', 'GrandoJGit', 'GrandoJDebug', 'GrandoJTests' }) do
     pcall(vim.api.nvim_del_user_command, cmd)
   end
   require('grandoj.core.actions').clear()

@@ -156,7 +156,7 @@ end
 
 -- Painel inferior ---------------------------------------------------------
 
-local panels = { 'terminal', 'problemas', 'tarefas', 'java', 'git' }
+local panels = { 'terminal', 'problemas', 'tarefas', 'java', 'git', 'debug', 'testes' }
 local problemas_items = {}
 
 local function panel_buffer(panel)
@@ -183,6 +183,12 @@ local function panel_buffer(panel)
     end
     if panel == 'git' then
       require('grandoj.ui.git').attach(buf)
+    end
+    if panel == 'debug' then
+      require('grandoj.ui.debug').attach(buf)
+    end
+    if panel == 'testes' then
+      require('grandoj.ui.tests').attach(buf)
     end
     if panel == 'problemas' then
       vim.keymap.set('n', '<CR>', function()
@@ -234,6 +240,18 @@ local function refresh_tarefas()
   end
 end
 
+local function refresh_debug()
+  if valid_buf(state.bottom_bufs.debug) then
+    require('grandoj.ui.debug').refresh()
+  end
+end
+
+local function refresh_testes()
+  if valid_buf(state.bottom_bufs.testes) then
+    require('grandoj.ui.tests').refresh()
+  end
+end
+
 local function refresh_git()
   if valid_buf(state.bottom_bufs.git) then
     require('grandoj.ui.git').refresh()
@@ -276,6 +294,10 @@ function M.refresh_bottom()
     refresh_java()
   elseif state.bottom_panel == 'git' then
     refresh_git()
+  elseif state.bottom_panel == 'debug' then
+    refresh_debug()
+  elseif state.bottom_panel == 'testes' then
+    refresh_testes()
   end
 end
 
@@ -305,7 +327,7 @@ bottom_winbar = function(active)
   return bar
 end
 
----@param panel string|nil terminal|problemas|tarefas|java|git
+---@param panel string|nil terminal|problemas|tarefas|java|git|debug|testes
 function M.open_bottom(panel)
   panel = panel or state.bottom_panel or 'terminal'
   if not vim.tbl_contains(panels, panel) then
@@ -338,6 +360,10 @@ function M.open_bottom(panel)
     refresh_java()
   elseif panel == 'git' then
     refresh_git()
+  elseif panel == 'debug' then
+    refresh_debug()
+  elseif panel == 'testes' then
+    refresh_testes()
   elseif panel == 'terminal'
       and vim.api.nvim_get_current_win() == state.bottom_win
       and vim.api.nvim_get_mode().mode:sub(1, 1) == 'n' then
@@ -587,6 +613,12 @@ function M.teardown()
   end
   if package.loaded['grandoj.ui.git'] then
     require('grandoj.ui.git').teardown()
+  end
+  if package.loaded['grandoj.ui.debug'] then
+    require('grandoj.ui.debug').teardown()
+  end
+  if package.loaded['grandoj.ui.tests'] then
+    require('grandoj.ui.tests').teardown()
   end
   require('grandoj.ui.terminal').teardown()
   M.close_ide()
