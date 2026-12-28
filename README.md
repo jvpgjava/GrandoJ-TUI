@@ -14,7 +14,7 @@
   <img alt="Linux, Windows e macOS" src="https://img.shields.io/badge/Linux%20%7C%20Windows%20%7C%20macOS-14532D?style=flat-square" />
   <img alt="Qualquer linguagem, qualquer projeto" src="https://img.shields.io/badge/qualquer_linguagem-qualquer_projeto-14532D?style=flat-square" />
   <img alt="Base Neovim v0.13.0" src="https://img.shields.io/badge/base-Neovim_v0.13.0-14532D?style=flat-square" />
-  <a href="LICENSE.txt"><img alt="Licenças" src="https://img.shields.io/badge/licen%C3%A7as-LICENSE.txt-14532D?style=flat-square" /></a>
+  <a href="LICENSE"><img alt="Licença Apache-2.0" src="https://img.shields.io/badge/licen%C3%A7a-Apache--2.0-14532D?style=flat-square" /></a>
 </p>
 
 <p align="center">
@@ -328,18 +328,17 @@ O `--version` mostra as duas versões: `GrandoJ TUI 0.1.0-dev` e a base `NVIM v0
 
 O GrandoJ TUI parte de um snapshot do código-fonte do [Neovim](https://github.com/neovim/neovim) na versão estável **v0.13.0** (commit upstream `16d7f0183c8213197910de9c444f7e918d30cf30`), importado sem o histórico de commits do projeto original. O código dessa base é de autoria do projeto Neovim e de seus contribuidores, sob as licenças em [`LICENSE.txt`](LICENSE.txt), preservadas integralmente; os commits de importação estarem no nome do mantenedor deste repositório não transfere essa autoria. Arquivos que a importação não pôde carregar (binários e encodings legados) são conhecidos e declarados, sem exclusão silenciosa.
 
-## Licenças
+## Licença
 
-As licenças e notices da base Neovim estão em [`LICENSE.txt`](LICENSE.txt) e valem para o código herdado. O código próprio do GrandoJ segue o mesmo regime de licenciamento do repositório.
+O GrandoJ é software livre e aberto. As partes originais do projeto — a camada IDE, os temas, os scripts e a documentação — são de **João Vitor Prestes Grando** e estão sob a **[Apache License 2.0](LICENSE)**: use, copie, modifique, personalize e distribua, inclusive comercialmente, mantendo os avisos de copyright. A base herdada do Neovim segue as licenças dela em [`LICENSE.txt`](LICENSE.txt), preservadas integralmente. O mapa do que é original e do que é herdado está no [`NOTICE`](NOTICE).
+
+O código é livre; a identidade é do projeto. O nome **GrandoJ**, o slogan e a logo são marca do autor — fork e versão modificada são bem-vindos, com nome e logo próprios, sem se passar pelo projeto oficial ([`TRADEMARK.md`](TRADEMARK.md)).
 
 ## Como contribuir
 
-Issues e pull requests são bem-vindos. Para contribuir com código:
+O GrandoJ é feito para ser modificado, personalizado e receber coisas novas — inclusive as suas. Correção de bug, tema, atalho, suporte a uma linguagem, ideia nova: issues e pull requests são bem-vindos, sem burocracia e sem CLA; sua contribuição entra sob a mesma Apache-2.0, com a sua autoria no commit.
 
-1. Compile e rode os testes da área que você tocar (a suíte do GrandoJ fica em `test/functional/grandoj/`).
-2. Commits pequenos, no padrão Conventional Commits em português.
-3. Feature nova precisa de teste e de estado honesto: o que não funciona fica declarado, não escondido.
-4. Leveza e segurança são requisitos: nada de download automático, nada executando código de projeto sem confiança, módulo pesado carregando sob demanda.
+O caminho completo — ambiente, testes, padrão de commits e os princípios que a revisão cobra (tudo no terminal, leve para PC fraco, qualquer linguagem, segurança por padrão, estado honesto) — está no [`CONTRIBUTING.md`](CONTRIBUTING.md). Comece por uma issue se a mudança for grande; se for pequena, abra o PR direto.
 
 ---
 
