@@ -194,18 +194,108 @@ function M.register_all()
       function() return require('grandoj.ui.search').replace_prompt() end },
     { 'grandoj.code.declaration', 'Ir para a declaração (LSP ou gd nativo)', function()
       if lsp_client() then
-        vim.lsp.buf.definition()
-      else
-        feed('gd')
+        return require('grandoj.lsp').declaration() ~= nil
       end
+      feed('gd')
       return true
     end },
-    { 'grandoj.code.quickfix', 'Correcoes rapidas (code action ou diagnóstico)', function()
-      if lsp_client() then
-        vim.lsp.buf.code_action()
-      else
-        vim.diagnostic.open_float()
+    { 'grandoj.code.references', 'Encontrar referências (LSP)', function()
+      if not lsp_client() then
+        return notify('sem servidor LSP neste buffer: veja :GrandoJHealth')
       end
+      return #require('grandoj.lsp').references()
+    end },
+    { 'grandoj.code.rename', 'Renomear símbolo com preview (LSP)', function()
+      if not lsp_client() then
+        return notify('sem servidor LSP neste buffer: veja :GrandoJHealth')
+      end
+      vim.ui.input({ prompt = 'Novo nome: ', default = vim.fn.expand('<cword>') }, function(new_name)
+        if not new_name or new_name == '' then
+          return
+        end
+        local lsp = require('grandoj.lsp')
+        local edit, summary = lsp.rename_preview(new_name)
+        if not edit then
+          notify('servidor não retornou edição de rename', vim.log.levels.WARN)
+          return
+        end
+        local choice = vim.fn.confirm(
+          ('Renomear para %s?\n%d edição(ões) em %d arquivo(s):\n%s'):format(
+            new_name, summary.edits, summary.files, table.concat(summary.lines, '\n')),
+          '&Aplicar\n&Cancelar', 2)
+        if choice == 1 then
+          lsp.apply_edit(edit)
+        end
+      end)
+      return 'aguardando novo nome'
+    end },
+    { 'grandoj.code.hover', 'Documentação do símbolo (LSP)', function()
+      if not lsp_client() then
+        return notify('sem servidor LSP neste buffer: veja :GrandoJHealth')
+      end
+      vim.lsp.buf.hover()
+      return true
+    end },
+    { 'grandoj.code.signature', 'Assinatura da chamada (LSP)', function()
+      if not lsp_client() then
+        return notify('sem servidor LSP neste buffer: veja :GrandoJHealth')
+      end
+      vim.lsp.buf.signature_help()
+      return true
+    end },
+    { 'grandoj.code.complete', 'Completar código (LSP, aceite explícito)', function()
+      if not lsp_client() then
+        return notify('sem servidor LSP neste buffer: veja :GrandoJHealth')
+      end
+      vim.lsp.completion.get()
+      return true
+    end },
+    { 'grandoj.code.symbols', 'Símbolos do documento e do projeto (LSP)', function()
+      return require('grandoj.ui.search').open('symbols')
+    end },
+    { 'grandoj.code.problems', 'Problemas do projeto (diagnósticos)', function()
+      return require('grandoj.ui.layout').open_bottom('problemas')
+    end },
+    { 'grandoj.code.next_problem', 'Próximo problema', function()
+      vim.diagnostic.jump({ count = 1, float = true })
+      return true
+    end },
+    { 'grandoj.code.prev_problem', 'Problema anterior', function()
+      vim.diagnostic.jump({ count = -1, float = true })
+      return true
+    end },
+    { 'grandoj.lsp.restart', 'Reiniciar servidor LSP do buffer', function()
+      return require('grandoj.lsp').restart()
+    end },
+    { 'grandoj.editing.snippet', 'Expandir snippet do usuário', function()
+      return require('grandoj.editing').expand_snippet()
+    end },
+    { 'grandoj.editing.select_parent', 'Selecionar bloco estrutural (Tree-sitter)', function()
+      return require('grandoj.editing').select_parent()
+    end },
+    { 'grandoj.env.mask', 'Alternar máscara de valores do .env', function()
+      local buf = vim.api.nvim_get_current_buf()
+      vim.b[buf].grandoj_env_masked = not vim.b[buf].grandoj_env_masked
+      return require('grandoj.filetypes').mask_env(buf, vim.b[buf].grandoj_env_masked)
+    end },
+    { 'grandoj.code.quickfix', 'Correções rápidas (code action ou diagnóstico)', function()
+      if lsp_client() then
+        local lsp = require('grandoj.lsp')
+        local actions = lsp.code_actions()
+        if #actions == 0 then
+          return notify('nenhuma correção rápida disponível aqui')
+        end
+        vim.ui.select(actions, {
+          prompt = 'Correção rápida:',
+          format_item = function(action) return action.title end,
+        }, function(action)
+          if action then
+            lsp.apply_code_action(action)
+          end
+        end)
+        return #actions
+      end
+      vim.diagnostic.open_float()
       return true
     end },
     { 'grandoj.code.format', 'Formatar (LSP ou indentação nativa)', function()
@@ -225,8 +315,6 @@ function M.register_all()
   for _, item in ipairs(editor) do
     register({ id = item[1], description = item[2], context = 'editor', callback = item[3] })
   end
-  register(unavailable('grandoj.code.references', 'Encontrar referências', 'lsp', 'GJ08 (LSP)'))
-  register(unavailable('grandoj.code.rename', 'Renomear símbolo', 'lsp', 'GJ08 (LSP)'))
   register(unavailable('grandoj.tasks.run', 'Executar projeto ou testes', 'tasks', 'GJ09 (tarefas)'))
   register(unavailable('grandoj.debug.start', 'Iniciar depuração', 'dap', 'GJ13 (debug)'))
   register(unavailable('grandoj.debug.breakpoint', 'Alternar breakpoint', 'dap', 'GJ13 (debug)'))
