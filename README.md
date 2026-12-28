@@ -41,6 +41,7 @@ O GrandoJ TUI é criado e mantido por **João Vitor Prestes Grando**, engenheiro
 - **Demais linguagens** — Go, Python, Rust, C/C++, C#, PHP, Ruby e Scala com detecção de projeto, servidor conhecido, tarefas de build/teste e diagnóstico de ferramentas; HTML/CSS/SCSS/JSON/YAML com servidores conhecidos, formatação via prettier quando presente e validação de JSON/YAML com linha do erro.
 - **Todo tipo de arquivo de projeto** — `.properties`, `.env`, YAML de CI e docker-compose, `Dockerfile`, `Jenkinsfile`, TOML, INI, JSON/JSONC, XML, Gradle, Terraform, shell, Makefile/CMake, SQL, GraphQL, Proto, HTTP, Markdown/AsciiDoc e CSV são detectados com destaque e comentário no formato certo. Valores de `.env` nunca vão para log ou diagnóstico, e há máscara opcional para escondê-los na tela.
 - **Git integrado** — painel de versão (`Alt+9`) com status por branch (ahead/behind), staged/modificados/não rastreados/conflitos, diff por arquivo e por hunk com stage/unstage do hunk, descartar só com confirmação forte, commit com mensagem editável no editor e amend confirmado, log gráfico textual, branches locais e remotas com checkout honesto em árvore suja, stash com confirmação, blame e histórico do arquivo. Fetch/pull/push só por ação explícita — nunca ao abrir o projeto — com a credencial do seu Git (o GrandoJ não pede nem guarda senha) e force push somente com `--force-with-lease` confirmado. Hooks do projeto só rodam em workspace confiável.
+- **Depuração e testes** — cliente DAP próprio com breakpoints persistidos, launch/attach explícito (attach só em localhost), continue/pause, step over/into/out, stack, variáveis, watches e console; adaptadores conhecidos por linguagem (debugpy, js-debug, Delve, codelldb, Java/Kotlin) descobertos no PATH e nunca baixados. Painel de testes com hierarquia suite/caso descoberta no projeto e execução de caso individual pela ferramenta real, com resultado e duração da execução.
 - **Segurança por padrão** — workspace nasce não confiável: abrir um repositório não executa código dele. Tarefa, script, plugin local ou servidor configurado pelo projeto só roda depois de aprovação explícita e revogável (`:GrandoJTrust`). Configuração inválida vira diagnóstico com fallback por campo, não editor quebrado.
 - **Leve para PC fraco** — módulos de linguagem carregam sob demanda: projeto sem aquela linguagem não carrega nem varre nada. Os números medidos estão em [Leveza medida](#leveza-medida).
 
@@ -108,7 +109,7 @@ Perfil IntelliJ (padrão). As sequências com vírgula são alternativas de term
 
 Além da tabela: desfazer `Ctrl+Z`, refazer `Ctrl+Shift+Z`, recortar/copiar/colar `Ctrl+X/C/V`, selecionar tudo `Ctrl+A`, mover linha `Alt+Shift+↑/↓`, buscar `Ctrl+F`, substituir `Ctrl+R`, ir para linha `Ctrl+G`, fechar buffer `Ctrl+F4`, navegar buffers `Ctrl+Tab`/`Alt+←/→`. `Ctrl+C` só copia no Visual; no terminal integrado as teclas do shell não são interceptadas.
 
-Nem toda combinação chega a todo terminal: terminais legados não distinguem várias combinações Ctrl/Shift, `Ctrl+S` pode sofrer controle de fluxo e tmux/SSH podem alterar sequências. Por isso toda ação importante tem alternativa, e a ajuda (`:GrandoJKeymap help`) mostra o que o seu terminal entrega. Depuração (`Shift+F9`, breakpoints e steps) ainda não existe — está nos próximos passos, sem fingir a feature.
+Nem toda combinação chega a todo terminal: terminais legados não distinguem várias combinações Ctrl/Shift, `Ctrl+S` pode sofrer controle de fluxo e tmux/SSH podem alterar sequências. Por isso toda ação importante tem alternativa, e a ajuda (`:GrandoJKeymap help`) mostra o que o seu terminal entrega. Depuração: `Shift+F9` inicia/continua, `Ctrl+F8` alterna breakpoint, `F8`/`F7`/`Shift+F8` fazem step over/into/out quando o adaptador da linguagem está instalado.
 
 ## Comandos
 
@@ -125,6 +126,8 @@ Nem toda combinação chega a todo terminal: terminais legados não distinguem v
 | `:GrandoJKotlin [info\|goto-test]` | Kotlin e KMP |
 | `:GrandoJLang [info\|validate\|format]` | Demais linguagens; validar JSON/YAML; formatar com prettier |
 | `:GrandoJGit [panel\|commit\|amend\|fetch\|pull\|push [force]\|log\|blame\|history\|branch [nome]]` | Git integrado: painel, commit, remoto explícito, log, blame e histórico |
+| `:GrandoJDebug [panel\|start\|stop\|breakpoint\|watch\|eval]` | Depuração DAP |
+| `:GrandoJTests` | Painel de testes suite/caso |
 | `:GrandoJActions` | Todas as ações registradas |
 
 ## Configuração
@@ -186,7 +189,6 @@ Sem backend obrigatório, conta, telemetria, Electron, navegador embarcado, serv
 
 O que ainda não existe, declarado sem maquiagem:
 
-- **Depuração** com adaptadores por linguagem e painel de testes hierárquico.
 - **Plugins e temas de terceiros** com manifesto e permissões.
 - **Distribuição multiplataforma**: pacotes e instaladores, macOS e Windows validados, pipeline de CI do projeto.
 - Servidores de linguagem e parsers Tree-sitter além dos embarcados dependem do que você instalar — o editor diagnostica e instrui, nunca baixa sozinho. Alvos iOS de KMP compilam só em macOS com Xcode.
@@ -194,7 +196,7 @@ O que ainda não existe, declarado sem maquiagem:
 
 ## Qualidade
 
-A suíte própria do GrandoJ cobre bootstrap e isolamento de diretórios, configuração e confiança de workspace, layout e temas, perfis de atalhos, explorador e clique, pesquisa universal, LSP com servidor de teste falando o protocolo de verdade, terminal e tarefas, Java/Spring, Angular/Kotlin e demais linguagens, Git integrado com repositório e remoto locais de teste — dezenas de testes funcionais rodando sobre a infraestrutura de testes upstream, ao lado dos testes unitários e funcionais herdados da base. Defeito encontrado em sessão real de uso vira correção com captura de prova, não nota de rodapé.
+A suíte própria do GrandoJ cobre bootstrap e isolamento de diretórios, configuração e confiança de workspace, layout e temas, perfis de atalhos, explorador e clique, pesquisa universal, LSP com servidor de teste falando o protocolo de verdade, terminal e tarefas, Java/Spring, Angular/Kotlin e demais linguagens, Git integrado com repositório e remoto locais de teste, depuração DAP com adaptador de teste falando o protocolo — dezenas de testes funcionais rodando sobre a infraestrutura de testes upstream, ao lado dos testes unitários e funcionais herdados da base. Defeito encontrado em sessão real de uso vira correção com captura de prova, não nota de rodapé.
 
 ## Origem do código
 
