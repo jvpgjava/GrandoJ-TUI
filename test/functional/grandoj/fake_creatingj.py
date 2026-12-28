@@ -2,6 +2,7 @@
 """CreatingJ falso para os testes: login, conversa e SSE."""
 import json
 import sys
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 port_file, state_file = sys.argv[1], sys.argv[2]
@@ -70,6 +71,8 @@ class Handler(BaseHTTPRequestHandler):
                  "promptTokens": 10, "completionTokens": 2,
                  "totalTokens": 12},
             ]
+            if "demora" in str(body.get("content", "")):
+                time.sleep(3)
             data = "".join(
                 "data: " + json.dumps(e) + "\n\n" for e in events).encode()
             self.send_response(200)
