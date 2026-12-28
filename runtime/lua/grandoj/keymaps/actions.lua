@@ -436,6 +436,51 @@ function M.register_all()
   for _, item in ipairs(editor_extra) do
     register({ id = item[1], description = item[2], context = 'editor', callback = item[3] })
   end
+  local git_actions = {
+    { 'grandoj.git.panel', 'Painel Git (status, diff, branches, stash)', function()
+      return require('grandoj.ui.layout').open_bottom('git')
+    end },
+    { 'grandoj.git.commit', 'Commit do que está no stage (Git)', function()
+      return require('grandoj.ui.git').commit_editor(false)
+    end },
+    { 'grandoj.git.push', 'Push para o remoto (Git)', function()
+      return require('grandoj.ui.git').remote('push')
+    end },
+    { 'grandoj.git.pull', 'Pull do remoto (Git)', function()
+      return require('grandoj.ui.git').remote('pull')
+    end },
+    { 'grandoj.git.fetch', 'Fetch do remoto (Git)', function()
+      return require('grandoj.ui.git').remote('fetch')
+    end },
+    { 'grandoj.git.blame', 'Blame do arquivo atual (Git)', function()
+      local file = vim.api.nvim_buf_get_name(0)
+      if file == '' then return notify('buffer sem arquivo') end
+      require('grandoj.ui.layout').open_bottom('git')
+      local root = require('grandoj.ui.git').root()
+      local rel = root and require('grandoj.git').validate_path(root, file)
+      if not rel then return notify('arquivo fora do repositório') end
+      require('grandoj.ui.git').show_blame(rel)
+      return rel
+    end },
+    { 'grandoj.git.log', 'Histórico gráfico do repositório (Git)', function()
+      require('grandoj.ui.layout').open_bottom('git')
+      require('grandoj.ui.git').show_log()
+      return 'log'
+    end },
+    { 'grandoj.git.file_history', 'Histórico do arquivo atual (Git)', function()
+      local file = vim.api.nvim_buf_get_name(0)
+      if file == '' then return notify('buffer sem arquivo') end
+      require('grandoj.ui.layout').open_bottom('git')
+      local root = require('grandoj.ui.git').root()
+      local rel = root and require('grandoj.git').validate_path(root, file)
+      if not rel then return notify('arquivo fora do repositório') end
+      require('grandoj.ui.git').show_history(rel)
+      return rel
+    end },
+  }
+  for _, item in ipairs(git_actions) do
+    register({ id = item[1], description = item[2], context = 'workspace', callback = item[3] })
+  end
   register(unavailable('grandoj.debug.start', 'Iniciar depuração', 'dap', 'GJ13 (debug)'))
   register(unavailable('grandoj.debug.breakpoint', 'Alternar breakpoint', 'dap', 'GJ13 (debug)'))
   register(unavailable('grandoj.debug.step_over', 'Step over', 'dap', 'GJ13 (debug)'))

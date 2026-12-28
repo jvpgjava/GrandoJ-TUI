@@ -232,6 +232,56 @@ local function create_commands()
     end
   end, { nargs = '*', desc = 'Demais linguagens do GrandoJ',
     complete = function() return { 'info', 'validate', 'format' } end })
+
+  vim.api.nvim_create_user_command('GrandoJGit', function(cmd)
+    local sub = cmd.fargs[1] or 'panel'
+    local ui = require('grandoj.ui.git')
+    local layout = require('grandoj.ui.layout')
+    if sub == 'panel' or sub == 'status' then
+      layout.open_bottom('git')
+    elseif sub == 'commit' then
+      ui.commit_editor(false)
+    elseif sub == 'amend' then
+      ui.commit_editor(true)
+    elseif sub == 'fetch' or sub == 'pull' or sub == 'push' then
+      ui.remote(sub, cmd.fargs[2] == 'force')
+    elseif sub == 'log' then
+      layout.open_bottom('git')
+      ui.show_log()
+    elseif sub == 'blame' or sub == 'history' then
+      local file = vim.api.nvim_buf_get_name(0)
+      if file == '' then
+        echo('buffer sem arquivo', 'WarningMsg')
+        return
+      end
+      local root = ui.root()
+      local rel = root and require('grandoj.git').validate_path(root, file)
+      if not rel then
+        echo('arquivo fora do repositório', 'WarningMsg')
+        return
+      end
+      layout.open_bottom('git')
+      if sub == 'blame' then ui.show_blame(rel) else ui.show_history(rel) end
+    elseif sub == 'branch' then
+      if cmd.fargs[2] then
+        local root = ui.root()
+        local ok, err = root and require('grandoj.git').checkout(root, cmd.fargs[2])
+        echo(ok and ('branch atual: ' .. cmd.fargs[2]) or tostring(err),
+          ok and nil or 'WarningMsg')
+        layout.refresh_bottom()
+        layout.refresh_sidebar()
+      else
+        layout.open_bottom('git')
+      end
+    else
+      echo('Uso: :GrandoJGit [panel|commit|amend|fetch|pull|push [force]|'
+        .. 'log|blame|history|branch [nome]]', 'ErrorMsg')
+    end
+  end, { nargs = '*', desc = 'Git integrado do GrandoJ',
+    complete = function()
+      return { 'panel', 'commit', 'amend', 'fetch', 'pull', 'push',
+        'log', 'blame', 'history', 'branch' }
+    end })
   vim.api.nvim_create_user_command('GrandoJJava', function(cmd)
     -- módulo Java só carrega quando o comando é usado (GJ10)
     local java = require('grandoj.java')
@@ -434,7 +484,7 @@ function M.teardown()
   require('grandoj.keymaps').teardown()
   require('grandoj.ui').teardown()
   pcall(vim.api.nvim_del_augroup_by_name, 'grandoj_core')
-  for _, cmd in ipairs({ 'GrandoJHealth', 'GrandoJActions', 'GrandoJTrust', 'GrandoJLsp', 'GrandoJJava', 'GrandoJAngular', 'GrandoJKotlin', 'GrandoJLang' }) do
+  for _, cmd in ipairs({ 'GrandoJHealth', 'GrandoJActions', 'GrandoJTrust', 'GrandoJLsp', 'GrandoJJava', 'GrandoJAngular', 'GrandoJKotlin', 'GrandoJLang', 'GrandoJGit' }) do
     pcall(vim.api.nvim_del_user_command, cmd)
   end
   require('grandoj.core.actions').clear()
