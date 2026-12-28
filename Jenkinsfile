@@ -43,6 +43,8 @@ pipeline {
             steps {
                 checkout scm
                 sh 'git rev-parse HEAD && cat VERSION'
+                // Checkout pode perder o bit de execucao dos scripts.
+                sh 'chmod +x scripts/grandoj/*.sh'
             }
         }
 
