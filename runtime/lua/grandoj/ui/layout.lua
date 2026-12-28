@@ -535,9 +535,11 @@ bottom_winbar = function(active)
   for _, panel in ipairs(panels) do
     local meta = panel_labels[panel]
     local label = ic[meta[1]] .. ' ' .. meta[2]
-    if vim.o.columns < 100 and panel ~= active then
+    local panel_width = valid_win(state.bottom_win)
+      and vim.api.nvim_win_get_width(state.bottom_win) or vim.o.columns
+    if panel_width < 95 and panel ~= active then
       label = ic[meta[1]]
-    elseif vim.o.columns < 100 then
+    elseif panel_width < 95 then
       local short = ({ Terminal = 'Term', Problemas = 'Prob',
         Testes = 'Test' })[meta[2]]
       if short then

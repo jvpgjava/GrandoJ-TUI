@@ -33,7 +33,7 @@ M.palettes = {
   },
   light = {
     background = 'light',
-    bg = '#ffffff',
+    bg = '#fbfcfd',
     bg_panel = '#f2f3f5',
     bg_float = '#ffffff',
     fg = '#1e1f22',
