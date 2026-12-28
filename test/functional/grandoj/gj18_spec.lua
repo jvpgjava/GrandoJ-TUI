@@ -157,8 +157,15 @@ describe('grandoj auditoria funcional', function()
 
   it('debug: launch.json vira escolha e a config escolhida chega ao start', function()
     local out = lua([[
-      local root = vim.fn.tempname()
+      -- Fora da arvore do repo: no CI o tempname() cai dentro de
+      -- build/Xtest_xdg/, cujos ancestrais tem marcadores e o root
+      -- detectado vira o repo, escondendo o launch.json do fixture
+      local base = vim.fn.has('win32') == 1 and vim.fn.expand('$TEMP') or '/tmp'
+      local root = base .. '/grandoj-gj18-' .. vim.fn.getpid()
+        .. '-' .. math.floor(vim.uv.hrtime() / 1000)
       vim.fn.mkdir(root .. '/.grandoj', 'p')
+      vim.fn.writefile({ '[project]', 'name = "fixture"' },
+        root .. '/pyproject.toml')
       vim.fn.writefile({ 'print(1)' }, root .. '/main.py')
       vim.fn.writefile({
         '{"configurations":[{"name":"Minha config","type":"python",',
