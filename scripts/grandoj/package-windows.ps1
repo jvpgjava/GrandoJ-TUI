@@ -32,6 +32,7 @@ try {
     cmake --install build --prefix $pkg | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "cmake --install falhou" }
     Copy-Item LICENSE.txt, README.md, CHANGELOG.md, VERSION $pkg
+    Set-Content -Path (Join-Path $pkg "portable") -Value "GrandoJ portatil: config e estado ficam em data/ nesta pasta. Apague este arquivo para usar as pastas do sistema."
     if (Test-Path runtime\grandoj.png) {
         Copy-Item runtime\grandoj.png (Join-Path $pkg "grandoj.png")
     }
