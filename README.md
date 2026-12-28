@@ -305,11 +305,11 @@ Tarefas e servidores definidos **pelo projeto** (`.grandoj/tasks.json`, `.grando
 
 ---
 
-## IA opcional, desligada por padrão
+## IA com CreatingJ, só com login
 
-O GrandoJ funciona inteiro sem IA — e é assim que ele abre. A IA é um recurso opcional, desligado por padrão, fora do modo Lite, que só liga com opt-in explícito seu e consentimento registrado do que sai da máquina. Nenhum pedido nasce sozinho: nada é enviado ao digitar, ao abrir projeto ou ao salvar arquivo, e configuração de projeto nunca liga IA nem escolhe provedor — só a sua configuração (`~/.config/grandoj/grandoj.lua`) faz isso.
+O GrandoJ funciona inteiro sem IA, mas o painel de IA já vem ligado apontando para o **CreatingJ** — e só usa quem logar. A conta é criada pelo dono da instância (não há auto-registro): aperte `L` no painel ou rode `:GrandoJAI login`, informe email e senha (prompt mascarado) e pronto. Sem login, nenhuma chamada de IA acontece; nada é enviado ao digitar, ao abrir projeto ou ao salvar arquivo. A senha nunca é salva — só a sessão, em arquivo privado `0600`, com expiração honesta e `:GrandoJAI logout` (ou `O` no painel) para revogar e apagar. No primeiro uso, um consentimento mostra exatamente o que sai da máquina; no CreatingJ, a conversa fica salva na sua conta no servidor, com cotas e limites da sua conta. Fora do modo Lite, que não carrega IA.
 
-Com ela ligada, o painel de IA (`Alt+7`, `:GrandoJAI`, faixa de tool windows ou paleta de ações) oferece:
+Com login feito, o painel de IA (`Alt+7`, `:GrandoJAI`, faixa de tool windows ou paleta de ações) oferece:
 
 - **Explicar** a seleção ou o erro/diagnóstico atual (`Ctrl+Alt+I`);
 - **Gerar teste** a partir da seleção ou do arquivo — o resultado é preview e, ao aplicar, abre em buffer novo para você salvar onde quiser;
@@ -317,20 +317,19 @@ Com ela ligada, o painel de IA (`Alt+7`, `:GrandoJAI`, faixa de tool windows ou 
 - **Completar sob demanda** no cursor (`Ctrl+Alt+Espaço`), também com preview — sem sugestão automática ao digitar;
 - **Chat** (`Ctrl+Alt+C`) com contexto escolhido por mensagem: nenhum, seleção, arquivo atual ou erro. Sem escolha, só a sua pergunta sai da máquina.
 
-A resposta chega em streaming no painel, pode ser cancelada (`x`) e tem timeout configurável; erro do provedor aparece como ele é (HTTP, rede, tempo esgotado), e uso/custo são mostrados quando o provedor informa — quando não informa, o painel diz isso em vez de inventar número. Em workspace não confiável, cada pedido pede confirmação explícita mostrando o que será enviado.
+A resposta chega em streaming no painel, pode ser cancelada (`x`) e tem timeout configurável; erro aparece como ele é (login inválido, sessão expirada, HTTP, rede, tempo esgotado) e o uso de tokens é mostrado quando o servidor informa. Em workspace não confiável, cada pedido pede confirmação explícita mostrando o que será enviado.
 
-O provedor é qualquer serviço **OpenAI-compatible** que você configurar (`ai.base_url` + `ai.model`); por exemplo, um provedor como o TryStac entra com a URL e o modelo dele, sem nada embutido no editor:
+O endereço da instância é configurável na sua configuração (`~/.config/grandoj/grandoj.lua`) — configuração de projeto nunca liga IA, troca provedor nem faz login por você:
 
 ```lua
 ai = {
-  enabled = true,
-  base_url = 'https://api.do-seu-provedor.example/v1',
-  model = 'modelo-do-provedor',
-  api_key_env = 'GRANDOJ_AI_API_KEY',
+  provider = 'creatingj', -- padrão
+  base_url = 'https://creatingj.jgnx.com.br',
+  -- model = 'modelo-opcional', -- vazio usa o padrão do servidor
 }
 ```
 
-A chave nunca entra na configuração, no repositório, em log ou no diagnóstico: ela vem da variável de ambiente indicada ou de um arquivo privado seu com permissão `0600` (`ai.api_key_file` — arquivo com permissão aberta é recusado), viaja só no cabeçalho de autorização para o provedor configurado (https obrigatório, http só em localhost) e é mascarada até de mensagem de erro que a ecoe. O consentimento é por provedor+modelo: trocar um dos dois pede de novo, e `:GrandoJAI disable` desliga na hora. O que o provedor cobra e retém segue os termos dele — o GrandoJ não tem backend, conta nem telemetria no caminho. Para falar com o provedor o editor usa o `curl` do sistema, descoberto no PATH e nunca baixado; sem ele, o painel declara a ausência.
+Quem preferir outro provedor pode usar qualquer serviço **OpenAI-compatible** com a própria chave (`provider = 'openai'`, `ai.base_url` + `ai.model`, chave só de variável de ambiente ou arquivo privado `0600` — nunca na configuração, no repositório, em log ou no diagnóstico). O consentimento é por provedor+modelo: trocar um dos dois pede de novo, e `:GrandoJAI disable` desliga na hora. Para falar com o servidor o editor usa o `curl` do sistema, descoberto no PATH e nunca baixado; sem ele, o painel declara a ausência.
 
 ---
 

@@ -42,7 +42,7 @@ local preamble = ([[
   end
   local function setup_ai(server, extra)
     vim.env.GRANDOJ_AI_API_KEY = 'chave-falsa-de-teste'
-    local ai = { enabled = true, base_url = server.base_url,
+    local ai = { enabled = true, provider = 'openai', base_url = server.base_url,
       model = 'fake-ok' }
     for k, v in pairs(extra or {}) do ai[k] = v end
     require('grandoj.core').setup({
@@ -75,7 +75,7 @@ local function lua(code)
   return api.nvim_exec_lua(preamble .. code, {})
 end
 
-describe('grandoj ia opcional', function()
+describe('grandoj ia', function()
   before_each(function()
     clear()
   end)
@@ -352,7 +352,7 @@ describe('grandoj ia opcional', function()
       vim.env.GRANDOJ_AI_API_KEY = 'chave-falsa-de-teste'
       require('grandoj.core').setup({
         splash = false, layout_restore = false, mode = 'lite',
-        ai = { enabled = true, base_url = server.base_url,
+        ai = { enabled = true, provider = 'openai', base_url = server.base_url,
           model = 'fake-ok' } })
       local ai = require('grandoj.ai')
       local handle, err = ai.chat('oi', { callbacks = callbacks() })
