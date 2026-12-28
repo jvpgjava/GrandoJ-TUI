@@ -64,7 +64,14 @@ local function hl(group, opts)
 end
 
 ---@param variant string dark|light|variante registrada
-function M.apply(variant)
+---@param opts table|nil { transparent?: boolean }
+function M.apply(variant, opts)
+  local transparent = opts and opts.transparent
+  if transparent == nil and package.loaded['grandoj.core'] then
+    local ok, state = pcall(require('grandoj.core').state)
+    transparent = ok and state.config.transparent_background or false
+  end
+  M.transparent = transparent == true
   local p = M.palettes[variant] or M.palettes.dark
   -- Sem limpar colors_name, trocar 'background' recarrega o tema
   -- anterior por cima deste e o fundo do editor fica o do tema velho.
@@ -176,6 +183,27 @@ function M.apply(variant)
   hl('GrandoJDiagError', { fg = p.error, bg = p.bg_panel, bold = true })
   hl('GrandoJDiagWarn', { fg = p.warning, bg = p.bg_panel, bold = true })
 
+  if M.transparent then
+    -- fundo segue o terminal: superfícies sem bg próprio, só
+    -- acentos/seleção/busca mantêm fundo para continuar legíveis
+    for _, group in ipairs({
+      'Normal', 'NormalNC', 'Terminal', 'WinBar', 'WinBarNC',
+      'NormalFloat', 'FloatBorder', 'StatusLine', 'StatusLineNC',
+      'TabLine', 'TabLineFill', 'Pmenu', 'MsgArea', 'SignColumn',
+      'FoldColumn', 'EndOfBuffer', 'NonText', 'Whitespace',
+      'GrandoJPanel', 'GrandoJToolbar', 'GrandoJToolbarProject',
+      'GrandoJToolbarButton', 'GrandoJToolbarRun',
+      'GrandoJToolWindowBar', 'GrandoJBreadcrumb',
+      'GrandoJBreadcrumbFile', 'GrandoJTabInactive', 'GrandoJTabClose',
+      'GrandoJTabModified', 'GrandoJDiagError', 'GrandoJDiagWarn',
+      'GrandoJStatusAccent', 'CursorLine',
+    }) do
+      local current = vim.api.nvim_get_hl(0, { name = group })
+      current.bg = nil
+      current.ctermbg = nil
+      vim.api.nvim_set_hl(0, group, current)
+    end
+  end
   vim.g.terminal_color_0 = p.bg_panel
   vim.g.terminal_color_1 = p.error
   vim.g.terminal_color_2 = p.accent
@@ -195,7 +223,12 @@ function M.apply(variant)
   -- A TUI deixa células vazias na cor padrão do terminal; sem isto o
   -- tema claro vira faixas claras sobre o fundo escuro do terminal.
   if #vim.api.nvim_list_uis() > 0 and vim.env.TERM ~= 'dumb' then
-    io.write(('\27]10;%s\7\27]11;%s\7'):format(p.fg, p.bg))
+    if M.transparent then
+      -- devolve o fundo ao terminal e não impõe cor nenhuma
+      io.write(('\27]10;%s\7\27]111\7'):format(p.fg))
+    else
+      io.write(('\27]10;%s\7\27]11;%s\7'):format(p.fg, p.bg))
+    end
     io.flush()
   end
   return p

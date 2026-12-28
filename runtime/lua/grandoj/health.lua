@@ -14,6 +14,9 @@ function M.report()
     'keymap: ' .. state.config.keymap,
     'recursos opcionais: ' .. (state.config.optional_features and 'ligados' or 'desligados'),
     'ações registradas: ' .. #require('grandoj.core.actions').list(),
+    'tema: ' .. tostring(vim.g.colors_name or state.config.theme)
+      .. (state.config.transparent_background
+        and ' (fundo transparente: segue o terminal)' or ''),
   }
   local trust = require('grandoj.workspace.trust')
   local status, canonical = trust.status(vim.fn.getcwd())

@@ -240,6 +240,8 @@ return {
   ui_toolbar = true,          -- toolbar superior (projeto, Run, Debug, Buscar)
   ui_toolwindow_bar = true,   -- faixa de tool windows à esquerda
   ui_breadcrumbs = true,      -- caminho/classe/método acima do editor
+  transparent_background = false, -- true: fundo segue o terminal (transparência/blur dele)
+  transparent_background = false, -- true: fundo segue o terminal (transparência/blur dele)
   env_mask = true,            -- esconder valores do .env na tela
   jdk_home = '',              -- vazio: JAVA_HOME, depois PATH
   java_profiles = 'dev',      -- perfis Spring padrão da execução
