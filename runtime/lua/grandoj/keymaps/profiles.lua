@@ -54,6 +54,7 @@ local function intellij_bindings(hybrid)
     -- Terminal, tarefas e debug
     binding('grandoj.terminal.toggle', { '<A-F12>' }, { 'n', 'i', 'v', 't' }, { ',t' }),
     binding('grandoj.tasks.run', { '<S-F10>' }, NIV, { ',R' }),
+    binding('grandoj.tasks.test_file', { '<C-S-F10>' }, NIV, { ',T' }),
     binding('grandoj.debug.start', { '<S-F9>' }, NIV, { ',D' }),
     binding('grandoj.debug.breakpoint', { '<C-F8>' }, NIV, { ',b' }),
     binding('grandoj.debug.step_over', { '<F8>' }, NIV, { ',o' }),

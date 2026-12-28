@@ -29,6 +29,11 @@ M.defaults = {
   autopairs = true,
   env_mask = false,
   snippets = {},
+  -- Tarefas do usuário: { name = '...', cmd = { 'make', 'test' } }
+  tasks = {},
+  tasks_timeout_ms = 0,
+  terminal_shell = '',
+  terminal_scrollback = 10000,
 }
 
 local schema = {
@@ -53,6 +58,10 @@ local schema = {
   autopairs = { type = 'boolean' },
   env_mask = { type = 'boolean' },
   snippets = { type = 'table' },
+  tasks = { type = 'table' },
+  tasks_timeout_ms = { type = 'number', min = 0, max = 3600000 },
+  terminal_shell = { type = 'string' },
+  terminal_scrollback = { type = 'number', min = 100, max = 100000 },
 }
 
 ---@param opts table|nil

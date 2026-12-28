@@ -213,6 +213,78 @@ local function create_commands(run)
   vim.api.nvim_create_user_command('GrandoJSplash', function()
     run('grandoj.splash.show')
   end, { desc = 'Tela de abertura do GrandoJ' })
+  vim.api.nvim_create_user_command('GrandoJTasks', function(cmd)
+    local sub = cmd.fargs[1] or 'panel'
+    local ui_tasks = require('grandoj.ui.tasks')
+    if sub == 'panel' or sub == 'list' then
+      run('grandoj.tasks.panel')
+    elseif sub == 'run' then
+      local name = table.concat(vim.list_slice(cmd.fargs, 2), ' ')
+      if name == '' then
+        ui_tasks.run_main()
+      else
+        local task = require('grandoj.tasks').find(name)
+        if task then
+          ui_tasks.run_task(task)
+        else
+          vim.api.nvim_echo({ { 'tarefa não encontrada: ' .. name, 'ErrorMsg' } }, true, {})
+        end
+      end
+    elseif sub == 'build' or sub == 'test' then
+      ui_tasks.run_kind(sub)
+    elseif sub == 'test-file' then
+      ui_tasks.run_test_file()
+    elseif sub == 'cancel' then
+      run('grandoj.tasks.cancel')
+    elseif sub == 'repeat' then
+      ui_tasks.repeat_last()
+    else
+      vim.api.nvim_echo(
+        { { 'Uso: :GrandoJTasks [panel|run [nome]|build|test|test-file|cancel|repeat]', 'ErrorMsg' } },
+        true, {})
+    end
+  end, {
+    nargs = '*',
+    complete = function()
+      return { 'panel', 'run', 'build', 'test', 'test-file', 'cancel', 'repeat' }
+    end,
+    desc = 'Tarefas, build e testes do projeto',
+  })
+  vim.api.nvim_create_user_command('GrandoJTerminal', function(cmd)
+    local sub = cmd.fargs[1] or 'toggle'
+    local terminal = require('grandoj.ui.terminal')
+    if sub == 'toggle' then
+      run('grandoj.terminal.toggle')
+    elseif sub == 'new' then
+      terminal.new_session(table.concat(vim.list_slice(cmd.fargs, 2), ' '))
+    elseif sub == 'next' then
+      terminal.cycle(1)
+    elseif sub == 'prev' then
+      terminal.cycle(-1)
+    elseif sub == 'close' then
+      terminal.close_session()
+    elseif sub == 'rename' then
+      terminal.rename(table.concat(vim.list_slice(cmd.fargs, 2), ' '))
+    elseif sub == 'list' then
+      local lines = {}
+      for _, session in ipairs(terminal.list()) do
+        lines[#lines + 1] = ('%s%s (%s, %s)'):format(
+          session.current and '* ' or '  ', session.name, session.shell,
+          session.running and 'rodando' or 'encerrado')
+      end
+      vim.api.nvim_echo({ { table.concat(lines, '\n') } }, true, {})
+    else
+      vim.api.nvim_echo(
+        { { 'Uso: :GrandoJTerminal [toggle|new [nome]|next|prev|close|rename <nome>|list]', 'ErrorMsg' } },
+        true, {})
+    end
+  end, {
+    nargs = '*',
+    complete = function()
+      return { 'toggle', 'new', 'next', 'prev', 'close', 'rename', 'list' }
+    end,
+    desc = 'Terminal integrado (sessões nomeadas)',
+  })
 end
 
 ---@param config table configuração validada da GJ03
@@ -305,6 +377,7 @@ function M.teardown()
     'GrandoJLayout', 'GrandoJSidebar', 'GrandoJBottom',
     'GrandoJPalette', 'GrandoJTheme', 'GrandoJSplash',
     'GrandoJExplorer', 'GrandoJRoot', 'GrandoJSession', 'GrandoJSearch',
+    'GrandoJTasks', 'GrandoJTerminal',
   }) do
     pcall(vim.api.nvim_del_user_command, cmd)
   end
