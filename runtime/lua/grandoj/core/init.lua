@@ -131,11 +131,12 @@ local function create_commands()
     desc = 'Servidores LSP do GrandoJ',
   })
   local function show_float(title, lines)
+    lines = require('grandoj.security').lines(lines)
     local buf = vim.api.nvim_create_buf(false, true)
     vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
     vim.bo[buf].modifiable = false
     vim.bo[buf].bufhidden = 'wipe'
-    local width = math.min(100, vim.o.columns - 4)
+    local width = math.min(100, math.max(20, vim.o.columns - 4))
     local wrapped = 0
     for _, line in ipairs(lines) do
       wrapped = wrapped + math.max(1, math.ceil(vim.fn.strdisplaywidth(line) / width))
@@ -319,6 +320,103 @@ local function create_commands()
   vim.api.nvim_create_user_command('GrandoJTests', function()
     require('grandoj.ui.layout').open_bottom('testes')
   end, { desc = 'Painel de testes do GrandoJ' })
+  vim.api.nvim_create_user_command('GrandoJPlugins', function(cmd)
+    local plugins = require('grandoj.plugins')
+    local sub = cmd.fargs[1] or 'list'
+    if sub == 'list' then
+      local lines = plugins.health_lines()
+      for _, plugin in ipairs(plugins.list()) do
+        local perms = plugin.manifest
+          and table.concat(plugin.manifest.permissions, ', ') or ''
+        lines[#lines + 1] = ('  %s %s [%s] permissões: %s'):format(
+          plugin.name, plugin.version,
+          plugin.enabled and 'ativado' or 'desativado', perms)
+      end
+      echo(table.concat(lines, '\n'))
+    elseif sub == 'enable' and cmd.fargs[2] then
+      plugins.set_enabled(cmd.fargs[2], true)
+      echo(cmd.fargs[2] .. ' ativado (vale no próximo início)')
+    elseif sub == 'disable' and cmd.fargs[2] then
+      plugins.set_enabled(cmd.fargs[2], false)
+      echo(cmd.fargs[2] .. ' desativado (vale no próximo início)')
+    elseif sub == 'rollback' and cmd.fargs[2] then
+      local ok, err = plugins.rollback(cmd.fargs[2])
+      echo(ok and ('rollback de ' .. cmd.fargs[2] .. ' feito')
+        or tostring(err), ok and nil or 'ErrorMsg')
+    elseif sub == 'install' and cmd.fargs[2] then
+      local source = cmd.fargs[2]
+      local choice = vim.fn.confirm(
+        'Instalar plugin de '
+          .. require('grandoj.security').display(
+            require('grandoj.security').mask_arg(source))
+          .. '? Plugin é código Lua com acesso local total.',
+        '&Instalar\n&Cancelar', 2)
+      if choice ~= 1 then
+        echo('instalação cancelada')
+        return
+      end
+      local ok, result = plugins.install(source, {
+        confirm = true, approved_origin = true,
+        sha256 = cmd.fargs[3],
+      })
+      echo(ok and ('plugin instalado: ' .. tostring(result))
+        or tostring(result), ok and nil or 'ErrorMsg')
+    else
+      echo('Uso: :GrandoJPlugins [list|enable <nome>|disable <nome>'
+        .. '|rollback <nome>|install <origem> [sha256]]', 'ErrorMsg')
+    end
+  end, { nargs = '*', desc = 'Plugins do GrandoJ',
+    complete = function() return { 'list', 'enable', 'disable', 'rollback', 'install' } end })
+  vim.api.nvim_create_user_command('GrandoJConfig', function(cmd)
+    local plugins = require('grandoj.plugins')
+    local sub, path = cmd.fargs[1], cmd.fargs[2]
+    if sub == 'export' and path then
+      local ok = plugins.export_config(vim.fn.expand(path))
+      echo(ok and ('configuração exportada para ' .. path)
+        or 'não consegui exportar', ok and nil or 'ErrorMsg')
+    elseif sub == 'import' and path then
+      local config, errors = plugins.import_config(vim.fn.expand(path))
+      if config then
+        echo('configuração importada como dados ('
+          .. #errors .. ' aviso(s)); reinicie para aplicar tudo')
+      else
+        echo(table.concat(errors, '\n'), 'ErrorMsg')
+      end
+    else
+      echo('Uso: :GrandoJConfig export|import <arquivo.json>', 'ErrorMsg')
+    end
+  end, { nargs = '*', desc = 'Exportar/importar configuração como dados' })
+  vim.api.nvim_create_user_command('GrandoJTheme', function(cmd)
+    local theme = require('grandoj.ui.theme')
+    local name = cmd.fargs[1]
+    if not name then
+      echo('temas: ' .. table.concat(theme.variants(), ', '))
+      return
+    end
+    if not theme.palettes[name] then
+      echo('tema desconhecido: ' .. name, 'ErrorMsg')
+      return
+    end
+    theme.apply(name)
+    echo('tema ' .. name .. ' aplicado')
+  end, { nargs = '?', desc = 'Tema do GrandoJ',
+    complete = function()
+      return require('grandoj.ui.theme').variants()
+    end })
+  vim.api.nvim_create_user_command('GrandoJPerf', function(cmd)
+    local perf = require('grandoj.perf')
+    local sub = cmd.fargs[1] or 'status'
+    if sub == 'status' then
+      show_float('Performance e modo Lite', perf.health_lines())
+    elseif sub == 'lite' then
+      show_float('Modo Lite', perf.lite_lines())
+    elseif sub == 'modules' then
+      echo('módulos carregados: ' .. table.concat(perf.loaded_modules(), ', '))
+    else
+      echo('Uso: :GrandoJPerf [status|lite|modules]', 'ErrorMsg')
+    end
+  end, { nargs = '?', desc = 'Performance, limites e modo Lite',
+    complete = function() return { 'status', 'lite', 'modules' } end })
   vim.api.nvim_create_user_command('GrandoJJava', function(cmd)
     -- módulo Java só carrega quando o comando é usado (GJ10)
     local java = require('grandoj.java')
@@ -335,6 +433,7 @@ local function create_commands()
       vim.api.nvim_echo({ { msg, level } }, true, {})
     end
     local function show_lines(title, lines)
+      lines = require('grandoj.security').lines(lines)
       local buf = vim.api.nvim_create_buf(false, true)
       vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
       vim.bo[buf].modifiable = false
@@ -503,27 +602,56 @@ function M.setup(opts)
   state.cwd = vim.fn.getcwd()
   state.trust_status = require('grandoj.workspace.trust').status(state.cwd)
   state.first_setup = first
+  require('grandoj.perf').setup(config)
   require('grandoj.filetypes').setup()
   require('grandoj.ui').setup(config)
   require('grandoj.keymaps').setup(config)
   require('grandoj.lsp').setup(config)
   require('grandoj.editing').setup(config)
-  require('grandoj.tasks').setup(config)
-  require('grandoj.ui.terminal').setup(config)
-  require('grandoj.dap').setup()
+  -- Tarefas, terminal e debug só carregam no primeiro uso (comando,
+  -- ação ou painel); a configuração vem do estado do núcleo.
+  -- Breakpoint salvo aparece sem carregar o cliente DAP inteiro:
+  -- só se o arquivo de breakpoints existir.
+  vim.api.nvim_create_autocmd('BufReadPost', {
+    group = vim.api.nvim_create_augroup('grandoj_lazy', { clear = true }),
+    desc = 'GrandoJ: sinais de breakpoint salvos, sob demanda',
+    callback = function(args)
+      local name = vim.api.nvim_buf_get_name(args.buf)
+      local f = name ~= '' and io.open(vim.fn.stdpath('state')
+        .. '/grandoj-breakpoints.json', 'r') or nil
+      if f then
+        local content = f:read('*a')
+        f:close()
+        if content:find(name, 1, true) then
+          local dap = require('grandoj.dap')
+          dap.setup()
+          dap.refresh_signs(name)
+        end
+      end
+    end,
+  })
+  if config.mode ~= 'lite' then
+    require('grandoj.plugins').load_all()
+  end
   return state
 end
 
 function M.teardown()
-  require('grandoj.dap').teardown()
-  require('grandoj.tasks').teardown()
+  if package.loaded['grandoj.dap'] then
+    require('grandoj.dap').teardown()
+  end
+  if package.loaded['grandoj.tasks'] then
+    require('grandoj.tasks').teardown()
+  end
   require('grandoj.editing').teardown()
   require('grandoj.lsp').teardown()
+  require('grandoj.perf').teardown()
   require('grandoj.filetypes').teardown()
   require('grandoj.keymaps').teardown()
   require('grandoj.ui').teardown()
   pcall(vim.api.nvim_del_augroup_by_name, 'grandoj_core')
-  for _, cmd in ipairs({ 'GrandoJHealth', 'GrandoJActions', 'GrandoJTrust', 'GrandoJLsp', 'GrandoJJava', 'GrandoJAngular', 'GrandoJKotlin', 'GrandoJLang', 'GrandoJGit', 'GrandoJDebug', 'GrandoJTests' }) do
+  pcall(vim.api.nvim_del_augroup_by_name, 'grandoj_lazy')
+  for _, cmd in ipairs({ 'GrandoJHealth', 'GrandoJActions', 'GrandoJTrust', 'GrandoJLsp', 'GrandoJJava', 'GrandoJAngular', 'GrandoJKotlin', 'GrandoJLang', 'GrandoJGit', 'GrandoJDebug', 'GrandoJTests', 'GrandoJPlugins', 'GrandoJConfig', 'GrandoJTheme', 'GrandoJPerf' }) do
     pcall(vim.api.nvim_del_user_command, cmd)
   end
   require('grandoj.core.actions').clear()

@@ -40,23 +40,54 @@ O GrandoJ TUI é criado e mantido por **João Vitor Prestes Grando**, engenheiro
 - **Kotlin e KMP** — Gradle Kotlin DSL, source sets `commonMain`/`androidMain`/`iosMain`/`jvmMain` e testes correspondentes, classe↔teste, servidor Kotlin conhecido e tarefas Gradle por alvo.
 - **Demais linguagens** — Go, Python, Rust, C/C++, C#, PHP, Ruby e Scala com detecção de projeto, servidor conhecido, tarefas de build/teste e diagnóstico de ferramentas; HTML/CSS/SCSS/JSON/YAML com servidores conhecidos, formatação via prettier quando presente e validação de JSON/YAML com linha do erro.
 - **Todo tipo de arquivo de projeto** — `.properties`, `.env`, YAML de CI e docker-compose, `Dockerfile`, `Jenkinsfile`, TOML, INI, JSON/JSONC, XML, Gradle, Terraform, shell, Makefile/CMake, SQL, GraphQL, Proto, HTTP, Markdown/AsciiDoc e CSV são detectados com destaque e comentário no formato certo. Valores de `.env` nunca vão para log ou diagnóstico, e há máscara opcional para escondê-los na tela.
-- **Git integrado** — painel de versão (`Alt+9`) com status por branch (ahead/behind), staged/modificados/não rastreados/conflitos, diff por arquivo e por hunk com stage/unstage do hunk, descartar só com confirmação forte, commit com mensagem editável no editor e amend confirmado, log gráfico textual, branches locais e remotas com checkout honesto em árvore suja, stash com confirmação, blame e histórico do arquivo. Fetch/pull/push só por ação explícita — nunca ao abrir o projeto — com a credencial do seu Git (o GrandoJ não pede nem guarda senha) e force push somente com `--force-with-lease` confirmado. Hooks do projeto só rodam em workspace confiável.
+- **Git integrado** — painel de versão (`Alt+9`) com status por branch (ahead/behind), staged/modificados/não rastreados/conflitos, diff por arquivo e por hunk com stage/unstage do hunk, descartar só com confirmação forte, commit com mensagem editável no editor e amend confirmado, log gráfico textual, branches locais e remotas com checkout honesto em árvore suja, stash com confirmação, blame e histórico do arquivo. Fetch/pull/push só por ação explícita — nunca ao abrir o projeto — com a credencial do seu Git (o GrandoJ não pede nem guarda senha) e force push somente com `--force-with-lease` confirmado. Hooks, filtros (inclusive LFS) e demais comandos apontados pelo `.git/config` do projeto só rodam em workspace confiável; sem confiança o painel funciona com esses pontos neutralizados e o conteúdo cru.
 - **Depuração e testes** — cliente DAP próprio com breakpoints persistidos, launch/attach explícito (attach só em localhost), continue/pause, step over/into/out, stack, variáveis, watches e console; adaptadores conhecidos por linguagem (debugpy, js-debug, Delve, codelldb, Java/Kotlin) descobertos no PATH e nunca baixados. Painel de testes com hierarquia suite/caso descoberta no projeto e execução de caso individual pela ferramenta real, com resultado e duração da execução.
-- **Segurança por padrão** — workspace nasce não confiável: abrir um repositório não executa código dele. Tarefa, script, plugin local ou servidor configurado pelo projeto só roda depois de aprovação explícita e revogável (`:GrandoJTrust`). Configuração inválida vira diagnóstico com fallback por campo, não editor quebrado.
-- **Leve para PC fraco** — módulos de linguagem carregam sob demanda: projeto sem aquela linguagem não carrega nem varre nada. Os números medidos estão em [Leveza medida](#leveza-medida).
+- **Plugins e temas** — API de extensão para registrar ações, atalhos e temas sem tocar no núcleo; gerenciador local listar/ativar/desativar/instalar por origem aprovada com confirmação, SHA-256 e rollback, sem hook de instalação silencioso. Plugin é código Lua com acesso local: o risco é declarado e modo limpo nunca carrega plugin. Temas claro/escuro e variantes validadas por contraste WCAG AA; configuração exporta/importa só como dados JSON validados, nunca executando Lua importado.
+- **Segurança por padrão** — workspace nasce não confiável: abrir um repositório não executa código dele. Tarefa, depuração, script, binário do projeto (wrapper, `node_modules/.bin`, prettier local), servidor configurado pelo projeto e servidor conhecido que importa/constrói o projeto (JDT LS, Angular, TypeScript, rust-analyzer, Metals, entre outros) só rodam depois de aprovação explícita e revogável (`:GrandoJTrust`); symlink ou alias não contorna a decisão. Nem o Git escapa: em repositório não confiável, hooks, fsmonitor, pager, diff externo, filtros, credential helper, `sshCommand` e transporte `ext::` apontados pelo `.git/config` do projeto são neutralizados. Nome de arquivo, branch e saída de processo com sequência ANSI ou caractere de controle são exibidos como dado inofensivo, valor de `.env` é mascarado em busca/preview/comando exibido e o estado do editor (sessão, recentes, histórico) é gravado privado e de forma atômica. Configuração inválida — do usuário ou do projeto — vira diagnóstico com fallback, não editor quebrado nem execução silenciosa.
+- **Leve para PC fraco, com modo Lite** — módulos de linguagem, Git, debug, tarefas, terminal e painéis carregam sob demanda: abrir um texto não sobe nada disso. O modo Lite (`mode = 'lite'`) desliga LSP automático, Tree-sitter, plugins, tela de abertura e restauração de layout, mantendo edição, atalhos, busca e explorador sob demanda — e nunca desliga confiança de workspace, swap/undo ou confirmações. Arquivo grande ou minificado degrada destaque/LSP com aviso, sem travar a edição. Os números medidos estão em [Leveza medida](#leveza-medida).
 
 ## Leveza medida
 
-Medições na máquina de desenvolvimento do projeto, build `RelWithDebInfo`, cache quente, mediana de aberturas headless:
+Medições na máquina de desenvolvimento do projeto, build `RelWithDebInfo`, cache quente, sem LSP, mediana de 30 aberturas headless — reproduzíveis com `python3 scripts/grandoj/benchmark.py`:
 
-| Medição | Resultado |
-|---|---|
-| Inicialização limpa (`--clean`) | ~14 ms, ~11 MiB de RSS |
-| Inicialização padrão (camada IDE) | ~40 ms, ~15 MiB de RSS |
-| Sessão com 100 buffers pequenos | ~20 MiB de RSS |
-| CPU ociosa | ~0,2% de um núcleo |
+| Medição | Resultado | Orçamento declarado |
+|---|---|---|
+| Inicialização limpa (`--clean`) | ~15 ms, ~11 MiB de RSS | ≤ 25 ms, ≤ 16 MiB |
+| Inicialização padrão (camada IDE) | ~33 ms, ~15 MiB de RSS | ≤ 60 ms, ≤ 25 MiB |
+| Com layout IDE aberto | ~33 ms, ~15 MiB de RSS | — |
+| Modo Lite | ~31 ms, ~14 MiB de RSS | ≤ 50 ms, ≤ 22 MiB |
+| Sessão com 100 buffers pequenos | ~16 MiB de RSS | ≤ 40 MiB |
+| CPU ociosa | ~0% de um núcleo | < 1% |
 
-Leveza é requisito medido, não slogan: recurso pesado só carrega quando é usado, servidor de linguagem só sobe para a linguagem do projeto aberto e nada é baixado ou instalado sem consentimento.
+O orçamento é regressivo: o script de benchmark sai com erro se algum cenário estourar. Servidor de linguagem pesado (JDT LS, Angular) consome o que consome — o orçamento vale para o editor sem LSP, e o `:GrandoJPerf` mostra limites, módulos carregados e buffers degradados.
+
+Limites que seguram máquina fraca e repositório grande, todos configuráveis: arquivo acima de 2 MiB, 100 mil linhas ou linha acima de 10 mil bytes (minificado) abre sem destaque/Tree-sitter/LSP/pares automáticos, com aviso — edição, busca no buffer, undo e swap normais. Explorador lista até 2.000 entradas e declara o corte; busca de conteúdo para no limite de resultados (padrão 200) com timeout e cancelamento, sem guardar a saída inteira do ripgrep na memória. Nada é baixado ou instalado sem consentimento.
+
+## Instalação (Linux)
+
+Os pacotes Linux trazem binário, runtime completo, página de manual, entrada de desktop e ícone — sem precisar de Neovim instalado e sem tocar na configuração dele. Confira sempre o checksum antes de instalar:
+
+```bash
+sha256sum -c SHA256SUMS
+
+# Tarball: instala em qualquer prefixo, sem sudo (padrão ~/.local)
+tar -xzf grandoj-0.1.0-dev-linux-x86_64.tar.gz
+./grandoj-0.1.0-dev-linux-x86_64/install.sh ~/.local
+grandoj --version
+grandoj .
+
+# Remover (só apaga o que o instalador colocou; sua configuração fica)
+~/.local/share/grandoj/uninstall.sh ~/.local
+
+# Debian/Ubuntu: pacote .deb
+sudo dpkg -i grandoj_0.1.0~dev_amd64.deb
+```
+
+Instalar de novo por cima é seguro (idempotente) e serve como atualização manual: baixe o pacote novo, confira o checksum e instale; para voltar, instale o pacote anterior do mesmo jeito. Não há atualização automática silenciosa. Os artefatos são gerados de forma reproduzível por `scripts/grandoj/package.sh` e pelo pipeline Jenkins do projeto (`Jenkinsfile`: build, testes, pacote, checksum e smoke de instalação limpa, sem Docker). AppImage não é oferecido por enquanto: a ferramenta oficial não vem nas distribuições e o projeto não baixa nada por você.
+
+**macOS e Windows:** ainda não validados — não há pacote nem promessa de suporte nativo hoje. O caminho declarado no Windows é o WSL com o pacote Linux acima. O `Jenkinsfile` já declara os labels de agente `macos` e `windows` (desligados por padrão) para compilar e fazer smoke quando houver máquina real dessas plataformas; até lá, compilar em Linux não conta como suporte. Quem quiser experimentar no macOS pode compilar do código-fonte seguindo o [`BUILD.md`](BUILD.md), sabendo que terminal, clipboard e caminhos não foram testados lá.
+
+A versão tem fonte única no arquivo [`VERSION`](VERSION): binário, camada Lua, pacotes e [`CHANGELOG.md`](CHANGELOG.md) leem ou conferem o mesmo valor, e o `--version` mostra também a base Neovim.
 
 ## Como compilar e rodar
 
@@ -128,7 +159,11 @@ Nem toda combinação chega a todo terminal: terminais legados não distinguem v
 | `:GrandoJGit [panel\|commit\|amend\|fetch\|pull\|push [force]\|log\|blame\|history\|branch [nome]]` | Git integrado: painel, commit, remoto explícito, log, blame e histórico |
 | `:GrandoJDebug [panel\|start\|stop\|breakpoint\|watch\|eval]` | Depuração DAP |
 | `:GrandoJTests` | Painel de testes suite/caso |
+| `:GrandoJPlugins [list\|enable\|disable\|rollback\|install]` | Plugins locais |
+| `:GrandoJTheme [nome]` | Temas e variantes |
+| `:GrandoJConfig export\|import <arquivo>` | Configuração como dados |
 | `:GrandoJActions` | Todas as ações registradas |
+| `:GrandoJPerf [status\|lite\|modules]` | Orçamento, limites, modo Lite e módulos carregados |
 
 ## Configuração
 
@@ -138,7 +173,9 @@ A configuração fica em `~/.config/grandoj/grandoj.lua` e retorna uma tabela. C
 return {
   keymap = 'intellij',        -- intellij | vim | hybrid
   theme = 'grandoj',          -- grandoj | grandoj-light | none
-  mode = 'default',           -- default | lite (desliga opcionais, mantém proteções)
+  mode = 'default',           -- default | lite (desliga LSP/Tree-sitter/plugins/splash/layout, mantém proteções)
+  large_file_bytes = 2097152, -- acima disso: sem destaque/LSP, edição normal
+  explorer_limit = 2000,      -- entradas do explorador antes de declarar corte
   icons = 'unicode',          -- unicode | ascii (sem depender de Nerd Font)
   env_mask = true,            -- esconder valores do .env na tela
   jdk_home = '',              -- vazio: JAVA_HOME, depois PATH
@@ -189,14 +226,15 @@ Sem backend obrigatório, conta, telemetria, Electron, navegador embarcado, serv
 
 O que ainda não existe, declarado sem maquiagem:
 
-- **Plugins e temas de terceiros** com manifesto e permissões.
-- **Distribuição multiplataforma**: pacotes e instaladores, macOS e Windows validados, pipeline de CI do projeto.
+- **Ecossistema de plugins** ainda pequeno: manifesto, permissões declaradas, SHA-256 conferido a cada carga e rollback existem, mas plugin continua sendo código Lua com acesso local total — permissões são contrato e transparência, não sandbox.
+- **Servidor de linguagem que só lê** (pyright, clangd e afins) pode iniciar sem confiança quando o binário já existe no PATH: ele lê os arquivos do projeto para diagnosticar, como em qualquer editor. Quem importa, constrói ou carrega código do projeto exige confiança, e download de schema JSON/YAML fica desligado.
+- **Distribuição**: tarball e `.deb` Linux existem e são testados instalando e removendo de verdade; macOS e Windows nativo seguem não validados (no Windows, o caminho declarado é WSL com o pacote Linux), sem AppImage, sem assinatura de pacote e sem atualização automática — atualização é manual, com checksum conferido.
 - Servidores de linguagem e parsers Tree-sitter além dos embarcados dependem do que você instalar — o editor diagnostica e instrui, nunca baixa sozinho. Alvos iOS de KMP compilam só em macOS com Xcode.
 - Reconhecimentos textuais (endpoints Spring, rotas Angular) têm limite declarado: constantes e montagens em runtime quem resolve é o servidor da linguagem.
 
 ## Qualidade
 
-A suíte própria do GrandoJ cobre bootstrap e isolamento de diretórios, configuração e confiança de workspace, layout e temas, perfis de atalhos, explorador e clique, pesquisa universal, LSP com servidor de teste falando o protocolo de verdade, terminal e tarefas, Java/Spring, Angular/Kotlin e demais linguagens, Git integrado com repositório e remoto locais de teste, depuração DAP com adaptador de teste falando o protocolo — dezenas de testes funcionais rodando sobre a infraestrutura de testes upstream, ao lado dos testes unitários e funcionais herdados da base. Defeito encontrado em sessão real de uso vira correção com captura de prova, não nota de rodapé.
+A suíte própria do GrandoJ cobre bootstrap e isolamento de diretórios, configuração e confiança de workspace, layout e temas, perfis de atalhos, explorador e clique, pesquisa universal, LSP com servidor de teste falando o protocolo de verdade, terminal e tarefas, Java/Spring, Angular/Kotlin e demais linguagens, Git integrado com repositório e remoto locais de teste, depuração DAP com adaptador de teste falando o protocolo e uma bateria de segurança/robustez: testes negativos de confiança e symlink, injeção ANSI/Ex/shell, fuzz de arquivos de configuração do projeto, segredo mascarado, plugin adulterado barrado pelo SHA-256, compatibilidade com plugin no estilo upstream e `--clean` intacto, contraste WCAG AA medido nos temas, modo ASCII sem Nerd Font, layout em 80×24 só com teclado e recuperação de sessão corrompida. São mais de noventa testes funcionais próprios sobre a infraestrutura de testes upstream, ao lado dos testes unitários e funcionais herdados da base. Defeito encontrado em sessão real de uso vira correção com captura de prova, não nota de rodapé.
 
 ## Origem do código
 
