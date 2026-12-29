@@ -61,26 +61,34 @@ describe('grandoj mascote CreatingJ no chat lateral', function()
     eq({ x0 = 3, x1 = 17, y0 = 1, y1 = 19 }, out.bbox)
   end)
 
-  it('render reduzido dos pixels originais, normal e mini', function()
+  it('render verde dos pixels originais, normal e mini', function()
     local out = lua([==[
       require('grandoj.core').setup({
         splash = false, layout_restore = false })
       local m = require('grandoj.ui.mascot')
       vim.o.columns, vim.o.lines = 120, 40
       local normal = m.render()
-      local hl_fg = nil
-      for _, spans in ipairs(normal.spans) do
-        for _, sp in ipairs(spans) do
-          local hl = vim.api.nvim_get_hl(0,
-            { name = sp[3], link = false })
-          if hl.fg then hl_fg = ('#%06x'):format(hl.fg) end
-        end
-      end
       vim.o.columns, vim.o.lines = 80, 24
       local mini = m.render()
-      local palette = {}
-      for _, hex in pairs(m.load().palette) do
-        palette[hex] = true
+      local palette = {
+        ['#10291c'] = true, ['#1b3b28'] = true, ['#285d3f'] = true,
+        ['#278b53'] = true, ['#37b66d'] = true, ['#54ce83'] = true,
+        ['#78e3a1'] = true, ['#b2f4cb'] = true, ['#91bca0'] = true,
+        ['#d2ebdd'] = true, ['#f4fff7'] = true,
+      }
+      local seen, hl_in_palette = {}, true
+      for _, rendered in ipairs({ normal, mini }) do
+        for _, spans in ipairs(rendered.spans) do
+          for _, sp in ipairs(spans) do
+            local hl = vim.api.nvim_get_hl(0,
+              { name = sp[3], link = false })
+            if hl.fg then
+              local hex = ('#%06x'):format(hl.fg)
+              seen[hex] = true
+              hl_in_palette = hl_in_palette and palette[hex] == true
+            end
+          end
+        end
       end
       return {
         normal_cols = normal.cols, normal_rows = normal.rows,
@@ -88,7 +96,8 @@ describe('grandoj mascote CreatingJ no chat lateral', function()
         size80 = m.size(),
         half_block = table.concat(normal.lines, '\n')
           :find('▀', 1, true) ~= nil,
-        hl_in_palette = palette[hl_fg] == true,
+        hl_in_palette = hl_in_palette,
+        has_green = seen['#54ce83'] == true or seen['#37b66d'] == true,
       }
     ]==])
     eq(16, out.normal_cols)
@@ -98,6 +107,7 @@ describe('grandoj mascote CreatingJ no chat lateral', function()
     eq('mini', out.size80)
     eq(true, out.half_block)
     eq(true, out.hl_in_palette)
+    eq(true, out.has_green)
   end)
 
   it('loop repete e success/error tocam uma vez e voltam', function()

@@ -6,8 +6,8 @@
 --- transparente). Aqui nada é redesenhado: o desenho exibido é
 --- recorte da margem transparente + redução por amostragem dos
 --- pixels originais (16x7 células no tamanho normal, 10x4 no
---- mini de tela estreita), com meio bloco Unicode e as cores
---- da paleta original. Os GIFs originais de referência do
+--- mini de tela estreita), com meio bloco Unicode e a paleta
+--- verde de exibição. Os GIFs originais de referência do
 --- pacote não são versionados nem decodificados aqui.
 ---
 --- Estados: idle/thinking/working/responding em loop,
@@ -31,11 +31,19 @@ local FALLBACK_LABELS = {
   success = 'Concluído',
   error = 'Algo deu errado',
 }
--- aproximação cterm (256 cores) de cada índice da paleta
+-- Paleta de exibição: mantém os índices e os quadros originais.
+local DISPLAY_PALETTE = {
+  ['0'] = '#10291c', ['1'] = '#1b3b28', ['2'] = '#285d3f',
+  ['3'] = '#278b53', ['4'] = '#37b66d', ['5'] = '#54ce83',
+  ['6'] = '#78e3a1', ['7'] = '#b2f4cb', ['8'] = '#91bca0',
+  ['9'] = '#d2ebdd', A = '#f4fff7',
+}
+
+-- aproximação cterm (256 cores) da paleta de exibição
 local CTERM = {
-  ['0'] = 233, ['1'] = 17, ['2'] = 24, ['3'] = 31, ['4'] = 39,
-  ['5'] = 45, ['6'] = 81, ['7'] = 153, ['8'] = 103,
-  ['9'] = 189, A = 231,
+  ['0'] = 234, ['1'] = 235, ['2'] = 22, ['3'] = 29, ['4'] = 71,
+  ['5'] = 78, ['6'] = 115, ['7'] = 158, ['8'] = 109,
+  ['9'] = 253, A = 231,
 }
 local SIZES = {
   normal = { cols = 16, pixel_rows = 14 },
@@ -338,14 +346,14 @@ local function ensure_hl(top, bottom, bg)
   if hl_defined[key] then return name end
   local opts = {}
   if top ~= '.' then
-    opts.fg = data.palette[top]
+    opts.fg = DISPLAY_PALETTE[top]
     opts.ctermfg = CTERM[top]
   elseif bottom ~= '.' then
-    opts.fg = data.palette[bottom]
+    opts.fg = DISPLAY_PALETTE[bottom]
     opts.ctermfg = CTERM[bottom]
   end
   if top ~= '.' and bottom ~= '.' then
-    opts.bg = data.palette[bottom]
+    opts.bg = DISPLAY_PALETTE[bottom]
     opts.ctermbg = CTERM[bottom]
   elseif bg then
     opts.bg = bg
