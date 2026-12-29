@@ -24,7 +24,9 @@ function M.setup(config)
   local registry = require('grandoj.keymaps.registry')
   require('grandoj.keymaps.profiles').register_all()
   registry.set_runner(runner)
-  registry.set_overrides(config.keybindings)
+  -- JSON da tela de atalhos (dados privados) vale sobre a
+  -- configuração e sobre o perfil ativo
+  require('grandoj.keymaps.customize').apply_saved(config.keybindings)
   local ok, err = registry.apply(config.keymap or 'intellij')
   if not ok then
     vim.api.nvim_echo({ { tostring(err), 'ErrorMsg' } }, true, {})
@@ -48,6 +50,24 @@ function M.setup(config)
     end,
     desc = 'Perfil de atalhos do GrandoJ (sem argumento abre a ajuda)',
   })
+  vim.api.nvim_create_user_command('GrandoJKeybindings', function(cmd)
+    local arg = cmd.fargs[1]
+    if arg == 'reset' then
+      if vim.fn.confirm('Voltar TODOS os atalhos ao padrão?',
+          '&Resetar\n&Cancelar', 2) == 1 then
+        local _, message =
+          require('grandoj.keymaps.customize').reset_all()
+        vim.api.nvim_echo({ { message } }, true, {})
+      end
+    else
+      require('grandoj.keymaps.customize').open(
+        arg and table.concat(cmd.fargs, ' ') or nil)
+    end
+  end, {
+    nargs = '*',
+    complete = function() return { 'reset' } end,
+    desc = 'Atalhos configuráveis: buscar, trocar tecla, resetar',
+  })
 end
 
 ---@param name string intellij|vim|hybrid
@@ -63,6 +83,7 @@ end
 
 function M.teardown()
   pcall(vim.api.nvim_del_user_command, 'GrandoJKeymap')
+  pcall(vim.api.nvim_del_user_command, 'GrandoJKeybindings')
   require('grandoj.keymaps.registry').teardown()
   config_ref = nil
 end

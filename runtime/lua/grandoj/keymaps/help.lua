@@ -36,6 +36,9 @@ function M.lines()
     'Trocar de perfil sem reiniciar: :GrandoJKeymap intellij|vim|hybrid',
     'Remapear sem editar internos: keybindings = { ["grandoj.editor.save"] = "<C-s>" }',
     '  na configuração (false remove os atalhos da ação).',
+    'Tela de atalhos configuráveis: :GrandoJKeybindings (busca, Enter',
+    '  troca capturando a tecla, Ctrl+R padrão, reset geral; conflito',
+    '  avisado sem aplicar; salvo em JSON privado, vale sobre o perfil).',
     '',
   }
   local bindings = registry.bindings(profile) or {}
