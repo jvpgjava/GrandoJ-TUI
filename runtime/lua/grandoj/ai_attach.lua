@@ -605,6 +605,136 @@ function M.read_attachment(root, path, opts)
   })
 end
 
+--- Imagem da área de transferência, só com ferramenta que já
+--- existe na máquina (nenhum download): wl-paste/xclip no Linux,
+--- pngpaste/pbpaste no macOS, PowerShell no Windows. Ferramenta
+--- ausente ou sem imagem na área = recusa honesta nomeando o que
+--- falta; nunca finge que colou.
+---@param opts table|nil { provider, current: table[],
+---  platform?: string linux|macos|windows, wayland?: boolean,
+---  executable?: fun(name): boolean,
+---  runner?: fun(cmd: string[]): string|nil, integer|nil }
+---@return table|nil attachment, string|nil err, string|nil err_kind
+function M.read_clipboard_image(opts)
+  opts = opts or {}
+  local limits = M.limits(opts.provider)
+  local current = M.totals(opts.current)
+  if current.count >= limits.max_files then
+    return nil, ('limite de %d anexos por mensagem; remova um chip '
+      .. 'antes de anexar outro'):format(limits.max_files), 'limit'
+  end
+  if current.image_count >= limits.max_images then
+    return nil, ('limite de %d imagens por mensagem; remova '
+      .. 'um chip de imagem antes de anexar outra')
+      :format(limits.max_images), 'limit'
+  end
+  local platform = opts.platform
+    or (vim.fn.has('win32') == 1 and 'windows')
+    or (vim.fn.has('mac') == 1 and 'macos') or 'linux'
+  local has = opts.executable
+    or function(name) return vim.fn.executable(name) == 1 end
+  local cmd, missing, base64 = nil, nil, false
+  if platform == 'windows' then
+    local shell = has('powershell') and 'powershell'
+      or has('pwsh') and 'pwsh' or nil
+    if shell then
+      base64 = true
+      cmd = { shell, '-NoProfile', '-Command',
+        'Add-Type -AssemblyName System.Windows.Forms;'
+        .. '$img=[System.Windows.Forms.Clipboard]::GetImage();'
+        .. 'if($null -eq $img){exit 3}'
+        .. '$ms=New-Object System.IO.MemoryStream;'
+        .. '$img.Save($ms,[System.Drawing.Imaging.ImageFormat]::Png);'
+        .. '[Convert]::ToBase64String($ms.ToArray())' }
+    else
+      missing = 'PowerShell (powershell/pwsh) não encontrado no PATH'
+    end
+  elseif platform == 'macos' then
+    if has('pngpaste') then
+      cmd = { 'pngpaste', '-' }
+    elseif has('pbpaste') then
+      cmd = { 'pbpaste' }
+    else
+      missing = 'pngpaste/pbpaste não encontrados no PATH'
+    end
+  else
+    local wayland = opts.wayland
+    if wayland == nil then
+      wayland = (vim.env.WAYLAND_DISPLAY or '') ~= ''
+    end
+    if wayland and has('wl-paste') then
+      cmd = { 'wl-paste', '--type', 'image/png' }
+    elseif has('xclip') then
+      cmd = { 'xclip', '-selection', 'clipboard',
+        '-t', 'image/png', '-o' }
+    elseif has('wl-paste') then
+      cmd = { 'wl-paste', '--type', 'image/png' }
+    else
+      missing = 'xclip/wl-paste não encontrados no PATH'
+    end
+  end
+  if not cmd then
+    return nil, 'não dá para colar imagem da área de transferência: '
+      .. missing .. '. Nada foi baixado nem instalado; anexe o '
+      .. 'print pelo [Anexar] ou por caminho.', 'clipboard_missing'
+  end
+  local data, code
+  if opts.runner then
+    data, code = opts.runner(cmd)
+  else
+    local result = vim.system(cmd, { text = false }):wait(10000)
+    data, code = result.stdout, result.code
+  end
+  if base64 and type(data) == 'string' and data ~= '' then
+    local ok, decoded = pcall(vim.base64.decode,
+      (data:gsub('%s', '')))
+    data = ok and decoded or nil
+  end
+  if code ~= 0 or type(data) ~= 'string' or data == '' then
+    return nil, 'a área de transferência não tem imagem legível '
+      .. '(copie um print/imagem e tente de novo, ou anexe pelo '
+      .. '[Anexar])', 'clipboard_empty'
+  end
+  if #data > limits.max_image_bytes then
+    return nil, ('imagem colada grande demais: %s; limite de %s '
+      .. 'por imagem'):format(M.human_size(#data),
+      M.human_size(limits.max_image_bytes)), 'limit'
+  end
+  if current.image_bytes + #data > limits.max_total_image_bytes then
+    return nil, ('limite total de imagens (%s) seria estourado; '
+      .. 'remova um chip'):format(
+      M.human_size(limits.max_total_image_bytes)), 'limit'
+  end
+  local kind, mime = M.classify('print-colado.png', data:sub(1, 8192))
+  if kind ~= 'image' then
+    return nil, 'o conteúdo colado não é imagem png/jpeg/webp/gif; '
+      .. 'nada foi anexado', 'clipboard_empty'
+  end
+  if opts.provider ~= 'openai'
+      and not M.creatingj_image_mimes[mime] then
+    return nil, ('imagem %s colada não vai para o CreatingJ: o '
+      .. 'backend aceita png, jpeg, webp e gif'):format(mime),
+      'image_unsupported'
+  end
+  local ext = ({ ['image/png'] = 'png', ['image/jpeg'] = 'jpg',
+    ['image/webp'] = 'webp', ['image/gif'] = 'gif',
+    ['image/bmp'] = 'bmp' })[mime] or 'png'
+  local taken = {}
+  for _, att in ipairs(opts.current or {}) do taken[att.rel] = true end
+  local rel, n = 'print-colado.' .. ext, 1
+  while taken[rel] do
+    n = n + 1
+    rel = ('print-colado-%d.%s'):format(n, ext)
+  end
+  local width, height = M.image_dimensions(mime, data)
+  return {
+    rel = rel, name = rel, path = nil, kind = 'image', mime = mime,
+    bytes = #data, size = #data, data = data, width = width,
+    height = height, secret = false, outside = false,
+    clipboard = true,
+  }
+end
+
 ---@param att table
 ---@return string rótulo do chip
 function M.chip_label(att)
