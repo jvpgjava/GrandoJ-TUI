@@ -323,7 +323,23 @@ describe('grandoj anexos universais e chat lateral', function()
         '\137PNG\r\n\26\n' .. string.rep('\0', 5 * 1024 * 1024))
       local huge, err_huge = attach.read_attachment(root,
         'enorme.png', {})
+      -- regressão: título da conversa com rótulos longos e
+      -- acentos não pode partir UTF-8 (JSON inválido no backend)
+      ui.new_conversation()
+      assert(ui.attach_path('relatorio.docx'))
+      assert(ui.attach_path('manual.pdf'))
+      assert(ui.attach_path('print.png'))
+      type_input(ui, 'resume os anexos')
+      assert(ui.send())
+      assert(vim.wait(8000, function() return not ui.state().busy end))
+      local state2 = read_state(server)
+      local title = nil
       return {
+        long_title_ok = lines_text(ui):find('Resposta CreatingJ',
+          1, true) ~= nil,
+        long_title_attachments = state2.last_attachments,
+        long_title_content = state2.last_body.content:find(
+          'Ola PDF de teste', 1, true) ~= nil,
         chip_kind = chips[1].kind, chip_width = chips[1].width,
         chip_height = chips[1].height, chip_label = chips[1].label,
         ok_bmp = ok_bmp, err_bmp = err_bmp,
@@ -340,6 +356,9 @@ describe('grandoj anexos universais e chat lateral', function()
         status_image = ai.status().attachments.image,
       }
     ]])
+    eq(true, out.long_title_ok)
+    eq(1, #out.long_title_attachments)
+    eq(true, out.long_title_content)
     eq('image', out.chip_kind)
     eq(2, out.chip_width)
     eq(3, out.chip_height)

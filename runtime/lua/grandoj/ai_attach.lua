@@ -617,7 +617,7 @@ function M.chip_label(att)
   elseif att.meta then
     local meta = att.meta
     if vim.fn.strdisplaywidth(meta) > 48 then
-      meta = meta:sub(1, 47) .. '…'
+      meta = vim.fn.strcharpart(meta, 0, 47) .. '…'
     end
     label = label .. ' · ' .. meta
   end
