@@ -7,6 +7,16 @@ versão da base Neovim (informada ao lado no `--version`).
 
 ## [Não lançado]
 
+### Alterado
+
+- Design system do chat lateral de IA: hierarquia limpa no verde
+  do GrandoJ, mensagem do usuário em superfície sutil com barra,
+  resposta em fluxo de documento, chips de anexo/contexto legíveis
+  com remoção, compositor com borda arredondada e placeholder,
+  streaming com indicador e cursor, estados de
+  login/desligada/Lite/vazio/erro próprios e contraste WCAG AA
+  medido nos temas claro, escuro e transparente.
+
 ### Adicionado
 
 - Pacotes Linux instaláveis: tarball com `install.sh`/`uninstall.sh`

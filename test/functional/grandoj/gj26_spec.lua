@@ -67,7 +67,7 @@ local preamble = ([[
     local st = ui.state()
     vim.api.nvim_set_current_win(vim.fn.win_findbuf(st.buf)[1])
     vim.api.nvim_buf_set_lines(st.buf, st.input_start - 1,
-      st.input_start, false, { '› ' .. text })
+      st.input_start, false, { '│ › ' .. text })
     local line = vim.api.nvim_buf_get_lines(st.buf,
       st.input_start - 1, st.input_start, false)[1]
     vim.api.nvim_win_set_cursor(0, { st.input_start, #line })

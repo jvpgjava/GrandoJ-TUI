@@ -805,8 +805,8 @@ function M.open_ai()
   vim.wo[state.ai_win].winhighlight =
     'Normal:GrandoJPanel,NormalNC:GrandoJPanel,EndOfBuffer:GrandoJPanel'
   vim.wo[state.ai_win].winbar = state.ai_overlay and ''
-    or ('%#GrandoJPanelTitle# ' .. icons().ai .. ' IA %*'
-      .. '%#GrandoJMuted# chat lateral · Alt+7 fecha %*')
+    or ('%#GrandoJStatusAccent# ' .. icons().ai .. ' IA %*'
+      .. '%#GrandoJTabInactive# chat lateral · Alt+7 fecha %*')
   if not ai_autocmd_done then
     ai_autocmd_done = true
     local group = vim.api.nvim_create_augroup(
