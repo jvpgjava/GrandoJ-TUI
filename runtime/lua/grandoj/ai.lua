@@ -544,6 +544,29 @@ function M.usage_line(usage)
     or 'uso não informado pelo provedor'
 end
 
+--- Corta em no máximo `limit` bytes sem partir caractere UTF-8
+--- (byte solto no JSON faz o backend recusar o pedido inteiro).
+local function truncate_utf8_bytes(text, limit)
+  if #text <= limit then
+    return text
+  end
+  local cut = text:sub(1, limit)
+  local i = #cut
+  while i > 0 and cut:byte(i) >= 128 and cut:byte(i) < 192 do
+    i = i - 1
+  end
+  if i == 0 then
+    return ''
+  end
+  local lead = cut:byte(i)
+  local expected = lead < 128 and 1 or lead < 224 and 2
+    or lead < 240 and 3 or 4
+  if #cut - i + 1 < expected then
+    cut = cut:sub(1, i - 1)
+  end
+  return cut
+end
+
 --- Pedido em streaming ao provedor OpenAI-compatible.
 --- callbacks: on_delta(texto), on_done({text, usage, model}),
 --- on_error(mensagem, tipo) com tipo cancelled|timeout|http|network.
@@ -634,11 +657,14 @@ function M.request(messages, opts, callbacks)
           .. 'trecho menor ou encurte a pergunta — nada foi '
           .. 'enviado.'):format(#content)
       end
-      content = content:sub(1, 16000)
+      content = truncate_utf8_bytes(content, 16000)
     end
     if not conversation_id then
       local payload = { title = 'GrandoJ — ' .. (opts.summary or 'IA') }
-      if #payload.title > 160 then payload.title = payload.title:sub(1, 160) end
+      if #payload.title > 160 then
+        -- corta em fronteira UTF-8: byte no meio quebra o JSON
+        payload.title = truncate_utf8_bytes(payload.title, 160)
+      end
       if cfg.model ~= '' then payload.modelId = cfg.model end
       local status, parsed, perr = post_json(
         cfg.base_url .. '/api/v1/conversations', key, payload, cfg.timeout_ms)
