@@ -167,10 +167,10 @@ local function session_path()
   return vim.fn.stdpath('state') .. '/grandoj-creatingj-session.json'
 end
 
---- POST JSON síncrono via curl com segredo fora de argv: config e
+--- JSON síncrono via curl com segredo fora de argv: config e
 --- corpo em arquivos temporários privados, apagados ao fim.
 ---@return integer|nil status, table|nil parsed, string|nil err
-local function post_json(url, token, payload, timeout_ms)
+local function request_json(method, url, token, payload, timeout_ms)
   local security = require('grandoj.security')
   local body_file, head_file, cfg_file =
     vim.fn.tempname(), vim.fn.tempname(), vim.fn.tempname()
@@ -183,7 +183,8 @@ local function post_json(url, token, payload, timeout_ms)
     lines[#lines + 1] = 'header = "Authorization: Bearer '
       .. token:gsub('\\', '\\\\'):gsub('"', '\\"') .. '"'
   end
-  local ok = security.write_private(body_file, vim.json.encode(payload))
+  local ok = security.write_private(body_file, payload == nil and ''
+      or (next(payload) == nil and '{}' or vim.json.encode(payload)))
     and security.write_private(head_file, '')
     and security.write_private(cfg_file, table.concat(lines, '\n') .. '\n')
   if not ok then
@@ -192,11 +193,17 @@ local function post_json(url, token, payload, timeout_ms)
     end
     return nil, nil, 'não consegui preparar o pedido (arquivo temporário)'
   end
-  local out = vim.fn.system({
+  local argv = {
     'curl', '-K', cfg_file, '-D', head_file,
     '--max-time', tostring(math.max(1, math.floor((timeout_ms or 30000) / 1000))),
-    '--data-binary', '@' .. body_file, url,
-  })
+    '-X', method,
+  }
+  if payload ~= nil then
+    argv[#argv + 1] = '--data-binary'
+    argv[#argv + 1] = '@' .. body_file
+  end
+  argv[#argv + 1] = url
+  local out = vim.fn.system(argv)
   local code = vim.v.shell_error
   local head = ''
   local hf = io.open(head_file, 'r')
@@ -217,6 +224,10 @@ local function post_json(url, token, payload, timeout_ms)
     if pok and type(data) == 'table' then parsed = data end
   end
   return status, parsed, nil
+end
+
+local function post_json(url, token, payload, timeout_ms)
+  return request_json('POST', url, token, payload, timeout_ms)
 end
 
 ---@param cfg table|nil
@@ -304,14 +315,51 @@ function M.logout()
   return existed
 end
 
+--- Chamada autenticada ao CreatingJ (cota, projetos, agente):
+--- mesmo portão do chat — login, consentimento, sem Lite.
+---@param method string GET|POST
+---@param path string caminho /api/v1/...
+---@param payload table|nil
+---@return integer|nil status, table|nil parsed, string|nil err
+function M.http_json(method, path, payload)
+  if M.is_lite() then return nil, nil, 'modo Lite não tem IA' end
+  local cfg = M.config()
+  if cfg.provider ~= 'creatingj' then
+    return nil, nil, 'recurso só existe no provedor CreatingJ (ai.provider)'
+  end
+  local _, url_err = M.validate_base_url(cfg.base_url)
+  if url_err then return nil, nil, url_err end
+  if vim.fn.executable('curl') ~= 1 then
+    return nil, nil, 'curl não encontrado no PATH'
+  end
+  local session = M.session(cfg)
+  if not session then
+    return nil, nil, 'faça login no CreatingJ primeiro '
+      .. '(:GrandoJAI login ou tecla L no painel)'
+  end
+  local ok, err = M.ensure_consent(cfg, {})
+  if not ok then return nil, nil, err end
+  local status, parsed, rerr = request_json(method,
+    cfg.base_url .. path, session.access_token, payload,
+    cfg.timeout_ms)
+  if status == 401 then
+    vim.uv.fs_unlink(session_path())
+    conversation_id = nil
+    return nil, nil, 'sessão CreatingJ expirada ou revogada; '
+      .. 'faça login de novo'
+  end
+  return status, parsed, rerr
+end
+
 local function consent_path()
   return vim.fn.stdpath('state') .. '/grandoj-ai-consent.json'
 end
 
 local function consent_key(cfg)
-  -- v2: anexos (@) entraram no que pode sair da máquina; quem
-  -- consentiu antes confirma de novo com o texto novo.
-  return vim.fn.sha256('v2-anexos\n' .. cfg.provider .. '\n'
+  -- v3: modo do assistente, projeto associado e agente (instrução
+  -- + arquivos de contexto escolhidos) entraram no que pode sair
+  -- da máquina; quem consentiu antes confirma de novo.
+  return vim.fn.sha256('v3-agente\n' .. cfg.provider .. '\n'
     .. cfg.base_url .. '\n' .. cfg.model)
 end
 
@@ -353,7 +401,18 @@ function M.consent_summary(cfg)
     .. 'projeto inteiro, nunca ao digitar, nunca ao abrir o '
     .. 'projeto. Arquivo fora do projeto pede confirmação com o '
     .. 'caminho resolvido; segredo (.env, chave, .git) pede '
-    .. 'confirmação forte. A chave vai no '
+    .. 'confirmação forte. No CreatingJ também vão: o modo do '
+    .. 'assistente (Padrão/Edu/Arquiteto), o projeto que você '
+    .. 'associar a este workspace (projectId na mensagem, para '
+    .. 'ligar RAG e regras do projeto) e, ao pedir plano ao '
+    .. 'agente, a '
+    .. 'instrução e os arquivos de contexto que você escolher. '
+    .. 'O servidor conversa e planeja, mas não executa comando, '
+    .. 'browser, e2e, desktop nem performance por você: proposta '
+    .. 'do agente só roda nesta máquina (browser/e2e/desktop '
+    .. 'pela CLI local creatingj, se estiver no PATH), com '
+    .. 'workspace confiável e '
+    .. 'sua confirmação. A chave vai no '
     .. 'cabeçalho de autorização para esse provedor e não é gravada '
     .. 'pelo GrandoJ. No CreatingJ, a conversa fica salva na sua '
     .. 'conta no servidor. O provedor pode cobrar pelo uso e reter os '
@@ -681,7 +740,16 @@ function M.request(messages, opts, callbacks)
     end
     request_url = cfg.base_url .. '/api/v1/conversations/'
       .. conversation_id .. '/messages/stream'
-    local payload = { content = content }
+    local cj = require('grandoj.creatingj')
+    local payload = { content = content,
+      assistantMode = cj.mode() }
+    -- projeto associado ao workspace vai junto (projectId):
+    -- é ele que liga RAG e regras do projeto no servidor.
+    -- Sem associação, o campo simplesmente não vai.
+    local project = cj.project_for(opts.root or vim.fn.getcwd())
+    if project then
+      payload.projectId = project.id
+    end
     if #cj_attachments > 0 then
       payload.attachments = cj_attachments
     end
@@ -1464,6 +1532,8 @@ function M.health_lines()
         .. 'documento extraído localmente como contexto; imagem '
         .. 'png/jpeg/webp/gif como attachment (máx. 4, 5 MiB '
         .. 'cada; bmp não)'
+      lines[#lines + 1] =
+        require('grandoj.creatingj').cli_health_line()
     else
       lines[#lines + 1] = '  chave: ' .. (st.key_present
         and ('presente (' .. st.key_source .. ')')

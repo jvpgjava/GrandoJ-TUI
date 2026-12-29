@@ -21,6 +21,8 @@ local state = {
   skip_capture = false, attachments = {}, picker = nil,
   chip_spans = {}, picker_lines = {}, rendering = false,
   cursor_to_end = false,
+  cj = { usage_line = nil, usage_error = nil, run = nil,
+    proposals = {}, evidence = nil, clicks = {} },
 }
 local ns = vim.api.nvim_create_namespace('grandoj-ai-chat')
 local contexts = { 'none', 'selection', 'file', 'error' }
@@ -35,6 +37,10 @@ end
 
 local function notify(msg, level)
   require('grandoj.ui.layout').notify(msg, level)
+end
+
+local function cj()
+  return require('grandoj.creatingj')
 end
 
 local function attach_mod()
@@ -102,8 +108,9 @@ local function header_lines()
       'GrandoJChatTitle')
     note('Conta criada pelo dono da instância (sem auto-registro).')
     note('Sem login nenhuma chamada de IA acontece.')
-    note('Anexos: @ do projeto ou caminho qualquer — texto, '
-      .. 'documento e imagem png/jpeg/webp/gif.')
+    note('Anexos: [Anexar] seletor do PC, @ do projeto, caminho '
+      .. 'ou imagem colada — texto, documento e imagem '
+      .. 'png/jpeg/webp/gif.')
     lines[#lines + 1] = { text = '▎ [Entrar]  ou aperte L',
       hl = 'GrandoJChatMuted',
       spans = { { 0, #'▎', 'GrandoJChatAssistantLabel' },
@@ -195,9 +202,9 @@ function M.refresh()
     add('Como posso ajudar?', 'GrandoJChatTitle')
     add('Escreva embaixo e aperte Enter para enviar.',
       'GrandoJChatMuted')
-    add('@ anexa arquivo do projeto; [Anexar por caminho] aceita '
-      .. 'qualquer lugar: texto, documento e imagem '
-      .. 'png/jpeg/webp/gif.',
+    add('[Anexar] abre o seletor do computador; @ anexa do '
+      .. 'projeto; caminho e imagem colada também: texto, '
+      .. 'documento e imagem png/jpeg/webp/gif.',
       'GrandoJChatMuted')
     add('e explicar · t gerar teste · r refatorar · c completar',
       'GrandoJChatMuted')
@@ -280,6 +287,120 @@ function M.refresh()
       span(ctx_line, s - 1, s - 1 + #label,
         label == '[Cancelar]' and 'GrandoJChatErrorLabel'
           or 'GrandoJChatChip')
+    end
+  end
+
+  -- CreatingJ: modo, cota, projeto e agente. O servidor planeja;
+  -- execução de proposta é nesta máquina, com confirmação.
+  state.cj.clicks = {}
+  if st.provider == 'creatingj' and st.enabled and not st.lite then
+    local function cj_line(text, buttons)
+      local lnum = add(text, 'GrandoJChatMuted')
+      state.cj.clicks[lnum] = {}
+      for _, button in ipairs(buttons or {}) do
+        local bs = text:find(button[1], 1, true)
+        if bs then
+          span(lnum, bs - 1, bs - 1 + #button[1],
+            button[3] or 'GrandoJChatAction')
+          state.cj.clicks[lnum][#state.cj.clicks[lnum] + 1] = {
+            s = bs, e = bs + #button[1],
+            action = button[2], arg = button[4],
+          }
+        end
+      end
+      return lnum
+    end
+    local mode = cj().mode()
+    local mode_text = 'Modo:'
+    local mode_buttons = {}
+    for _, item in ipairs(cj().modes) do
+      local label = item.id == mode
+        and ('[● ' .. item.label .. ']')
+        or ('[○ ' .. item.label .. ']')
+      mode_text = mode_text .. ' ' .. label
+      mode_buttons[#mode_buttons + 1] = { label, 'mode', nil, item.id }
+    end
+    mode_text = mode_text .. '  [Uso/cota]'
+    mode_buttons[#mode_buttons + 1] = { '[Uso/cota]', 'usage' }
+    cj_line(mode_text, mode_buttons)
+    if state.cj.usage_line then
+      add(state.cj.usage_line, 'GrandoJChatMuted')
+    elseif state.cj.usage_error then
+      add('cota indisponível: ' .. state.cj.usage_error,
+        'GrandoJChatError')
+    elseif st.logged_in then
+      add('cota: [Uso/cota] ou tecla u consulta a conta',
+        'GrandoJChatMuted')
+    end
+    local project = cj().project_for(project_root())
+    local project_text = 'Projeto CreatingJ: '
+      .. (project and project.name or '(nenhum associado)')
+      .. '  [Projetos] [Criar projeto]'
+    cj_line(project_text, {
+      { '[Projetos]', 'projects' },
+      { '[Criar projeto]', 'create_project' },
+    })
+    local agent_text = 'Agente: [Pedir plano]'
+      .. (state.cj.run and ' [Cancelar run]' or '')
+      .. (state.cj.evidence
+        and ' [Anexar evidência ao chat]' or '')
+    cj_line(agent_text, {
+      { '[Pedir plano]', 'agent_plan' },
+      { '[Cancelar run]', 'agent_cancel',
+        'GrandoJChatErrorLabel' },
+      { '[Anexar evidência ao chat]', 'attach_evidence' },
+    })
+    add('Agente planeja no servidor; executar é nesta máquina, '
+      .. 'só com workspace confiável + sua confirmação. '
+      .. 'Contexto do plano: anexos escolhidos (@/[Anexar]).',
+      'GrandoJChatMuted')
+    if state.cj.run then
+      add(('Run do agente%s: %d proposta(s)')
+        :format(state.cj.run.status ~= ''
+          and (' · ' .. state.cj.run.status) or '',
+          #state.cj.proposals), 'GrandoJChatAssistantLabel')
+      if state.cj.run.summary ~= '' then
+        add(state.cj.run.summary, 'GrandoJChatMuted')
+      end
+    end
+    for index, proposal in ipairs(state.cj.proposals) do
+      local detail = cj().command_text(proposal)
+      if detail == '' then
+        detail = proposal.target_path or proposal.scenario
+          or proposal.pattern or ''
+      end
+      local step = proposal.step_index
+        and ('#' .. tostring(proposal.step_index) .. ' ') or ''
+      local approval = proposal.decision
+        or (proposal.approval_status ~= ''
+          and proposal.approval_status or nil)
+      local head = ('%d. %s%s %s%s'):format(index, step,
+        proposal.type, detail,
+        approval and (' · ' .. approval) or '')
+      add(head, 'GrandoJChatTitle')
+      if proposal.rationale and proposal.rationale ~= '' then
+        add('   motivo: ' .. proposal.rationale,
+          'GrandoJChatMuted')
+      end
+      add('   política: ' .. cj().policy_line(proposal),
+        'GrandoJChatMuted')
+      cj_line('   [Aprovar] [Rejeitar] [Executar aqui]', {
+        { '[Aprovar]', 'approve', nil, index },
+        { '[Rejeitar]', 'reject', 'GrandoJChatErrorLabel', index },
+        { '[Executar aqui]', 'execute', 'GrandoJChatSend', index },
+      })
+    end
+    if state.cj.evidence then
+      add('Última evidência/plano local:', 'GrandoJChatAssistantLabel')
+      local ev_lines = vim.split(state.cj.evidence, '\n',
+        { plain = true })
+      for i = 1, math.min(#ev_lines, 6) do
+        add(ev_lines[i], 'GrandoJChatMuted')
+      end
+      if #ev_lines > 6 then
+        add('… (completa em [Anexar evidência ao chat])',
+          'GrandoJChatMuted')
+      end
     end
   end
   -- chips de anexo: visíveis antes de enviar, × remove (clique)
@@ -375,20 +496,30 @@ function M.refresh()
   state.footer_start = #lines + 1
   add('╰' .. string.rep('─', math.max(0, chat_width - 2)) .. '╯',
     border_hl)
-  local foot_text = '[Enviar] [Anexar @] [Anexar por caminho]'
-  local foot = add(foot_text, 'GrandoJChatMuted')
-  state.click_map[foot] = 'send'
-  local send_s = foot_text:find('[Enviar]', 1, true)
-  span(foot, send_s - 1, send_s - 1 + #'[Enviar]', 'GrandoJChatSend')
-  for _, label in ipairs({ '[Anexar @]', '[Anexar por caminho]' }) do
-    local s = foot_text:find(label, 1, true)
-    span(foot, s - 1, s - 1 + #label, 'GrandoJChatAction')
+  local foot_lines = {
+    '[Enviar] [Anexar] [@ projeto]',
+    '[Anexar por caminho] [Colar imagem]',
+  }
+  for index, foot_text in ipairs(foot_lines) do
+    local foot = add(foot_text, 'GrandoJChatMuted')
+    if index == 1 then state.click_map[foot] = 'send' end
+    for _, label in ipairs({ '[Enviar]', '[Anexar]', '[@ projeto]',
+        '[Anexar por caminho]', '[Colar imagem]' }) do
+      local s = foot_text:find(label, 1, true)
+      if s then
+        span(foot, s - 1, s - 1 + #label,
+          label == '[Enviar]' and 'GrandoJChatSend'
+            or 'GrandoJChatAction')
+      end
+    end
   end
   local hints = {
-    'Enter envia', '@ arquivo', 'Ctrl+J linha', 'Ctrl+T contexto',
+    'Enter envia', 'A anexar', '@ projeto', 'P colar imagem',
+    'Ctrl+J linha', 'Ctrl+T contexto',
     'N nova', 'X remove anexo', 'e explicar', 't teste',
     'r refatorar', 'c completar', 'a aplicar', 'd descartar',
-    'x cancelar', 'O logout', 'q fechar',
+    'x cancelar', 'm modo', 'u cota', 'g agente',
+    'O logout', 'q fechar',
   }
   local hint_line = ''
   for _, hint in ipairs(hints) do
@@ -720,6 +851,51 @@ function M.attach_prompt()
   M.focus_input()
 end
 
+--- Seletor de arquivos do computador: navega por pastas e o
+--- arquivo escolhido passa pelas mesmas confirmações/limites
+--- do caminho digitado (fora do projeto, segredo forte).
+---@param opts table|nil { start_dir? }
+---@return boolean abriu
+function M.attach_file_picker(opts)
+  opts = opts or {}
+  if ai().is_lite() then
+    system_note('modo Lite não tem IA nem anexos')
+    return false
+  end
+  return require('grandoj.ui.file_picker').open({
+    start_dir = opts.start_dir, project = project_root(),
+    on_pick = function(path)
+      M.attach_path(path)
+      M.focus_input()
+    end,
+  })
+end
+
+--- Colar imagem da área de transferência (print copiado), só
+--- com ferramenta já presente no SO; ausente = recusa honesta.
+---@param opts table|nil repassado a ai_attach (testes)
+---@return boolean ok, table|string|nil attachment_ou_erro
+function M.attach_clipboard(opts)
+  opts = opts or {}
+  if ai().is_lite() then
+    if not opts.quiet then system_note('modo Lite não tem IA nem anexos') end
+    return false, 'modo Lite não tem IA nem anexos'
+  end
+  local att, err = attach_mod().read_clipboard_image({
+    provider = ai().status().provider,
+    current = state.attachments,
+    platform = opts.platform, wayland = opts.wayland,
+    executable = opts.executable, runner = opts.runner,
+  })
+  if not att then
+    if not opts.quiet then system_note(tostring(err)) end
+    return false, err
+  end
+  state.attachments[#state.attachments + 1] = att
+  M.refresh()
+  return true, att
+end
+
 function M.focus_input()
   local win = require('grandoj.ui.layout').open_ai()
   if win and vim.api.nvim_win_is_valid(win) then
@@ -811,7 +987,8 @@ function M.run(kind, opts)
     attach_labels[#attach_labels + 1] = attach_mod().chip_label(att)
   end
   local call_opts = {
-    buf = editor_buf, selection = opts.selection, cursor = opts.cursor,
+    buf = editor_buf, root = project_root(),
+    selection = opts.selection, cursor = opts.cursor,
     callbacks = callbacks, instruction = opts.instruction,
     attachments = opts.attachments,
   }
@@ -949,6 +1126,10 @@ function M.open()
     return win, true
   end
   if ai().status().enabled and not ai().status().lite then
+    if ai().status().logged_in and not state.cj.usage_line
+        and not state.cj.usage_error then
+      M.refresh_usage()
+    end
     M.focus_input()
   end
   return win, false
@@ -976,6 +1157,7 @@ function M.login_prompt()
     if ok then
       local cok, cerr = ai().set_enabled(true)
       if not cok then system_note(tostring(cerr)) end
+      M.refresh_usage()
       M.focus_input()
     end
     M.refresh()
@@ -984,8 +1166,273 @@ end
 
 function M.logout()
   M.clear_attachments()
+  state.cj = { usage_line = nil, usage_error = nil, run = nil,
+    proposals = {}, evidence = nil, clicks = {} }
   system_note(ai().logout() and 'logout feito; sessão apagada'
     or 'nenhuma sessão para sair')
+end
+
+
+-- CreatingJ: modo/cota/projeto/agente -------------------------------------
+
+function M.set_mode(id)
+  local ok, err = cj().set_mode(id)
+  if not ok then system_note(tostring(err)) end
+  M.refresh()
+  return ok
+end
+
+function M.cycle_mode()
+  local mode = cj().cycle_mode()
+  system_note('modo do assistente: ' .. cj().mode_label(mode)
+    .. ' (vale para as próximas mensagens)')
+  return mode
+end
+
+--- Consulta GET /usage/me e mostra no painel; erro é honesto.
+---@return boolean ok
+function M.refresh_usage()
+  local usage, err = cj().usage()
+  if usage then
+    state.cj.usage_line = cj().usage_line(usage)
+    state.cj.usage_error = nil
+  else
+    state.cj.usage_line = nil
+    state.cj.usage_error = tostring(err)
+  end
+  M.refresh()
+  return usage ~= nil
+end
+
+---@param project table { id, name }
+---@return boolean
+function M.associate_project(project)
+  local ok, err = cj().associate(project_root(),
+    project.id, project.name)
+  system_note(ok and ('projeto CreatingJ associado a este '
+    .. 'workspace: ' .. project.name) or tostring(err))
+  return ok
+end
+
+--- Lista projetos da conta e associa o escolhido a este workspace.
+function M.projects_prompt()
+  if M.needs_login() then M.login_prompt() return end
+  local projects, err = cj().list_projects()
+  if not projects then
+    system_note(tostring(err))
+    return
+  end
+  if #projects == 0 then
+    system_note('nenhum projeto CreatingJ na conta; '
+      .. 'use [Criar projeto]')
+    return
+  end
+  vim.ui.select(projects, {
+    prompt = 'Projeto CreatingJ para este workspace:',
+    format_item = function(project) return project.name end,
+  }, function(project)
+    if project then M.associate_project(project) end
+    M.focus_input()
+  end)
+end
+
+function M.create_project_prompt(name)
+  if M.needs_login() then M.login_prompt() return end
+  local function create(project_name)
+    if not project_name or vim.trim(project_name) == '' then
+      M.focus_input()
+      return
+    end
+    local project, err = cj().create_project(project_name)
+    if not project then
+      system_note(tostring(err))
+      return
+    end
+    M.associate_project(project)
+    M.focus_input()
+  end
+  if name then
+    create(name)
+  else
+    vim.ui.input({ prompt = 'Nome do projeto CreatingJ: ' }, create)
+  end
+end
+
+--- Pede plano ao agente: instrução + arquivos de contexto que
+--- você escolheu (anexos texto). Propostas voltam para aprovar,
+--- rejeitar ou executar aqui — nada roda sozinho.
+---@param instruction string|nil vazio usa o campo do chat/prompt
+---@param opts table|nil
+---@return boolean ok
+function M.agent_plan(instruction, opts)
+  opts = opts or {}
+  if M.needs_login() then M.login_prompt() return false end
+  local project = cj().project_for(project_root())
+  if not project then
+    system_note('associe um projeto CreatingJ a este workspace '
+      .. 'antes do agente: [Projetos] ou [Criar projeto]')
+    return false
+  end
+  if not instruction or vim.trim(instruction) == '' then
+    capture_input()
+    instruction = vim.trim(table.concat(state.input, '\n'))
+  end
+  if instruction == '' and not opts.no_prompt then
+    vim.ui.input({
+      prompt = 'Instrução para o agente (contexto: anexos): ',
+    }, function(text)
+      if text and vim.trim(text) ~= '' then
+        M.agent_plan(text, opts)
+      else
+        M.focus_input()
+      end
+    end)
+    return false
+  end
+  local workspace_files = {}
+  for _, att in ipairs(state.attachments) do
+    if att.kind == 'text' and type(att.content) == 'string' then
+      workspace_files[#workspace_files + 1] =
+        { path = att.rel, content = att.content }
+    end
+  end
+  local run, err = cj().agent_run(project.id, instruction,
+    workspace_files, { include_project_rag = true, rag_top_k = 5 })
+  if not run then
+    system_note(tostring(err))
+    return false
+  end
+  state.cj.run = run
+  state.cj.proposals = run.proposals
+  state.cj.evidence = nil
+  push('user', 'Agente, planeje: ' .. instruction)
+  push('system', ('plano recebido do servidor: %d proposta(s). '
+    .. 'Nada foi executado — aprove/rejeite no servidor ou '
+    .. '[Executar aqui] nesta máquina, com confirmação.')
+    :format(#run.proposals))
+  M.refresh()
+  return true
+end
+
+---@param index integer
+---@param approved boolean
+---@return boolean ok
+function M.decide_proposal(index, approved)
+  local proposal = state.cj.proposals[index]
+  local project = cj().project_for(project_root())
+  if not proposal or not state.cj.run or not project then
+    system_note('nenhuma proposta do agente para decidir')
+    return false
+  end
+  local ok, err = cj().decide(project.id, state.cj.run.id,
+    proposal.id, approved)
+  if ok then
+    proposal.decision = approved and 'aprovada' or 'rejeitada'
+    system_note(('proposta %d %s no servidor%s'):format(index,
+      proposal.decision,
+      approved and ' — executar continua sendo aqui, '
+        .. 'com sua confirmação' or ''))
+  else
+    system_note(tostring(err))
+  end
+  return ok
+end
+
+--- Executa a proposta nesta máquina (portões em creatingj.lua:
+--- confiança, lista permitida, confirmação explícita).
+---@param index integer
+---@param opts table|nil { confirm?, runner?, executable? }
+---@return boolean ok, string evidência_ou_motivo
+function M.execute_proposal(index, opts)
+  opts = opts or {}
+  local proposal = state.cj.proposals[index]
+  if not proposal then
+    return false, 'nenhuma proposta do agente neste índice'
+  end
+  if proposal.decision == 'rejeitada' then
+    system_note('proposta rejeitada não executa; '
+      .. 'peça um plano novo se mudou de ideia')
+    return false, 'proposta rejeitada'
+  end
+  local ok, evidence = cj().execute_local(proposal, {
+    root = project_root(),
+    confirm = opts.confirm, runner = opts.runner,
+    executable = opts.executable,
+    on_done = function(done_evidence)
+      vim.schedule(function()
+        state.cj.evidence = done_evidence
+        push('system', done_evidence)
+        M.refresh()
+      end)
+    end,
+  })
+  state.cj.evidence = evidence
+  push('system', evidence, { error = not ok })
+  M.refresh()
+  return ok, evidence
+end
+
+---@return boolean ok
+function M.cancel_agent_run()
+  local project = cj().project_for(project_root())
+  if not state.cj.run or not project then
+    system_note('nenhum run do agente para cancelar')
+    return false
+  end
+  local ok, err = cj().cancel_run(project.id, state.cj.run.id)
+  if ok then
+    state.cj.run.status = 'cancelado'
+    system_note('run do agente cancelado no servidor; '
+      .. 'nada mais será proposto por ele')
+  else
+    system_note(tostring(err))
+  end
+  M.refresh()
+  return ok
+end
+
+--- Coloca a última evidência/plano local no campo do chat para
+--- você revisar e enviar (Enter). Screenshot citado na
+--- evidência (browser snapshot --screenshot) entra como chip
+--- de imagem anexável, com os mesmos portões de anexo.
+---@param opts table|nil { confirm_outside?, confirm_secret?,
+---  confirm_untrusted? }
+---@return boolean
+function M.attach_evidence(opts)
+  opts = opts or {}
+  if not state.cj.evidence then
+    notify('nenhuma evidência local ainda')
+    return false
+  end
+  local shot = cj().screenshot_path(state.cj.evidence)
+  if shot then
+    local full = shot:sub(1, 1) == '/' and shot
+      or (project_root() .. '/' .. shot)
+    if vim.fn.filereadable(full) == 1 then
+      local already = false
+      for _, att in ipairs(state.attachments) do
+        if att.path == full or att.rel == shot then
+          already = true
+        end
+      end
+      if not already then
+        M.attach_path(full, {
+          confirm_outside = opts.confirm_outside,
+          confirm_secret = opts.confirm_secret,
+          confirm_untrusted = opts.confirm_untrusted,
+          quiet = true,
+        })
+      end
+    end
+  end
+  capture_input()
+  local current = vim.trim(table.concat(state.input, '\n'))
+  local text = (current ~= '' and (current .. '\n\n') or '')
+    .. state.cj.evidence
+  state.input = vim.split(text, '\n', { plain = true })
+  state.skip_capture = true
+  M.focus_input()
+  return true
 end
 
 --- Compatibilidade: abre o chat com o campo focado.
@@ -1062,7 +1509,27 @@ function M.click(pos)
       chip_hit = span
     end
   end
-  if chip_hit then
+  local cj_hit = nil
+  for _, button in ipairs(state.cj.clicks[line] or {}) do
+    if col >= button.s and col < button.e then cj_hit = button end
+  end
+  if cj_hit then
+    if cj_hit.action == 'mode' then M.set_mode(cj_hit.arg)
+    elseif cj_hit.action == 'usage' then M.refresh_usage()
+    elseif cj_hit.action == 'projects' then M.projects_prompt()
+    elseif cj_hit.action == 'create_project' then
+      M.create_project_prompt()
+    elseif cj_hit.action == 'agent_plan' then M.agent_plan()
+    elseif cj_hit.action == 'agent_cancel' then M.cancel_agent_run()
+    elseif cj_hit.action == 'attach_evidence' then M.attach_evidence()
+    elseif cj_hit.action == 'approve' then
+      M.decide_proposal(cj_hit.arg, true)
+    elseif cj_hit.action == 'reject' then
+      M.decide_proposal(cj_hit.arg, false)
+    elseif cj_hit.action == 'execute' then
+      M.execute_proposal(cj_hit.arg)
+    end
+  elseif chip_hit then
     M.remove_attachment(chip_hit.index)
     M.focus_input()
   elseif state.picker_lines[line] then
@@ -1071,10 +1538,15 @@ function M.click(pos)
     M.login_prompt()
   elseif hit('[Ligar]') then
     M.toggle()
-  elseif hit('[Anexar @]') then
-    M.open_picker()
   elseif hit('[Anexar por caminho]') then
     M.attach_prompt()
+  elseif hit('[Colar imagem]') then
+    M.attach_clipboard()
+    M.focus_input()
+  elseif hit('[@ projeto]') then
+    M.open_picker()
+  elseif hit('[Anexar]') then
+    M.attach_file_picker()
   elseif hit('[Enviar]') then
     M.send()
   elseif hit('[Cancelar]') then
@@ -1173,8 +1645,12 @@ function M.attach(buf)
   end, 'GrandoJ IA: nova conversa')
   map('n', '@', M.open_picker,
     'GrandoJ IA: anexar arquivo do projeto (@)')
-  map('n', 'A', M.attach_prompt,
-    'GrandoJ IA: anexar arquivo/print por caminho')
+  map('n', 'A', function() M.attach_file_picker() end,
+    'GrandoJ IA: anexar pelo seletor de arquivos')
+  map('n', 'P', function()
+    M.attach_clipboard()
+    M.focus_input()
+  end, 'GrandoJ IA: colar imagem da área de transferência')
   map('n', 'X', function()
     if not M.remove_attachment(#state.attachments) then
       notify('nenhum anexo para remover')
@@ -1198,6 +1674,11 @@ function M.attach(buf)
       notify('nenhum pedido de IA em andamento')
     end
   end, 'GrandoJ IA: cancelar pedido')
+  map('n', 'm', M.cycle_mode,
+    'GrandoJ IA: modo do assistente (Padrão/Edu/Arquiteto)')
+  map('n', 'u', M.refresh_usage, 'GrandoJ IA: uso/cota da conta')
+  map('n', 'g', function() M.agent_plan() end,
+    'GrandoJ IA: pedir plano ao agente CreatingJ')
   map('n', 'l', M.toggle, 'GrandoJ IA: ligar/desligar nesta sessão')
   map('n', 'L', M.login_prompt, 'GrandoJ IA: login CreatingJ')
   map('n', 'O', M.logout, 'GrandoJ IA: logout CreatingJ')
@@ -1239,6 +1720,15 @@ function M.state()
     footer_start = state.footer_start,
     chip_spans = state.chip_spans,
     attachments = attachments,
+    creatingj = {
+      mode = cj().mode(),
+      usage_line = state.cj.usage_line,
+      usage_error = state.cj.usage_error,
+      project = cj().project_for(project_root()),
+      run = state.cj.run,
+      proposals = state.cj.proposals,
+      evidence = state.cj.evidence,
+    },
     picker = state.picker and {
       query = state.picker.query, items = state.picker.items,
       selected = state.picker.selected,
@@ -1258,6 +1748,8 @@ function M.teardown()
   state.input = { '' }
   state.context = 'none'
   state.focus_input = false
+  state.cj = { usage_line = nil, usage_error = nil, run = nil,
+    proposals = {}, evidence = nil, clicks = {} }
   M.clear_attachments()
   pcall(vim.api.nvim_del_augroup_by_name, 'grandoj_ai_attach')
 end

@@ -72,12 +72,87 @@ end
 --- bind('grandoj.editor.save', '<C-s>') troca as teclas da ação,
 --- bind(id, false) remove os atalhos dela no perfil ativo.
 ---@param action string
----@param keys string|string[]|false
+---@param keys string|string[]|false|nil nil volta ao padrão do perfil
 function M.bind(action, keys)
   overrides[action] = keys
   if current_profile then
     M.apply(current_profile)
   end
+end
+
+---@return table<string, string|string[]|false> cópia dos remapeamentos
+function M.overrides()
+  return vim.deepcopy(overrides)
+end
+
+--- Teclas efetivas de uma ação no perfil ativo: remapeamento do
+--- usuário vale sobre o perfil (inclusive Vim, que não aplica
+--- binding próprio) e sobre ação sem tecla padrão.
+---@param action string
+---@return string[] teclas, boolean remapeada
+function M.effective_keys(action)
+  local override = overrides[action]
+  if override == false then return {}, true end
+  if override ~= nil then
+    return type(override) == 'table' and vim.deepcopy(override)
+      or { override }, true
+  end
+  for _, binding in ipairs(profiles[current_profile] or {}) do
+    if binding.action == action then
+      return vim.deepcopy(binding.keys or {}), false
+    end
+  end
+  return {}, false
+end
+
+--- Conflito de uma tecla candidata: outra ação do GrandoJ (pelo
+--- perfil ou remapeamento) ou mapeamento próprio do usuário.
+---@param action string ação que quer a tecla
+---@param lhs string tecla candidata
+---@return string|nil descrição do conflito
+function M.conflict_for(action, lhs)
+  local actions = require('grandoj.core.actions')
+  local seen = {}
+  local function check(other, keys)
+    if other == action or seen[other] then return nil end
+    seen[other] = true
+    for _, key in ipairs(keys) do
+      if key == lhs then
+        local desc = actions.get(other)
+        return ('%s já é de "%s" (%s)'):format(lhs,
+          desc and desc.description or other, other)
+      end
+    end
+    return nil
+  end
+  for other in pairs(overrides) do
+    local hit = check(other, M.effective_keys(other))
+    if hit then return hit end
+  end
+  for _, binding in ipairs(profiles[current_profile] or {}) do
+    local hit = check(binding.action,
+      M.effective_keys(binding.action))
+    if hit then return hit end
+    for _, key in ipairs(binding.fallback or {}) do
+      if key == lhs and binding.action ~= action
+          and overrides[binding.action] == nil then
+        local desc = actions.get(binding.action)
+        return ('%s já é alternativa de "%s" (%s)'):format(lhs,
+          desc and desc.description or binding.action,
+          binding.action)
+      end
+    end
+  end
+  for _, mode in ipairs({ 'n', 'i', 'v' }) do
+    local existing = vim.fn.maparg(lhs, mode, false, true)
+    if existing and next(existing) ~= nil
+        and not (existing.desc or ''):find('^GrandoJ')
+        and not DISPLACEABLE[mode .. ' ' .. lhs] then
+      return ('%s já é mapeamento seu no modo %s (%s)'):format(
+        lhs, mode, existing.desc or existing.rhs or 'sem descrição')
+    end
+  end
+  return nil
 end
 
 ---@param table_overrides table<string, string|string[]|false>|nil
@@ -169,6 +244,19 @@ function M.apply(name)
   current_profile = name
 
   local sorted = vim.deepcopy(bindings)
+  -- remapeamento de ação sem tecla no perfil (ex.: anexar pelo
+  -- seletor, ou qualquer ação no perfil Vim) também aplica:
+  -- a escolha do usuário vale sobre o perfil ativo
+  local in_profile = {}
+  for _, binding in ipairs(sorted) do
+    in_profile[binding.action] = true
+  end
+  for action, keys in pairs(overrides) do
+    if not in_profile[action] and keys ~= false then
+      sorted[#sorted + 1] = { action = action, keys = {},
+        modes = { 'n', 'i', 'v' }, priority = 5 }
+    end
+  end
   table.sort(sorted, function(a, b)
     return (a.priority or 0) > (b.priority or 0)
   end)

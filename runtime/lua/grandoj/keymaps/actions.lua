@@ -555,6 +555,18 @@ function M.register_all()
         return require('grandoj.ui.ai').open_picker()
       end
     end },
+    { 'grandoj.ai.attach_file', 'IA: anexar pelo seletor de arquivos do computador', function()
+      local _, login_pedido = require('grandoj.ui.ai').open()
+      if not login_pedido then
+        return require('grandoj.ui.ai').attach_file_picker()
+      end
+    end },
+    { 'grandoj.ai.paste_image', 'IA: colar imagem da área de transferência', function()
+      local _, login_pedido = require('grandoj.ui.ai').open()
+      if not login_pedido then
+        return require('grandoj.ui.ai').attach_clipboard()
+      end
+    end },
     { 'grandoj.ai.cancel', 'IA: cancelar pedido em andamento', function()
       return require('grandoj.ai').cancel()
     end },
@@ -567,6 +579,12 @@ function M.register_all()
     register({ id = item[1], description = item[2], context = 'editor',
       optional = true, callback = item[3] })
   end
+  register({ id = 'grandoj.keybindings.open',
+    description = 'Atalhos configuráveis (buscar, trocar, resetar)',
+    context = 'editor',
+    callback = function()
+      return require('grandoj.keymaps.customize').open()
+    end })
 end
 
 return M
