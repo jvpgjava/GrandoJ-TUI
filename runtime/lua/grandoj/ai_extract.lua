@@ -15,7 +15,7 @@ local doc_ext = {
   odt = 'odt', ods = 'ods', odp = 'odp', rtf = 'rtf',
   html = 'html', htm = 'html', xml = 'xml',
   csv = 'csv', tsv = 'tsv',
-  doc = 'ole', xls = 'ole', ppt = 'ole',
+  doc = 'ole', xls = 'ole', ppt = 'ole', ipynb = 'ipynb',
 }
 
 ---@return table ferramentas locais detectadas
@@ -833,6 +833,39 @@ function M.extract(path, name, opts)
       text, meta = extract_rtf(data)
     elseif kind == 'html' or kind == 'xml' then
       text, meta = extract_markup(data, kind)
+    elseif kind == 'ipynb' then
+      local ok, nb = pcall(vim.json.decode, data)
+      if not ok or type(nb) ~= 'table' or type(nb.cells) ~= 'table' then
+        return nil, name .. ' não é um notebook Jupyter válido'
+      end
+      local parts, code_cells, md_cells = {}, 0, 0
+      for index, cell in ipairs(nb.cells) do
+        local source = type(cell.source) == 'table'
+          and table.concat(cell.source) or tostring(cell.source or '')
+        if cell.cell_type == 'markdown' then
+          md_cells = md_cells + 1
+          parts[#parts + 1] = ('[célula %d · markdown]\n%s')
+            :format(index, source)
+        elseif cell.cell_type == 'code' then
+          code_cells = code_cells + 1
+          local lang = nb.metadata and nb.metadata.kernelspec
+            and nb.metadata.kernelspec.language or 'código'
+          parts[#parts + 1] = ('[célula %d · %s]\n%s')
+            :format(index, lang, source)
+          for _, output in ipairs(cell.outputs or {}) do
+            local txt = output.text
+              or (output.data and output.data['text/plain'])
+            if type(txt) == 'table' then txt = table.concat(txt) end
+            if type(txt) == 'string' and vim.trim(txt) ~= '' then
+              parts[#parts + 1] = '[saída]\n' .. txt:sub(1, 2000)
+            end
+          end
+        end
+      end
+      text = table.concat(parts, '\n\n')
+      meta = ('notebook Jupyter · %d célula(s) de código, '
+        .. '%d de markdown; imagens/base64 omitidos')
+        :format(code_cells, md_cells)
     elseif kind == 'csv' or kind == 'tsv' then
       text = clean_lines(data)
       local rows = 0

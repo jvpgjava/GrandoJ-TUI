@@ -394,6 +394,10 @@ O GrandoJ é uma IDE universal: ele não é feito para uma linguagem, e sim para
 | Dart / Flutter | pubspec, analyze/test/run/build, servidor Dart e debug adapter conhecidos |
 | Swift | SwiftPM build/test/run, sourcekit-lsp conhecido |
 | HTML/CSS/SCSS/JSON/YAML | Servidores conhecidos, formatar com prettier ou formatador nativo da linguagem, validar JSON/JSONC/YAML |
+| Zig / Nim / Crystal / Julia / R / Perl / OCaml | Root por marcador, servidor conhecido (zls, nimlangserver, crystalline, LanguageServer.jl, languageserver, perlnavigator, ocamllsp), tarefas build/teste/run, erro clicável no formato da toolchain, debug nativo via codelldb onde compila (Zig/Nim/Crystal/Assembly) e declarado onde não há adaptador |
+| Solidity / Prisma / GraphQL / Protobuf | Foundry (`forge build/test/fmt`) e Hardhat, Prisma generate/validate/studio, buf lint/generate/format, servidores conhecidos, erro clicável |
+| Helm / Kubernetes / Ansible / Bazel / Nix | Root e tarefas próprias (helm lint/template, kustomize/dry-run, syntax-check/lint, bazel build/test, flake check/build), template Helm sem formatação automática que quebre Go template, servidores conhecidos |
+| Notebook Jupyter | `.ipynb` anexado à IA vira células de markdown/código/saída em texto, sem base64 de imagem |
 | Configs e infra | `.properties`, `.env`, YAML de CI/compose, Dockerfile, Jenkinsfile (stages somente leitura), TOML (taplo), INI, XML, Terraform (fmt/validate/plan), shell/PowerShell, Makefile/CMake/Meson, SQL (sqls), GraphQL, Proto, HTTP, Markdown/AsciiDoc/MDX (marksman), CSV |
 
 ---

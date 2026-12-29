@@ -15,10 +15,20 @@ M.markers = {
   'Package.swift', '.luarc.json', 'global.json', 'bunfig.toml',
   'pnpm-workspace.yaml', 'tsconfig.json', 'Gemfile.lock', 'artisan',
   'phpunit.xml', 'pytest.ini', 'go.work.sum',
+  'build.zig', 'build.zig.zon', 'shard.yml', 'Project.toml',
+  'DESCRIPTION', 'cpanfile', 'Makefile.PL', 'dune-project',
+  'foundry.toml', 'Chart.yaml', 'kustomization.yaml',
+  'kustomization.yml', 'ansible.cfg', 'playbook.yml',
+  'playbook.yaml', 'WORKSPACE', 'WORKSPACE.bazel', 'MODULE.bazel',
+  'BUILD.bazel', 'flake.nix', 'default.nix', 'buf.yaml', 'buf.yml',
+  'graphql.config.yml', 'graphql.config.yaml', 'graphql.config.json',
+  'prisma/schema.prisma',
 }
 -- marcadores por padrão (extensão de arquivo de projeto)
 M.marker_globs = { '*.sln', '*.slnx', '*.csproj', '*.fsproj', '*.vbproj',
-  '*.cabal', '*.tf', 'vite.config.*', 'webpack.config.*' }
+  '*.cabal', '*.tf', 'vite.config.*', 'webpack.config.*', '*.nimble',
+  '*.Rproj', 'hardhat.config.*', 'tailwind.config.*',
+  'cypress.config.*' }
 
 local manual_root = nil
 

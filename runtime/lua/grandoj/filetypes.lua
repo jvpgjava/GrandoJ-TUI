@@ -27,6 +27,16 @@ M.by_filename = {
   ['gradle.properties'] = 'properties',
   ['application.properties'] = 'properties',
   ['nginx.conf'] = 'nginx',
+  ['DESCRIPTION'] = 'r',
+  ['cpanfile'] = 'perl',
+  ['.envrc'] = 'dotenv',
+  ['BUILD'] = 'bzl',
+  ['WORKSPACE'] = 'bzl',
+  ['MODULE.bazel'] = 'bzl',
+  ['BUILD.bazel'] = 'bzl',
+  ['Chart.yaml'] = 'yaml',
+  ['playbook.yml'] = 'yaml.ansible',
+  ['playbook.yaml'] = 'yaml.ansible',
 }
 
 M.by_extension = {
@@ -64,6 +74,9 @@ M.by_extension = {
   ex = 'elixir', exs = 'elixir', heex = 'heex',
   erl = 'erlang', hrl = 'erlang', hs = 'haskell', lhs = 'lhaskell',
   dart = 'dart', swift = 'swift', vue = 'vue', svelte = 'svelte',
+  zig = 'zig', nim = 'nim', nimble = 'nim', cr = 'crystal',
+  jl = 'julia', sol = 'solidity', prisma = 'prisma', nix = 'nix',
+  ipynb = 'json', envrc = 'dotenv',
 }
 
 -- Comentário correto por filetype quando o upstream não define.
@@ -87,6 +100,11 @@ M.commentstrings = {
   vue = '<!-- %s -->',
   lhaskell = '-- %s',
   eelixir = '<!-- %s -->',
+  crystal = '# %s', fsharp = '// %s', helm = '{{/* %s */}}',
+  ['yaml.ansible'] = '# %s', prisma = '// %s', nix = '# %s',
+  solidity = '// %s', zig = '// %s', nim = '# %s', julia = '# %s',
+  r = '# %s', perl = '# %s', ocaml = '(* %s *)', asm = '; %s',
+  bzl = '# %s',
 }
 
 ---@param path string
@@ -94,6 +112,14 @@ M.commentstrings = {
 function M.detect(path)
   local name = vim.fn.fnamemodify(path, ':t')
   local normalized = path:gsub('\\', '/')
+  if normalized:match('/templates/[^/]+%.ya?ml$')
+      or name == '_helpers.tpl' then
+    return 'helm'
+  end
+  if normalized:match('/roles/[^/]+/tasks/[^/]+%.ya?ml$')
+      or name:match('^playbook%.ya?ml$') then
+    return 'yaml.ansible'
+  end
   if normalized:match('/%.github/workflows/[^/]+%.ya?ml$') then
     return 'yaml.github'
   end
@@ -127,6 +153,10 @@ function M.setup()
       ['Jenkinsfile%..*'] = 'groovy',
       ['%.env%..*'] = { 'dotenv', { priority = 20 } },
       ['.*%.env'] = { 'dotenv', { priority = 20 } },
+      ['.*/templates/.*%.ya?ml'] = { 'helm', { priority = 20 } },
+      ['.*/_helpers%.tpl'] = { 'helm', { priority = 20 } },
+      ['.*/roles/.*/tasks/.*%.ya?ml'] =
+        { 'yaml.ansible', { priority = 20 } },
     },
   })
   local group = vim.api.nvim_create_augroup('grandoj_filetypes', { clear = true })

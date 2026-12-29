@@ -223,6 +223,10 @@ M.adapters = {
   rust = native_adapter,
   c = native_adapter,
   cpp = native_adapter,
+  zig = native_adapter,
+  nim = native_adapter,
+  crystal = native_adapter,
+  asm = native_adapter,
   cs = {
     name = 'netcoredbg',
     command = function() return { 'netcoredbg', '--interpreter=vscode' } end,
@@ -266,6 +270,7 @@ M.adapters = {
   },
 }
 
+M.adapters.fsharp = M.adapters.cs
 M.adapters.dart = {
   name = 'dart debug_adapter',
   command = function() return { 'dart', 'debug_adapter' } end,
@@ -301,6 +306,20 @@ M.no_adapter = {
     .. 'arquivo como tarefa e use set -x no script',
   zsh = 'sem adaptador de debug conhecido para shell; execute o '
     .. 'arquivo como tarefa e use set -x no script',
+  julia = 'sem adaptador de debug conhecido para Julia; rode/teste '
+    .. 'pelas tarefas',
+  r = 'sem adaptador de debug conhecido para R; rode/teste pelas tarefas',
+  perl = 'sem adaptador de debug conhecido para Perl; rode/teste '
+    .. 'com prove e depure com perl -d no terminal',
+  ocaml = 'sem adaptador de debug conhecido para OCaml; rode/teste '
+    .. 'com dune',
+  solidity = 'sem adaptador de debug conhecido para Solidity; '
+    .. 'forge debug é interativo no terminal',
+  prisma = 'Prisma não é executável; depure a aplicação que usa o schema',
+  graphql = 'GraphQL não é executável; depure o servidor da API',
+  proto = 'Protobuf não é executável; depure o serviço gerado',
+  nix = 'sem adaptador de debug conhecido para Nix; use nix repl',
+  helm = 'sem adaptador de debug para Helm; valide com helm template',
   groovy = 'sem adaptador de debug conhecido para Groovy; rode/teste '
     .. 'pelas tarefas Gradle',
   elixir = 'sem adaptador de debug conhecido para Elixir; rode/teste '

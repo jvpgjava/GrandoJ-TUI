@@ -151,6 +151,7 @@ function M.update_preview()
       local first = math.max(1, center - 6)
       local security = require('grandoj.security')
       local env_file = security.is_env_file(item.path)
+        or require('grandoj.ai_attach').is_secret_path(item.path)
       for i = first, math.min(#all, first + 24) do
         local marker = i == center and '>' or ' '
         local text = env_file and security.mask_env_line(all[i]) or all[i]

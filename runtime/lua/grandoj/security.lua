@@ -39,7 +39,8 @@ function M.is_env_file(path)
     return false
   end
   local name = path:match('[^/]+$') or path
-  return name == '.env' or name:match('^%.env%.') ~= nil
+  return name == '.env' or name == '.envrc'
+    or name:match('^%.env%.') ~= nil
     or name:match('%.env$') ~= nil
 end
 
@@ -54,6 +55,11 @@ function M.mask_env_line(line)
     prefix, key = line:match('^(%s*)([%w_.-]+)%s*=')
   end
   if not key then
+    -- comentário ou continuação pode carregar o valor: mascara
+    -- qualquer trecho após = ou : em linha de arquivo env
+    if line:match('^%s*#') and line:find('=', 1, true) then
+      return (line:gsub('=.*$', '=•••'))
+    end
     return line
   end
   return prefix .. key .. '=•••'

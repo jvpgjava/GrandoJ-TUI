@@ -406,7 +406,14 @@ function M.discover(opts)
     'CMakeLists.txt', 'meson.build', 'composer.json', 'artisan',
     'Gemfile', 'Gemfile.lock', 'bin/rails', 'build.sbt', 'build.sc',
     'public/index.php', 'index.php', 'mix.exs', 'rebar.config',
-    'stack.yaml', 'cabal.project', 'pubspec.yaml', 'Package.swift' }
+    'stack.yaml', 'cabal.project', 'pubspec.yaml', 'Package.swift',
+    'build.zig', 'shard.yml', 'Project.toml', 'DESCRIPTION',
+    'cpanfile', 'Makefile.PL', 'dune-project', 'foundry.toml',
+    'Chart.yaml', 'kustomization.yaml', 'kustomization.yml',
+    'ansible.cfg', 'playbook.yml', 'playbook.yaml', 'WORKSPACE',
+    'WORKSPACE.bazel', 'MODULE.bazel', 'BUILD.bazel', 'flake.nix',
+    'default.nix', 'buf.yaml', 'buf.yml', 'schema.prisma',
+    'prisma/schema.prisma', 'graphql.config.yml' }
   local has_lang = false
   for _, marker in ipairs(lang_markers) do
     if exists(root .. '/' .. marker) then has_lang = true break end
@@ -419,7 +426,12 @@ function M.discover(opts)
       or #vim.fn.glob(root .. '/*.slnx', false, true) > 0
       or #vim.fn.glob(root .. '/*.csproj', false, true) > 0
       or #vim.fn.glob(root .. '*/*.csproj', false, true) > 0
-      or #vim.fn.glob(root .. '*/*/*.csproj', false, true) > 0) then
+      or #vim.fn.glob(root .. '*/*/*.csproj', false, true) > 0
+      or #vim.fn.glob(root .. '/*.fsproj', false, true) > 0
+      or #vim.fn.glob(root .. '*/*.fsproj', false, true) > 0
+      or #vim.fn.glob(root .. '/*.nimble', false, true) > 0
+      or #vim.fn.glob(root .. '/hardhat.config.*', false, true) > 0
+      or #vim.fn.glob(root .. '/cypress.config.*', false, true) > 0) then
     has_lang = true
   end
   if has_lang then
@@ -598,6 +610,17 @@ local error_patterns = {
   { '^(.-):(%d+):(%d+): fatal error:', 'gcc' },
   { '^(.-):(%d+):(%d+): error:', 'gcc' },
   { '^(.-):(%d+):(%d+): warning:', 'gcc' },
+  { '^(.-%.nim)%((%d+),%s*(%d+)%) Error:', 'nim' },
+  { '^In (.-%.cr):(%d+):(%d+)', 'crystal' },
+  { 'starting at (.-%.jl):(%d+)', 'julia' },
+  { '@ (.-%.jl):(%d+)', 'julia' },
+  { '^(.-%.[Rr]):(%d+):(%d+):', 'r' },
+  { 'at (.-%.p[lm]) line (%d+)', 'perl' },
+  { '^File "(.-%.ml)", line (%d+), characters (%d+)', 'ocaml' },
+  { '^(.-%.sol):(%d+):(%d+): ParserError:', 'hardhat' },
+  { '^(.-%.asm):(%d+): error:', 'nasm' },
+  { '^(.-%.[sS]):(%d+): Error:', 'gas' },
+  { '^(.-%.zig):(%d+):(%d+): error:', 'zig' },
 }
 
 ---@param lines string[]
@@ -1071,7 +1094,19 @@ function M.current_file_task(opts)
     hs = function() return { 'runhaskell', file } end,
     dart = function() return { 'dart', 'run', file } end,
     swift = function() return { 'swift', file } end,
+    pl = function() return { 'perl', file } end,
+    pm = function() return { 'perl', '-c', file } end,
+    jl = function() return { 'julia', file } end,
+    R = function() return { 'Rscript', file } end,
+    r = function() return { 'Rscript', file } end,
+    cr = function() return { 'crystal', 'run', file } end,
+    nim = function() return { 'nim', 'c', '-r', file } end,
+    zig = function() return { 'zig', 'run', file } end,
+    ml = function() return { 'ocaml', file } end,
   }
+  if vim.fn.fnamemodify(file, ':t'):match('%.config%.[%w]+$') then
+    return nil, 'arquivo de configuração não é executável direto'
+  end
   local make = runners[ext]
   local cmd = make and make() or nil
   if not cmd then
@@ -1130,6 +1165,11 @@ function M.test_file_task(opts)
       { gradle, 'test', '--tests', base })
   elseif ext == 'ts' or ext == 'tsx' or ext == 'js' or ext == 'jsx'
       or ext == 'mjs' then
+    if file:match('%.cy%.[%w]+$') or file:find('/cypress/', 1, true) then
+      return make('cypress:test-file',
+        'Cypress: run ' .. vim.fn.fnamemodify(file, ':t'),
+        { 'npx', 'cypress', 'run', '--spec', file })
+    end
     if exists(root .. '/deno.json') or exists(root .. '/deno.jsonc') then
       return make('deno:test-file', 'Deno: test ' .. vim.fn.fnamemodify(file, ':t'),
         { 'deno', 'test', '--allow-all', file })
