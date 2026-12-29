@@ -11,6 +11,13 @@ M.defaults = {
   theme = 'grandoj',
   splash = true,
   icons = 'unicode',
+  -- Mascote CreatingJ animado no topo do chat lateral
+  -- (pixel art original; ai_mascot_size: auto usa mini em
+  -- tela estreita/baixa, normal/mini fixam, hidden oculta).
+  ai_mascot = true,
+  ai_mascot_size = 'auto',
+  -- Movimento reduzido: animações viram frame estático.
+  reduced_motion = false,
   -- Chrome visual estilo IDE: toolbar superior, faixa de tool
   -- windows e breadcrumbs; cada barra pode ser desligada.
   ui_toolbar = true,
@@ -70,6 +77,9 @@ local schema = {
   theme = { type = 'string', values = { grandoj = true, ['grandoj-light'] = true, none = true } },
   splash = { type = 'boolean' },
   icons = { type = 'string', values = { unicode = true, ascii = true, nerd = true } },
+  ai_mascot = { type = 'boolean' },
+  ai_mascot_size = { type = 'string', values = { auto = true, normal = true, mini = true, hidden = true } },
+  reduced_motion = { type = 'boolean' },
   ui_toolbar = { type = 'boolean' },
   ui_toolwindow_bar = { type = 'boolean' },
   ui_breadcrumbs = { type = 'boolean' },
