@@ -7,8 +7,8 @@
 --- recorte da margem transparente + redução por amostragem dos
 --- pixels originais (16x7 células no tamanho normal, 10x4 no
 --- mini de tela estreita), com meio bloco Unicode e as cores
---- da paleta original. GIFs originais de referência ficam em
---- assets/creatingj-mascot/gif/ (não são decodificados aqui).
+--- da paleta original. Os GIFs originais de referência do
+--- pacote não são versionados nem decodificados aqui.
 ---
 --- Estados: idle/thinking/working/responding em loop,
 --- success/error uma reprodução e volta para idle, sempre no
