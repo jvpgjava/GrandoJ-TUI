@@ -1,10 +1,12 @@
---- Chatzinho de IA (tool window inferior): conversa com histórico,
---- campo de entrada dedicado embaixo, streaming na bolha da IA,
---- contexto e anexos (@ escolhe arquivo do projeto, chip visível
---- com remover) e preview antes de aplicar código. Ligada
---- apontando CreatingJ; sem login nenhuma chamada acontece.
---- CreatingJ só aceita texto: print/imagem é recusado com
---- explicação; imagem só em provedor OpenAI-compatible com visão.
+--- Chatzinho de IA lateral direito (abre/fecha no clique,
+--- Alt+7 ou comando; largura ajustável e persistida; em tela
+--- estreita vira sobreposição): conversa com histórico, campo
+--- de entrada dedicado embaixo, streaming na bolha da IA,
+--- contexto e anexos (@ escolhe arquivo do projeto; caminho
+--- digitado aceita qualquer lugar com confirmação; documento é
+--- extraído localmente; imagem vai ao modelo de visão) e
+--- preview antes de aplicar código. Ligada apontando
+--- CreatingJ; sem login nenhuma chamada acontece.
 local M = {}
 
 local state = {
@@ -72,21 +74,22 @@ local function header_lines()
     lines[#lines + 1] = 'IA CreatingJ — faça login para conversar'
     lines[#lines + 1] = 'Conta criada pelo dono da instância (sem auto-registro).'
     lines[#lines + 1] = 'Sem login nenhuma chamada de IA acontece.'
-    lines[#lines + 1] = 'Anexos: @ arquivo texto do projeto. '
-      .. 'CreatingJ só aceita texto — print/imagem não é enviado '
-      .. '(o modelo não veria).'
+    lines[#lines + 1] = 'Anexos: @ do projeto ou caminho de '
+      .. 'qualquer lugar (confirma fora do projeto): texto, '
+      .. 'documento (PDF/Office/…) e imagem png/jpeg/webp/gif.'
   else
     lines[#lines + 1] = ('IA · %s%s · %s%s'):format(
       st.provider == 'creatingj' and 'CreatingJ ' or '',
       st.host or '?', st.model or 'modelo padrão',
       st.logged_in and (' · ' .. tostring(st.email)) or '')
     if st.provider == 'creatingj' then
-      lines[#lines + 1] = 'Anexos: @ arquivo texto do projeto. '
-        .. 'CreatingJ só aceita texto — print/imagem não é '
-        .. 'enviado (o modelo não veria).'
+      lines[#lines + 1] = 'Anexos: @ do projeto ou caminho de '
+        .. 'qualquer lugar: texto/documento extraído localmente '
+        .. 'e imagem png/jpeg/webp/gif (máx. 4, 5 MiB; bmp não).'
     else
-      lines[#lines + 1] = 'Anexos: @ arquivo texto ou imagem '
-        .. 'do projeto (imagem exige modelo com visão).'
+      lines[#lines + 1] = 'Anexos: @ do projeto ou caminho de '
+        .. 'qualquer lugar: texto/documento extraído localmente '
+        .. 'e imagem inclusive bmp (exige modelo com visão).'
     end
   end
   return lines
@@ -118,8 +121,14 @@ function M.refresh()
     if hl then marks[#marks + 1] = { #lines, hl } end
     return #lines
   end
+  local chat_width = 60
+  local chat_wins = vim.fn.win_findbuf(buf)
+  if chat_wins[1] and vim.api.nvim_win_is_valid(chat_wins[1]) then
+    chat_width = math.max(28,
+      vim.api.nvim_win_get_width(chat_wins[1]) - 2)
+  end
   for _, line in ipairs(header_lines()) do add(line, 'GrandoJMuted') end
-  add(string.rep('─', 60), 'GrandoJMuted')
+  add(string.rep('─', chat_width), 'GrandoJMuted')
   if #state.messages == 0 then
     add('Conversa vazia. Escreva embaixo e aperte Enter para enviar.',
       'GrandoJMuted')
@@ -213,11 +222,12 @@ function M.refresh()
         state.picker_lines[lnum] = i
       end
       add(('  %d arquivo(s) · respeita .gitignore · fora do '
-        .. 'projeto não entra · segredo pede confirmação')
+        .. 'projeto pelo [Anexar por caminho], com confirmação · '
+        .. 'segredo pede confirmação forte')
         :format(#picker.items), 'GrandoJMuted')
     end
   end
-  add(string.rep('─', 60), 'GrandoJMuted')
+  add(string.rep('─', chat_width), 'GrandoJMuted')
   state.input_start = #lines + 1
   for i, line in ipairs(state.input) do
     add((i == 1 and '› ' or '  ') .. line)
@@ -289,12 +299,26 @@ end
 -- login/consentimento e mostra os anexos no resumo.
 
 local function default_confirm(summary)
-  -- padrão é NÃO anexar: segredo/workspace estranho só com sim
+  -- padrão é NÃO anexar: fora do projeto/workspace estranho só
+  -- com sim explícito, vendo o caminho resolvido
   return vim.fn.confirm(summary, '&Anexar\n&Não anexar', 2) == 1
 end
 
----@param path string relativo ao projeto ou absoluto dentro dele
----@param opts table|nil { confirm_secret?, confirm_untrusted?, quiet? }
+local function default_confirm_strong(summary)
+  -- segredo/.git: dois passos e digitar a palavra — clique
+  -- distraído não anexa credencial
+  if vim.fn.confirm(summary,
+      '&Entendi o risco\n&Não anexar', 2) ~= 1 then
+    return false
+  end
+  local typed = vim.fn.input(
+    'Confirmação forte: digite ANEXAR para anexar o segredo: ')
+  return typed == 'ANEXAR'
+end
+
+---@param path string relativo, absoluto ou ~/… (qualquer lugar)
+---@param opts table|nil { confirm_outside?, confirm_secret?,
+---  confirm_untrusted?, quiet? }
 ---@return boolean ok, table|string|nil attachment_ou_erro
 function M.attach_path(path, opts)
   opts = opts or {}
@@ -305,7 +329,8 @@ function M.attach_path(path, opts)
   local att, err = attach_mod().read_attachment(project_root(), path, {
     provider = ai().status().provider,
     current = state.attachments,
-    confirm_secret = opts.confirm_secret or default_confirm,
+    confirm_outside = opts.confirm_outside or default_confirm,
+    confirm_secret = opts.confirm_secret or default_confirm_strong,
     confirm_untrusted = opts.confirm_untrusted or default_confirm,
   })
   if not att then
@@ -467,15 +492,17 @@ function M.open_picker()
   return true
 end
 
---- Anexar por caminho digitado (arquivo ou print dentro do
---- projeto; fora do root é recusado com explicação).
+--- Anexar por caminho digitado: qualquer lugar da máquina
+--- (relativo, absoluto, ~/…, com espaços). Fora do projeto,
+--- segredo e .git pedem confirmação mostrando o resolvido.
 function M.attach_prompt()
   if ai().is_lite() then
     system_note('modo Lite não tem IA nem anexos')
     return
   end
   local path = vim.fn.input(
-    'Caminho do arquivo/print dentro do projeto: ', '', 'file')
+    'Caminho do arquivo/documento/print (qualquer lugar): ',
+    '', 'file')
   if not path or vim.trim(path) == '' then
     M.focus_input()
     return
@@ -485,13 +512,7 @@ function M.attach_prompt()
 end
 
 function M.focus_input()
-  local win = require('grandoj.ui.layout').open_bottom('ia')
-  if win and vim.api.nvim_win_is_valid(win) and vim.o.lines >= 30 then
-    local want = math.min(18, math.floor(vim.o.lines * 0.45))
-    if vim.api.nvim_win_get_height(win) < want then
-      pcall(vim.api.nvim_win_set_height, win, want)
-    end
-  end
+  local win = require('grandoj.ui.layout').open_ai()
   if win and vim.api.nvim_win_is_valid(win) then
     vim.api.nvim_set_current_win(win)
   end
@@ -518,7 +539,7 @@ function M.run(kind, opts)
     opts.selection = opts.selection or ai().capture_selection(editor_buf)
     opts.cursor = opts.cursor or vim.api.nvim_win_get_cursor(0)
   end
-  require('grandoj.ui.layout').open_bottom('ia')
+  require('grandoj.ui.layout').open_ai()
   local titles = {
     explain = 'Explique a seleção ou o erro atual.',
     explain_error = 'Explique o erro atual.',
@@ -695,9 +716,23 @@ function M.needs_login()
     and not st.logged_in
 end
 
+--- Abre/fecha o chat lateral (toolbar, faixa de ferramentas,
+--- Alt+7, comando). Abrir sem sessão pede login; fechar
+--- devolve o foco ao editor.
+---@return boolean aberto
+function M.toggle_panel()
+  local layout = require('grandoj.ui.layout')
+  if layout.is_ai_open() then
+    layout.close_ai()
+    return false
+  end
+  M.open()
+  return true
+end
+
 ---@return integer|nil win, boolean login_pedido
 function M.open()
-  local win = require('grandoj.ui.layout').open_bottom('ia')
+  local win = require('grandoj.ui.layout').open_ai()
   if M.needs_login() then
     M.login_prompt()
     return win, true
@@ -745,7 +780,7 @@ end
 --- Compatibilidade: abre o chat com o campo focado.
 function M.chat_prompt()
   if M.needs_login() then
-    require('grandoj.ui.layout').open_bottom('ia')
+    require('grandoj.ui.layout').open_ai()
     M.login_prompt()
     return
   end
@@ -944,8 +979,16 @@ function M.attach(buf)
   map('n', 'O', M.logout, 'GrandoJ IA: logout CreatingJ')
   map('n', 'R', function() M.refresh() end, 'GrandoJ IA: atualizar')
   map('n', 'q', function()
-    require('grandoj.ui.layout').close_bottom()
-  end, 'GrandoJ IA: fechar painel')
+    require('grandoj.ui.layout').close_ai()
+  end, 'GrandoJ IA: fechar chat lateral')
+  map('n', '<', function()
+    require('grandoj.ui.layout').resize_ai(-4)
+    M.refresh()
+  end, 'GrandoJ IA: estreitar chat lateral')
+  map('n', '>', function()
+    require('grandoj.ui.layout').resize_ai(4)
+    M.refresh()
+  end, 'GrandoJ IA: alargar chat lateral')
   M.refresh()
 end
 
@@ -955,12 +998,17 @@ function M.state()
     attachments[#attachments + 1] = {
       rel = att.rel, kind = att.kind, bytes = att.bytes,
       size = att.size, truncated = att.truncated or false,
-      secret = att.secret or false,
+      secret = att.secret or false, outside = att.outside or false,
+      path = att.path, meta = att.meta, doc_type = att.doc_type,
+      mime = att.mime, width = att.width, height = att.height,
       label = attach_mod().chip_label(att),
     }
   end
+  local layout_state = require('grandoj.ui.layout').state()
   return {
     buf = state.buf, messages = state.messages,
+    open = layout_state.ai_open, overlay = layout_state.ai_overlay,
+    width = layout_state.ai_width, win = layout_state.ai_win,
     history = state.history, busy = state.busy,
     input = state.input, context = state.context,
     input_start = state.input_start,

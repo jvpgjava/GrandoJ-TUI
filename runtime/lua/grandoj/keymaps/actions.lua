@@ -521,11 +521,11 @@ function M.register_all()
   -- (optional). Entrar nela sem sessão pede login direto; sem
   -- login e consentimento nenhum pedido sai.
   local ai_actions = {
-    { 'grandoj.ai.panel', 'Painel de IA (CreatingJ, login ao entrar)', function()
-      return require('grandoj.ui.ai').open()
+    { 'grandoj.ai.panel', 'Chat de IA lateral: abrir/fechar (CreatingJ, login ao abrir)', function()
+      return require('grandoj.ui.ai').toggle_panel()
     end },
     { 'grandoj.ai.toggle', 'Ligar/desligar IA opcional nesta sessão', function()
-      require('grandoj.ui.layout').open_bottom('ia')
+      require('grandoj.ui.layout').open_ai()
       return require('grandoj.ui.ai').toggle()
     end },
     { 'grandoj.ai.explain', 'IA: explicar seleção ou erro', function()
@@ -549,7 +549,7 @@ function M.register_all()
         return require('grandoj.ui.ai').chat_prompt()
       end
     end },
-    { 'grandoj.ai.attach', 'IA: anexar arquivo do projeto (@)', function()
+    { 'grandoj.ai.attach', 'IA: anexar arquivo/documento/print (@ ou caminho)', function()
       local _, login_pedido = require('grandoj.ui.ai').open()
       if not login_pedido then
         return require('grandoj.ui.ai').open_picker()

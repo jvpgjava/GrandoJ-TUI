@@ -1,7 +1,9 @@
 --- Layout IDE do GrandoJ na linguagem visual das IDEs modernas:
---- toolbar superior (projeto, branch, run/debug/search), faixa de
---- tool windows à esquerda, sidebar de projeto, abas de editor,
---- breadcrumbs, painéis inferiores com abas e status bar rica.
+--- toolbar superior (projeto, branch, run/debug/search/IA), faixa
+--- de tool windows à esquerda, sidebar de projeto, abas de editor,
+--- breadcrumbs, painéis inferiores com abas, chat de IA lateral
+--- direito (abre/fecha, largura ajustável e persistida; em tela
+--- estreita vira sobreposição) e status bar rica.
 --- Referência de design system apenas; identidade verde própria,
 --- sem assets ou marca de terceiros. Tudo em buffers/janelas
 --- nativos, clicável e operável por teclado.
@@ -15,6 +17,9 @@ local state = {
   bottom_win = nil,
   bottom_panel = nil,
   bottom_bufs = {},
+  ai_win = nil, -- chat lateral direito (ou sobreposição estreita)
+  ai_overlay = false,
+  ai_width = nil, -- largura persistida do chat lateral
   editor_win = nil,
   expanded = {},
   fullscreen = nil, -- snapshot do layout ao entrar em tela inteira
@@ -132,6 +137,10 @@ function M.save()
       or valid_win(state.bottom_win)
         and vim.api.nvim_win_get_height(state.bottom_win)
       or config().bottom_height,
+    ai_width = (snap and snap.ai_width)
+      or (valid_win(state.ai_win) and not state.ai_overlay
+        and vim.api.nvim_win_get_width(state.ai_win))
+      or state.ai_width,
     theme = vim.g.colors_name,
   }
   require('grandoj.security').write_private(layout_path(),
@@ -180,9 +189,12 @@ local function strip_active(id)
   if id == 'projeto' then
     return valid_win(state.sidebar_win)
   end
+  if id == 'ia' then
+    return valid_win(state.ai_win)
+  end
   local panel = ({ git = 'git', rodar = 'tarefas', debug = 'debug',
     problemas = 'problemas', terminal = 'terminal',
-    testes = 'testes', ia = 'ia' })[id]
+    testes = 'testes' })[id]
   return panel ~= nil and valid_win(state.bottom_win)
     and state.bottom_panel == panel
 end
@@ -230,16 +242,17 @@ function M.strip_activate(id)
       require('grandoj.ui.search').open('everywhere')
     end)
   else
-    local panel = ({ git = 'git', rodar = 'tarefas', debug = 'debug',
-      problemas = 'problemas', terminal = 'terminal',
-      testes = 'testes', ia = 'ia' })[id]
-    if panel == 'ia'
-        and not (valid_win(state.bottom_win)
-          and state.bottom_panel == 'ia') then
-      -- entrar na IA sem sessão pede login direto, sem apertar L
-      require('grandoj.ui.ai').open()
-    elseif panel then
-      M.toggle_bottom(panel)
+    if id == 'ia' then
+      -- clique abre/fecha o chat lateral; abrir sem sessão pede
+      -- login direto, sem apertar L
+      require('grandoj.ui.ai').toggle_panel()
+    else
+      local panel = ({ git = 'git', rodar = 'tarefas', debug = 'debug',
+        problemas = 'problemas', terminal = 'terminal',
+        testes = 'testes' })[id]
+      if panel then
+        M.toggle_bottom(panel)
+      end
     end
   end
   M.refresh_strip()
@@ -569,6 +582,10 @@ bottom_winbar = function(active)
   local ic = icons()
   local parts = {}
   for index, panel in ipairs(panels) do
+    if panel == 'ia' then
+      -- chat de IA é lateral direito, não aba do painel inferior
+      goto continue
+    end
     local meta = panel_labels[panel]
     local label = ic[meta[1]] .. ' ' .. meta[2]
     local panel_width = valid_win(state.bottom_win)
@@ -585,6 +602,7 @@ bottom_winbar = function(active)
     local hl = panel == active and '%#GrandoJPanelTitle#' or '%#GrandoJMuted#'
     parts[#parts + 1] = '%' .. (920000 + index)
       .. '@v:lua.grandoj_bottom_click@' .. hl .. ' ' .. label .. ' %*%X'
+    ::continue::
   end
   local bar = table.concat(parts, ' ')
   if active == 'terminal' then
@@ -615,6 +633,10 @@ end
 
 ---@param panel string|nil terminal|problemas|tarefas|java|git|debug|testes
 function M.open_bottom(panel)
+  if panel == 'ia' then
+    -- compatibilidade: o chat de IA mora na lateral direita
+    return M.open_ai()
+  end
   if state.fullscreen and not state.restoring then M.exit_fullscreen() end
   panel = panel or state.bottom_panel or 'terminal'
   if not vim.tbl_contains(panels, panel) then
@@ -706,6 +728,171 @@ function M.problemas_items()
   return problemas_items
 end
 
+-- Chat de IA lateral direito ---------------------------------------------
+-- Como o painel de IA das IDEs modernas: coluna à direita do
+-- editor, abre/fecha no clique/Alt+7/comando, largura ajustável
+-- arrastando a borda (ou < > no chat) e persistida no layout.
+-- Em tela estreita (<100 colunas, ex. 80x24) vira sobreposição
+-- flutuante à direita para o editor não sumir; fechar devolve o
+-- foco ao editor.
+
+local ai_autocmd_done = false
+
+---@return integer largura desejada do chat lateral
+function M.ai_width()
+  local width = state.ai_width
+  if not width then
+    local saved = M.load_saved()
+    width = saved and tonumber(saved.ai_width) or nil
+  end
+  width = width or 46
+  return math.max(30, math.min(76, width))
+end
+
+---@return boolean chat lateral aberto (split ou sobreposição)
+function M.is_ai_open()
+  return valid_win(state.ai_win)
+end
+
+---@return integer|nil win do chat lateral
+function M.open_ai()
+  if state.fullscreen and not state.restoring then
+    M.exit_fullscreen()
+  end
+  if valid_win(state.ai_win) then
+    vim.api.nvim_set_current_win(state.ai_win)
+    return state.ai_win
+  end
+  local current = vim.api.nvim_get_current_win()
+  if current ~= state.sidebar_win and current ~= state.strip_win
+      and current ~= state.bottom_win then
+    state.editor_win = current
+  end
+  local buf = panel_buffer('ia')
+  local width = M.ai_width()
+  if vim.o.columns < 100 then
+    local float_width = math.min(width, vim.o.columns - 4)
+    float_width = math.max(32, float_width)
+    state.ai_win = vim.api.nvim_open_win(buf, true, {
+      relative = 'editor',
+      row = 1,
+      col = vim.o.columns - float_width - 1,
+      width = float_width,
+      height = math.max(10, vim.o.lines - 4),
+      style = 'minimal',
+      border = 'rounded',
+      zindex = 60,
+      title = ' ' .. icons().ai .. ' IA · chat · Alt+7 fecha ',
+      title_pos = 'left',
+    })
+    state.ai_overlay = true
+  else
+    M.focus_editor()
+    local split_width = math.min(width,
+      math.max(30, vim.o.columns - 50))
+    vim.cmd('botright vertical ' .. split_width .. 'split')
+    state.ai_win = vim.api.nvim_get_current_win()
+    vim.api.nvim_win_set_buf(state.ai_win, buf)
+    vim.api.nvim_win_set_width(state.ai_win, split_width)
+    state.ai_overlay = false
+  end
+  vim.wo[state.ai_win].number = false
+  vim.wo[state.ai_win].relativenumber = false
+  vim.wo[state.ai_win].signcolumn = 'no'
+  vim.wo[state.ai_win].winfixwidth = true
+  vim.wo[state.ai_win].wrap = true
+  vim.wo[state.ai_win].linebreak = true
+  vim.wo[state.ai_win].winhighlight =
+    'Normal:GrandoJPanel,NormalNC:GrandoJPanel,EndOfBuffer:GrandoJPanel'
+  vim.wo[state.ai_win].winbar = state.ai_overlay and ''
+    or ('%#GrandoJPanelTitle# ' .. icons().ai .. ' IA %*'
+      .. '%#GrandoJMuted# chat lateral · Alt+7 fecha %*')
+  if not ai_autocmd_done then
+    ai_autocmd_done = true
+    local group = vim.api.nvim_create_augroup(
+      'grandoj_ai_layout', { clear = true })
+    vim.api.nvim_create_autocmd('WinResized', {
+      group = group,
+      callback = function()
+        if valid_win(state.ai_win) and not state.ai_overlay then
+          local resized = (vim.v.event or {}).windows or {}
+          for _, win in ipairs(resized) do
+            if win == state.ai_win then
+              state.ai_width =
+                vim.api.nvim_win_get_width(state.ai_win)
+              M.save()
+            end
+          end
+        end
+      end,
+    })
+    vim.api.nvim_create_autocmd('VimResized', {
+      group = group,
+      callback = function()
+        -- cruzou o limiar estreito/largo: refaz split<->overlay
+        if valid_win(state.ai_win)
+            and state.ai_overlay ~= (vim.o.columns < 100) then
+          local was_current =
+            vim.api.nvim_get_current_win() == state.ai_win
+          vim.api.nvim_win_close(state.ai_win, false)
+          state.ai_win = nil
+          M.open_ai()
+          if not was_current then
+            M.focus_editor()
+          end
+        end
+      end,
+    })
+  end
+  refresh_ia()
+  M.refresh_strip()
+  M.save()
+  return state.ai_win
+end
+
+---@return boolean fechou
+function M.close_ai()
+  if not valid_win(state.ai_win) then
+    state.ai_win = nil
+    state.ai_overlay = false
+    return false
+  end
+  if not state.ai_overlay then
+    state.ai_width = vim.api.nvim_win_get_width(state.ai_win)
+  end
+  vim.api.nvim_win_close(state.ai_win, false)
+  state.ai_win = nil
+  state.ai_overlay = false
+  M.refresh_strip()
+  M.focus_editor()
+  M.save()
+  return true
+end
+
+---@return boolean aberto depois do toggle
+function M.toggle_ai()
+  if valid_win(state.ai_win) then
+    M.close_ai()
+    return false
+  end
+  M.open_ai()
+  return true
+end
+
+---@param delta integer colunas a somar/subtrair
+---@return integer largura resultante
+function M.resize_ai(delta)
+  local width = math.max(30, math.min(76, M.ai_width() + delta))
+  state.ai_width = width
+  if valid_win(state.ai_win) and not state.ai_overlay then
+    vim.api.nvim_win_set_width(state.ai_win, width)
+    width = vim.api.nvim_win_get_width(state.ai_win)
+    state.ai_width = width
+  end
+  M.save()
+  return width
+end
+
 function M.toggle_bottom(panel)
   if valid_win(state.bottom_win) and (panel == nil or panel == state.bottom_panel) then
     M.close_bottom()
@@ -720,13 +907,14 @@ end
 function M.focus_editor()
   if valid_win(state.editor_win) and state.editor_win ~= state.sidebar_win
       and state.editor_win ~= state.bottom_win
+      and state.editor_win ~= state.ai_win
       and state.editor_win ~= state.strip_win then
     vim.api.nvim_set_current_win(state.editor_win)
     return true
   end
   for _, win in ipairs(vim.api.nvim_list_wins()) do
     if win ~= state.sidebar_win and win ~= state.bottom_win
-        and win ~= state.strip_win
+        and win ~= state.ai_win and win ~= state.strip_win
         and vim.api.nvim_win_get_config(win).relative == '' then
       state.editor_win = win
       vim.api.nvim_set_current_win(win)
@@ -761,6 +949,11 @@ function M.open_ide()
 end
 
 function M.close_ide()
+  if valid_win(state.ai_win) then
+    vim.api.nvim_win_close(state.ai_win, false)
+    state.ai_win = nil
+    state.ai_overlay = false
+  end
   if valid_win(state.bottom_win) then
     vim.api.nvim_win_close(state.bottom_win, false)
     state.bottom_win = nil
@@ -776,7 +969,7 @@ end
 
 function M.toggle_ide()
   if valid_win(state.sidebar_win) or valid_win(state.bottom_win)
-      or valid_win(state.strip_win) then
+      or valid_win(state.ai_win) or valid_win(state.strip_win) then
     M.close_ide()
     return false
   end
@@ -808,10 +1001,19 @@ function M.enter_fullscreen()
     bottom_panel = valid_win(state.bottom_win) and state.bottom_panel or nil,
     bottom_height = valid_win(state.bottom_win)
       and vim.api.nvim_win_get_height(state.bottom_win) or nil,
+    ai_open = valid_win(state.ai_win),
+    ai_width = valid_win(state.ai_win) and not state.ai_overlay
+      and vim.api.nvim_win_get_width(state.ai_win)
+      or state.ai_width,
     showtabline = vim.o.showtabline,
     laststatus = vim.o.laststatus,
     editor_win = state.editor_win,
   }
+  if valid_win(state.ai_win) then
+    vim.api.nvim_win_close(state.ai_win, false)
+    state.ai_win = nil
+    state.ai_overlay = false
+  end
   if valid_win(state.bottom_win) then
     vim.api.nvim_win_close(state.bottom_win, false)
     state.bottom_win = nil
@@ -858,6 +1060,12 @@ function M.exit_fullscreen()
       vim.api.nvim_win_set_height(state.bottom_win, snap.bottom_height)
     end
   end
+  if snap.ai_open then
+    if snap.ai_width then
+      state.ai_width = snap.ai_width
+    end
+    M.open_ai()
+  end
   state.restoring = false
   if valid_win(snap.editor_win) then
     state.editor_win = snap.editor_win
@@ -898,6 +1106,8 @@ local toolbar_buttons = {
     hl = 'GrandoJToolbarButton', action = 'grandoj.git.panel' },
   { code = 910005, icon = 'terminal', label = 'Terminal',
     hl = 'GrandoJToolbarButton', action = 'grandoj.terminal.toggle' },
+  { code = 910006, icon = 'ai', label = 'IA',
+    hl = 'GrandoJToolbarButton', action = 'grandoj.ai.panel' },
 }
 
 function M.toolbar_click(code)
@@ -921,6 +1131,8 @@ function M.toolbar_click(code)
           require('grandoj.ui.tasks').run_main()
         elseif button.icon == 'debug' then
           M.open_bottom('debug')
+        elseif button.icon == 'ai' then
+          require('grandoj.ui.ai').toggle_panel()
         end
       end)
       return
@@ -1144,7 +1356,7 @@ function M.update_breadcrumbs()
   end
   for _, win in ipairs(vim.api.nvim_list_wins()) do
     if win ~= state.sidebar_win and win ~= state.bottom_win
-        and win ~= state.strip_win
+        and win ~= state.ai_win and win ~= state.strip_win
         and vim.api.nvim_win_get_config(win).relative == '' then
       local buf = vim.api.nvim_win_get_buf(win)
       if config().ui_breadcrumbs
@@ -1324,6 +1536,11 @@ function M.state()
     bottom_win = state.bottom_win,
     strip_open = valid_win(state.strip_win),
     strip_win = state.strip_win,
+    ai_open = valid_win(state.ai_win),
+    ai_win = state.ai_win,
+    ai_overlay = state.ai_overlay,
+    ai_width = valid_win(state.ai_win) and not state.ai_overlay
+      and vim.api.nvim_win_get_width(state.ai_win) or M.ai_width(),
     fullscreen = state.fullscreen ~= nil,
   }
 end
@@ -1359,6 +1576,8 @@ function M.teardown()
     state.fullscreen = nil
   end
   M.close_ide()
+  state.ai_win = nil
+  state.ai_overlay = false
   state.strip_buf = nil
   state.bottom_bufs = {}
   state.sidebar_buf = nil

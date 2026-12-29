@@ -6,7 +6,8 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 port_file, state_file = sys.argv[1], sys.argv[2]
-state = {"count": 0, "paths": [], "auth_present": False, "last_body": None}
+state = {"count": 0, "paths": [], "auth_present": False, "last_body": None,
+         "last_attachments": []}
 
 
 def save():
@@ -31,6 +32,20 @@ class Handler(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(length) or b"{}")
         state["count"] += 1
         state["paths"].append(self.path)
+        # contrato de anexos: registra metadados e valida base64,
+        # sem guardar megabytes no arquivo de estado
+        import base64 as _b64
+        meta = []
+        for att in body.get("attachments") or []:
+            raw = _b64.b64decode(att.get("dataBase64") or "",
+                                 validate=True)
+            meta.append({"name": att.get("name"),
+                         "mime": att.get("mime"),
+                         "bytes": len(raw),
+                         "head": list(raw[:8])})
+            att["dataBase64"] = "<base64 %d chars>" % len(
+                att.get("dataBase64") or "")
+        state["last_attachments"] = meta
         state["last_body"] = body
         auth = self.headers.get("Authorization") or ""
         state["auth_present"] = auth == "Bearer token-falso-de-teste"
