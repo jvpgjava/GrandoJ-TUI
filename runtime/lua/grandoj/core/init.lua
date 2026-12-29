@@ -356,16 +356,46 @@ local function create_commands()
     elseif sub == 'discard' then
       echo(ai.discard_preview() and 'preview descartado'
         or 'nenhum preview aguardando')
+    elseif sub == 'mode' then
+      local cj = require('grandoj.creatingj')
+      local wanted = (cmd.fargs[2] or ''):lower()
+      local ids = { padrao = 'DEFAULT', ['padrão'] = 'DEFAULT',
+        edu = 'EDU', arquiteto = 'ARCHITECT',
+        default = 'DEFAULT', architect = 'ARCHITECT' }
+      if wanted == '' then
+        echo('modo do assistente: ' .. cj.mode_label(cj.mode())
+          .. ' (use :GrandoJAI mode padrao|edu|arquiteto)')
+      elseif ids[wanted] and cj.set_mode(ids[wanted]) then
+        echo('modo do assistente: ' .. cj.mode_label(ids[wanted]))
+        require('grandoj.ui.ai').refresh()
+      else
+        echo('modo desconhecido: ' .. wanted
+          .. ' (padrao|edu|arquiteto)', 'WarningMsg')
+      end
+    elseif sub == 'usage' then
+      require('grandoj.ui.layout').open_ai()
+      require('grandoj.ui.ai').refresh_usage()
+    elseif sub == 'projects' then
+      require('grandoj.ui.layout').open_ai()
+      require('grandoj.ui.ai').projects_prompt()
+    elseif sub == 'agent' then
+      require('grandoj.ui.layout').open_ai()
+      require('grandoj.ui.ai').agent_plan(
+        cmd.fargs[2] and table.concat(cmd.fargs, ' ', 2) or nil)
+    elseif sub == 'agent-cancel' then
+      require('grandoj.ui.ai').cancel_agent_run()
     else
       echo('Uso: :GrandoJAI [panel|toggle|enable|disable|status|explain'
-        .. '|explain-error|test|refactor|complete|chat|attach [caminho]|login|logout|cancel|apply|discard]',
+        .. '|explain-error|test|refactor|complete|chat|attach [caminho]|login|logout|cancel|apply|discard'
+        .. '|mode [padrao|edu|arquiteto]|usage|projects|agent [instrução]|agent-cancel]',
         'ErrorMsg')
     end
   end, { nargs = '*', desc = 'IA do GrandoJ (CreatingJ com login)',
     complete = function()
       return { 'panel', 'toggle', 'enable', 'disable', 'status', 'explain',
         'explain-error', 'test', 'refactor', 'complete', 'chat',
-        'attach', 'login', 'logout', 'cancel', 'apply', 'discard' }
+        'attach', 'login', 'logout', 'cancel', 'apply', 'discard',
+        'mode', 'usage', 'projects', 'agent', 'agent-cancel' }
     end })
   vim.api.nvim_create_user_command('GrandoJPlugins', function(cmd)
     local plugins = require('grandoj.plugins')
