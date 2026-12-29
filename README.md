@@ -283,9 +283,6 @@ return {
   large_file_bytes = 2097152, -- acima disso: sem destaque/LSP, edição normal
   explorer_limit = 2000,      -- entradas do explorador antes de declarar corte
   icons = 'unicode',          -- unicode | nerd (Nerd Font) | ascii
-  ai_mascot = true,           -- mascote CreatingJ animado no chat lateral
-  ai_mascot_size = 'auto',    -- auto (mini em tela estreita) | normal | mini | hidden
-  reduced_motion = false,     -- true: animações viram frame estático
   ui_toolbar = true,          -- toolbar superior (projeto, Run, Debug, Buscar)
   ui_toolwindow_bar = true,   -- faixa de tool windows à esquerda
   ui_breadcrumbs = true,      -- caminho/classe/método acima do editor
@@ -329,7 +326,6 @@ Com login feito, o chat de IA lateral direito (`Alt+7`, `:GrandoJAI`, toolbar, f
 - **Completar sob demanda** no cursor (`Ctrl+Alt+Espaço`), também com preview — sem sugestão automática ao digitar;
 - **Chatzinho lateral** (`Alt+7` ou `Ctrl+Alt+C`): conversa com histórico e hierarquia limpa no verde do GrandoJ — sua mensagem em superfície sutil com barra verde, a resposta da IA em fluxo de documento, sem bolha pesada —, compositor dedicado embaixo com borda arredondada e placeholder (`Enter` envia, `Ctrl+J` quebra linha, `[Enviar]` e o campo respondem ao clique), streaming com indicador de pensando, cursor ao vivo e `[Cancelar]`, erro e cancelamento visíveis na conversa, contexto e anexos em chips legíveis antes de enviar (`Ctrl+T` ou clique alterna nenhum/seleção/arquivo/erro; o `×` do chip remove), `N` ou `[Nova conversa]` começa outra conversa na sua conta. Estados de login, IA desligada, modo Lite e conversa vazia têm cartão próprio com a ação clicável (`[Entrar]`, `[Ligar]`). Claro, escuro e fundo transparente mantêm a hierarquia, com contraste WCAG AA medido nos pares principais. As ações acima (explicar, teste, refatorar, completar) viram mensagens na mesma conversa, mantendo preview/diff antes de aplicar qualquer código.
 
-Na faixa de status do chat, logo acima do compositor, mora o **mascote do CreatingJ** em pixel art (verde-esmeralda, branco e verde-floresta), animado a partir dos quadros originais do pacote do CreatingJ — o arquivo `compact.json` original vai preservado no runtime e o desenho exibido é recorte da margem transparente com redução dos pixels originais e paleta verde aplicada na exibição, sem redesenho. Ele mostra o estado do assistente: aguardando, pensando ao enviar/login, respondendo no streaming, executando tarefas no agente/ferramentas e concluído/erro uma vez ao terminar. Em tela estreita (80×24) ele encolhe sozinho; `ai_mascot = false` ou `ai_mascot_size = 'hidden'` oculta, `reduced_motion = true` congela num frame estático, e ele pausa com o chat fechado ou fora de foco, no modo Lite, com `NO_COLOR` ou `icons = 'ascii'` — sem redesenhar o editor, só as linhas dele na faixa de status. Os GIFs originais de referência do pacote não são versionados neste repositório (o desenho no terminal vem só do `compact.json` original, sem decodificar GIF).
 
 ### Anexos: qualquer arquivo, de qualquer lugar
 

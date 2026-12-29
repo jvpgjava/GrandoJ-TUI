@@ -23,11 +23,8 @@ local state = {
   cursor_to_end = false,
   cj = { usage_line = nil, usage_error = nil, run = nil,
     proposals = {}, evidence = nil, clicks = {} },
-  mascot_start = nil, mascot_rows = 0, mascot_side = {},
 }
 local ns = vim.api.nvim_create_namespace('grandoj-ai-chat')
-local ns_mascot = vim.api.nvim_create_namespace(
-  'grandoj-ai-mascot')
 local contexts = { 'none', 'selection', 'file', 'error' }
 local context_labels = {
   none = 'sem contexto', selection = 'seleção',
@@ -52,123 +49,6 @@ end
 
 local function project_root()
   return require('grandoj.ui.explorer').root()
-end
-
-local function mascot_mod()
-  return require('grandoj.ui.mascot')
-end
-
---- Mascote só aparece com CreatingJ ligado (não no Lite, não
---- com outro provedor) e só anima com o chat aberto e focado.
-local function mascot_displayed()
-  local st = ai().status()
-  return st.provider == 'creatingj' and st.enabled
-    and not st.lite and mascot_mod().visible()
-end
-
-local function mascot_sync()
-  local m = mascot_mod()
-  local wins = {}
-  if state.buf and vim.api.nvim_buf_is_valid(state.buf) then
-    wins = vim.fn.win_findbuf(state.buf)
-  end
-  if #wins == 0 then m.pause('closed') else m.resume('closed') end
-  if wins[1] and vim.api.nvim_get_current_win() == wins[1] then
-    m.resume('unfocused')
-  else
-    m.pause('unfocused')
-  end
-  if mascot_displayed() then
-    m.resume('not_displayed')
-  else
-    m.pause('not_displayed')
-  end
-  m.sync()
-end
-
-local function set_mascot(name)
-  mascot_mod().set_state(name)
-end
-
---- Linhas do bloco do mascote: desenho à esquerda, título/
---- estado/meta à direita. O tick troca só estas linhas.
-local function mascot_block_lines(rendered)
-  local side = state.mascot_side
-  if side[2] then
-    side[2] = { text = '● ' .. mascot_mod().label(),
-      hl = 'GrandoJChatStream',
-      spans = { { 0, #'●', 'GrandoJChatAssistantLabel' } } }
-  end
-  local lines = {}
-  for i = 1, rendered.rows do
-    local text = side[i] and side[i].text or ''
-    lines[i] = rendered.lines[i] .. ' ' .. text
-  end
-  return lines
-end
-
-local function apply_mascot_marks(rendered)
-  local buf = state.buf
-  if not buf or not vim.api.nvim_buf_is_valid(buf)
-      or not state.mascot_start then
-    return
-  end
-  vim.api.nvim_buf_clear_namespace(buf, ns_mascot,
-    state.mascot_start - 1,
-    state.mascot_start - 1 + rendered.rows)
-  for i = 1, rendered.rows do
-    local lnum = state.mascot_start + i - 1
-    local side = state.mascot_side[i]
-    if side and side.hl then
-      pcall(vim.api.nvim_buf_set_extmark, buf, ns_mascot,
-        lnum - 1, 0, {
-          end_row = lnum - 1,
-          end_col = #rendered.lines[i] + 1 + #side.text,
-          hl_group = side.hl, hl_eol = true, priority = 100,
-        })
-    end
-    for _, sp in ipairs(rendered.spans[i]) do
-      pcall(vim.api.nvim_buf_set_extmark, buf, ns_mascot,
-        lnum - 1, sp[1], {
-          end_row = lnum - 1, end_col = sp[2],
-          hl_group = sp[3], priority = 300,
-        })
-    end
-    local offset = #rendered.lines[i] + 1
-    for _, sp in ipairs(side and side.spans or {}) do
-      pcall(vim.api.nvim_buf_set_extmark, buf, ns_mascot,
-        lnum - 1, offset + sp[1], {
-          end_row = lnum - 1, end_col = offset + sp[2],
-          hl_group = sp[3], priority = 200,
-        })
-    end
-  end
-end
-
---- Tick do mascote: troca só as linhas dele, sem redesenhar
---- conversa/compositor e sem roubar foco ou cursor.
-local function update_mascot_rows()
-  local buf = state.buf
-  if not buf or not vim.api.nvim_buf_is_valid(buf)
-      or not state.mascot_start then
-    return
-  end
-  if #vim.fn.win_findbuf(buf) == 0 then
-    mascot_mod().pause('closed')
-    return
-  end
-  local rendered = mascot_mod().render()
-  if not rendered or rendered.rows ~= state.mascot_rows then
-    vim.schedule(function() M.refresh() end)
-    return
-  end
-  state.rendering = true
-  vim.api.nvim_buf_set_lines(buf, state.mascot_start - 1,
-    state.mascot_start - 1 + rendered.rows, false,
-    require('grandoj.security').lines(
-      mascot_block_lines(rendered)))
-  state.rendering = false
-  apply_mascot_marks(rendered)
 end
 
 --- Lê o campo de entrada do buffer (linhas após o separador).
@@ -308,11 +188,6 @@ function M.refresh()
     chat_width = math.max(28,
       vim.api.nvim_win_get_width(chat_wins[1]) - 2)
   end
-  mascot_sync()
-  local rendered = mascot_displayed()
-    and mascot_mod().render() or nil
-  state.mascot_start, state.mascot_rows, state.mascot_side =
-    nil, 0, {}
   for _, line in ipairs(header_lines()) do
     local lnum = add(line.text, line.hl)
     for _, sp in ipairs(line.spans or {}) do
@@ -591,35 +466,6 @@ function M.refresh()
         :format(#picker.items), 'GrandoJChatMuted')
     end
   end
-  if rendered then
-    -- faixa de status do mascote logo acima da caixa do
-    -- compositor: visível enquanto digita (o topo rola para
-    -- fora com a conversa), sem roubar foco nem espaço da
-    -- conversa além das linhas dele
-    local st2 = ai().status()
-    local meta = st2.model or 'modelo padrão'
-    if st2.logged_in and st2.email then
-      meta = meta .. ' · ' .. tostring(st2.email)
-    end
-    if vim.fn.strdisplaywidth(meta)
-        > chat_width - rendered.cols - 1 then
-      meta = st2.logged_in and tostring(st2.email or '')
-        or 'sem login'
-    end
-    state.mascot_side = {
-      { text = '✦ CreatingJ', hl = 'GrandoJChatTitle',
-        spans = { { 0, #'✦', 'GrandoJChatAssistantLabel' } } },
-      { text = '● ' .. mascot_mod().label(),
-        hl = 'GrandoJChatStream',
-        spans = { { 0, #'●', 'GrandoJChatAssistantLabel' } } },
-      { text = meta, hl = 'GrandoJChatMuted' },
-    }
-    state.mascot_start = #lines + 1
-    state.mascot_rows = rendered.rows
-    for _, text in ipairs(mascot_block_lines(rendered)) do
-      add(text)
-    end
-  end
   -- compositor: caixa de borda arredondada, placeholder como
   -- texto virtual (não entra no buffer nem no envio)
   local focused = state.focus_input and chat_wins[1]
@@ -736,18 +582,7 @@ function M.refresh()
       end
     end
   end
-  if rendered then apply_mascot_marks(rendered) end
   require('grandoj.ui.layout').update_winbar()
-  mascot_sync()
-end
-
--- Sem timer de spinner redesenhando o chat inteiro: quem
--- anima é o mascote, só nas linhas dele (durationMs original).
-local function stop_spinner()
-  mascot_sync()
-end
-local function start_spinner()
-  mascot_sync()
 end
 
 local function push(role, text, extra)
@@ -803,7 +638,6 @@ function M.attach_path(path, opts)
     confirm_untrusted = opts.confirm_untrusted or default_confirm,
   })
   if not att then
-    set_mascot('error')
     if not opts.quiet then system_note(tostring(err)) end
     return false, err
   end
@@ -1087,7 +921,6 @@ function M.run(kind, opts)
       vim.schedule(function()
         if assistant then
           if assistant.text == '' then
-            set_mascot('responding')
           end
           assistant.text = assistant.text .. delta
           M.refresh()
@@ -1097,7 +930,6 @@ function M.run(kind, opts)
     on_done = function(result)
       vim.schedule(function()
         state.busy = false
-        stop_spinner()
         if assistant then
           assistant.streaming = false
           if assistant.text == '' then assistant.text = result.text end
@@ -1114,20 +946,17 @@ function M.run(kind, opts)
           push('system', table.concat(ai().preview_lines(), '\n')
             .. '\na aplica · d descarta')
         end
-        set_mascot('success')
         M.refresh()
       end)
     end,
     on_error = function(message, err_kind)
       vim.schedule(function()
         state.busy = false
-        stop_spinner()
         if assistant then
           assistant.streaming = false
           assistant.cancelled = err_kind == 'cancelled'
           assistant.error_text = message
         end
-        set_mascot(err_kind == 'cancelled' and 'idle' or 'error')
         M.refresh()
       end)
     end,
@@ -1165,7 +994,6 @@ function M.run(kind, opts)
     push('user', user_text,
       { context = context, attachments = attach_labels })
     push('system', tostring(err), { error = true })
-    set_mascot('error')
     M.refresh()
     return false
   end
@@ -1173,8 +1001,6 @@ function M.run(kind, opts)
     { context = context, attachments = attach_labels })
   assistant = push('assistant', '', { streaming = true })
   state.busy = true
-  set_mascot('thinking')
-  start_spinner()
   M.refresh()
   return true
 end
@@ -1236,11 +1062,9 @@ end
 function M.new_conversation()
   if state.busy then ai().cancel() end
   state.busy = false
-  stop_spinner()
   state.messages = {}
   state.history = {}
   M.clear_attachments()
-  set_mascot('idle')
   ai().new_conversation()
   ai().discard_preview()
   M.refresh()
@@ -1265,7 +1089,6 @@ function M.toggle_panel()
   local layout = require('grandoj.ui.layout')
   if layout.is_ai_open() then
     layout.close_ai()
-    mascot_mod().pause('closed')
     return false
   end
   M.open()
@@ -1290,13 +1113,11 @@ function M.open()
 end
 
 local function login_cancelled()
-  set_mascot('idle')
   system_note('login cancelado; sem login nenhuma chamada de IA acontece')
 end
 
 --- Login CreatingJ: email visível, senha mascarada e nunca salva.
 function M.login_prompt()
-  set_mascot('thinking')
   vim.ui.input({ prompt = 'Email CreatingJ: ' }, function(email)
     if not email or vim.trim(email) == '' then
       login_cancelled()
@@ -1307,11 +1128,9 @@ function M.login_prompt()
       login_cancelled()
       return
     end
-    set_mascot('working')
     vim.cmd('redraw')
     local ok, message = ai().login(email, password)
     password = nil
-    set_mascot(ok and 'success' or 'error')
     system_note(message)
     if ok then
       local cok, cerr = ai().set_enabled(true)
@@ -1327,7 +1146,6 @@ function M.logout()
   M.clear_attachments()
   state.cj = { usage_line = nil, usage_error = nil, run = nil,
     proposals = {}, evidence = nil, clicks = {} }
-  set_mascot('idle')
   system_note(ai().logout() and 'logout feito; sessão apagada'
     or 'nenhuma sessão para sair')
 end
@@ -1352,10 +1170,8 @@ end
 --- Consulta GET /usage/me e mostra no painel; erro é honesto.
 ---@return boolean ok
 function M.refresh_usage()
-  set_mascot('working')
   vim.cmd('redraw')
   local usage, err = cj().usage()
-  set_mascot(usage and 'idle' or 'error')
   if usage then
     state.cj.usage_line = cj().usage_line(usage)
     state.cj.usage_error = nil
@@ -1459,16 +1275,13 @@ function M.agent_plan(instruction, opts)
         { path = att.rel, content = att.content }
     end
   end
-  set_mascot('working')
   vim.cmd('redraw')
   local run, err = cj().agent_run(project.id, instruction,
     workspace_files, { include_project_rag = true, rag_top_k = 5 })
   if not run then
-    set_mascot('error')
     system_note(tostring(err))
     return false
   end
-  set_mascot('success')
   state.cj.run = run
   state.cj.proposals = run.proposals
   state.cj.evidence = nil
@@ -1491,10 +1304,8 @@ function M.decide_proposal(index, approved)
     system_note('nenhuma proposta do agente para decidir')
     return false
   end
-  set_mascot('working')
   local ok, err = cj().decide(project.id, state.cj.run.id,
     proposal.id, approved)
-  set_mascot(ok and 'success' or 'error')
   if ok then
     proposal.decision = approved and 'aprovada' or 'rejeitada'
     system_note(('proposta %d %s no servidor%s'):format(index,
@@ -1523,7 +1334,6 @@ function M.execute_proposal(index, opts)
       .. 'peça um plano novo se mudou de ideia')
     return false, 'proposta rejeitada'
   end
-  set_mascot('working')
   local ok, evidence = cj().execute_local(proposal, {
     root = project_root(),
     confirm = opts.confirm, runner = opts.runner,
@@ -1532,12 +1342,10 @@ function M.execute_proposal(index, opts)
       vim.schedule(function()
         state.cj.evidence = done_evidence
         push('system', done_evidence)
-        set_mascot('success')
         M.refresh()
       end)
     end,
   })
-  if not ok then set_mascot('error') end
   state.cj.evidence = evidence
   push('system', evidence, { error = not ok })
   M.refresh()
@@ -1551,9 +1359,7 @@ function M.cancel_agent_run()
     system_note('nenhum run do agente para cancelar')
     return false
   end
-  set_mascot('working')
   local ok, err = cj().cancel_run(project.id, state.cj.run.id)
-  set_mascot(ok and 'success' or 'error')
   if ok then
     state.cj.run.status = 'cancelado'
     system_note('run do agente cancelado no servidor; '
@@ -1639,7 +1445,6 @@ function M.toggle()
   if ai().enabled() then
     ai().set_enabled(false)
     state.busy = false
-    set_mascot('idle')
     system_note('IA desligada nesta sessão')
   else
     local ok, err = ai().set_enabled(true)
@@ -1753,29 +1558,15 @@ function M.attach(buf)
   vim.api.nvim_create_autocmd({ 'TextChangedI', 'TextChanged' }, {
     group = group, buffer = buf, callback = on_input_changed,
   })
-  -- borda do compositor acende com o foco no chat; mascote
-  -- pausa fora de foco e volta ao focar (sem roubar foco)
-  mascot_mod().set_render_callback(update_mascot_rows)
+  -- borda do compositor acende com o foco no chat
   vim.api.nvim_create_autocmd({ 'WinEnter', 'WinLeave' }, {
     group = group,
     callback = function()
       if state.buf and vim.api.nvim_buf_is_valid(state.buf) then
         vim.schedule(function()
           M.refresh()
-          mascot_sync()
         end)
       end
-    end,
-  })
-  vim.api.nvim_create_autocmd('FocusLost', {
-    group = group,
-    callback = function() mascot_mod().pause('app_unfocused') end,
-  })
-  vim.api.nvim_create_autocmd('FocusGained', {
-    group = group,
-    callback = function()
-      mascot_mod().resume('app_unfocused')
-      mascot_sync()
     end,
   })
   vim.api.nvim_create_autocmd('VimResized', {
@@ -1885,7 +1676,6 @@ function M.attach(buf)
   map('n', 'R', function() M.refresh() end, 'GrandoJ IA: atualizar')
   map('n', 'q', function()
     require('grandoj.ui.layout').close_ai()
-    mascot_mod().pause('closed')
   end, 'GrandoJ IA: fechar chat lateral')
   map('n', '<', function()
     require('grandoj.ui.layout').resize_ai(-4)
@@ -1896,19 +1686,6 @@ function M.attach(buf)
     M.refresh()
   end, 'GrandoJ IA: alargar chat lateral')
   M.refresh()
-end
-
----@param name string estado do mascote CreatingJ
----@return boolean aceito
-function M.set_mascot_state(name)
-  local ok = mascot_mod().set_state(name)
-  if ok then update_mascot_rows() end
-  return ok
-end
-
----@return table estado observável do mascote
-function M.mascot_state()
-  return mascot_mod().state()
 end
 
 function M.state()
@@ -1943,7 +1720,6 @@ function M.state()
       proposals = state.cj.proposals,
       evidence = state.cj.evidence,
     },
-    mascot = mascot_mod().state(),
     picker = state.picker and {
       query = state.picker.query, items = state.picker.items,
       selected = state.picker.selected,
@@ -1955,8 +1731,6 @@ function M.state()
 end
 
 function M.teardown()
-  stop_spinner()
-  mascot_mod().teardown()
   state.buf = nil
   state.messages = {}
   state.history = {}

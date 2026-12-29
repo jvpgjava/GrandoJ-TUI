@@ -1532,13 +1532,6 @@ function M.health_lines()
         .. 'documento extraído localmente como contexto; imagem '
         .. 'png/jpeg/webp/gif como attachment (máx. 4, 5 MiB '
         .. 'cada; bmp não)'
-      local mascot = require('grandoj.ui.mascot').state()
-      lines[#lines + 1] = '  mascote CreatingJ: '
-        .. (mascot.visible
-          and ('visível (' .. tostring(mascot.size)
-            .. ', ' .. mascot.label .. ')')
-          or ('oculto (' .. tostring(mascot.hidden_reason)
-            .. ')'))
       lines[#lines + 1] =
         require('grandoj.creatingj').cli_health_line()
     else

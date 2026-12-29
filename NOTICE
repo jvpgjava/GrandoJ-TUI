@@ -32,15 +32,6 @@ Contribuições aceitas neste repositório são licenciadas sob a mesma
 Apache License 2.0, mantendo a autoria de quem contribuiu
 (veja CONTRIBUTING.md).
 
-MASCOTE CREATINGJ
-
-O mascote do CreatingJ exibido no chat lateral é pixel art original
-fornecida pelo dono do projeto: runtime/assets/creatingj-mascot/
-compact.json é o arquivo original preservado byte a byte (os GIFs
-originais de referência do pacote não são versionados aqui).
-A exibição recorta a margem transparente e reduz os pixels originais;
-o desenho não é redesenhado. Como a logo, essa identidade não é
-licenciada pela Apache License 2.0.
 
 BASE HERDADA DO NEOVIM — licenças em LICENSE.txt, preservadas
 
