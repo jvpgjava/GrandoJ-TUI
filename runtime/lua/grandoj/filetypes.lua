@@ -48,6 +48,7 @@ M.by_extension = {
   gql = 'graphql',
   proto = 'proto',
   http = 'http',
+  bru = 'bru',
   rest = 'http',
   adoc = 'asciidoc',
   csv = 'csv',

@@ -35,12 +35,14 @@ local icon_sets = {
     dir_open = '▾ ', dir_closed = '▸ ', file = '  ', branch = '◈ ',
     project = '▦', search = '⌕', git = '◈', run = '▶', debug = '◎',
     problems = '⚠', terminal = '❯', tests = '✓', ai = '✦', close = '×',
+    api = '⇄', db = '⛁', docker = '▣', github = '⑂',
     modified = '●', sep = '›',
   },
   nerd = {
     dir_open = '▾ ', dir_closed = '▸ ', file = '  ', branch = '\u{e0a0} ',
     project = '\u{f07b}', search = '\u{f002}', git = '\u{f1d3}',
-    run = '\u{f04b}', debug = '\u{f188}', problems = '\u{f071}',
+    run = '\u{f04b}', debug = '\u{f188}', problems = '\u{f071}', api = '\u{f0ec}', db = '\u{f1c0}',
+    docker = '\u{f308}', github = '\u{f09b}',
     terminal = '\u{f120}', tests = '\u{f00c}', ai = '\u{f0e7}', close = '×',
     modified = '●', sep = '›',
   },
@@ -48,6 +50,7 @@ local icon_sets = {
     dir_open = '- ', dir_closed = '+ ', file = '  ', branch = 'git:',
     project = 'P', search = '?', git = 'G', run = '>', debug = 'D',
     problems = '!', terminal = '$', tests = 'T', ai = 'I', close = 'x',
+    api = 'A', db = 'B', docker = 'K', github = 'H',
     modified = '*', sep = '>',
   },
 }
@@ -181,6 +184,10 @@ local strip_items = {
   { id = 'terminal', icon = 'terminal', label = 'Term' },
   { id = 'testes', icon = 'tests', label = 'Test' },
   { id = 'ia', icon = 'ai', label = 'IA' },
+  { id = 'api', icon = 'api', label = 'API' },
+  { id = 'db', icon = 'db', label = 'DB' },
+  { id = 'docker', icon = 'docker', label = 'Dock' },
+  { id = 'github', icon = 'github', label = 'GH' },
 }
 
 local strip_ns = vim.api.nvim_create_namespace('grandoj_strip')
@@ -246,6 +253,18 @@ function M.strip_activate(id)
       -- clique abre/fecha o chat lateral; abrir sem sessão pede
       -- login direto, sem apertar L
       require('grandoj.ui.ai').toggle_panel()
+    elseif id == 'api' then
+      require('grandoj.http_client').setup(config())
+      require('grandoj.ui.http_panel').toggle()
+    elseif id == 'db' then
+      require('grandoj.db').setup(config())
+      require('grandoj.db').toggle_panel()
+    elseif id == 'docker' then
+      require('grandoj.docker').setup(config())
+      require('grandoj.docker').open()
+    elseif id == 'github' then
+      require('grandoj.github').setup(config())
+      require('grandoj.github').open_panel()
     else
       local panel = ({ git = 'git', rodar = 'tarefas', debug = 'debug',
         problemas = 'problemas', terminal = 'terminal',

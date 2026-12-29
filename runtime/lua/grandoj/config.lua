@@ -40,6 +40,7 @@ M.defaults = {
   -- Tarefas do usuário: { name = '...', cmd = { 'make', 'test' } }
   tasks = {},
   tasks_timeout_ms = 0,
+  tasks_max_parallel = 4,
   -- JDK escolhido pelo usuário (vazio: JAVA_HOME, depois PATH)
   jdk_home = '',
   -- Perfis Spring padrão da execução (ex.: 'dev' ou 'dev,local')
@@ -57,6 +58,8 @@ M.defaults = {
   -- api_key_file, timeout_ms, max_context_bytes). A chave em si
   -- nunca entra aqui: só o nome da variável ou o arquivo privado.
   ai = {},
+  -- Aviso de release nova: opt-in, sem telemetria (grandoj.update)
+  update = {},
 }
 
 local schema = {
@@ -87,6 +90,7 @@ local schema = {
   snippets = { type = 'table' },
   tasks = { type = 'table' },
   tasks_timeout_ms = { type = 'number', integer = true, min = 0, max = 3600000 },
+  tasks_max_parallel = { type = 'number', integer = true, min = 1, max = 16 },
   jdk_home = { type = 'string' },
   java_profiles = { type = 'string' },
   terminal_shell = { type = 'string' },
@@ -96,6 +100,7 @@ local schema = {
   long_line_bytes = { type = 'number', integer = true, min = 500, max = 1000000 },
   explorer_limit = { type = 'number', integer = true, min = 100, max = 20000 },
   ai = { type = 'table' },
+  update = { type = 'table' },
 }
 
 ---@param opts table|nil
@@ -166,6 +171,7 @@ function M.validate(opts)
     if explicit.ui_toolbar == nil then config.ui_toolbar = false end
     if explicit.ui_toolwindow_bar == nil then config.ui_toolwindow_bar = false end
     if explicit.ui_breadcrumbs == nil then config.ui_breadcrumbs = false end
+    if explicit.tasks_max_parallel == nil then config.tasks_max_parallel = 2 end
     -- Lite não tem IA, mesmo se a configuração pedir: leveza e
     -- nenhuma chamada de rede no modo enxuto.
     config.ai = vim.tbl_extend('force', config.ai, { enabled = false })

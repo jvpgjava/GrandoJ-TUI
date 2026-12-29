@@ -39,6 +39,18 @@ local routes = {
   ['grandoj-ia'] = function(pos)
     require('grandoj.ui.ai').click(pos)
   end,
+  ['grandoj-http'] = function(pos)
+    require('grandoj.ui.http_panel').click(pos)
+  end,
+  ['grandoj-db'] = function(pos)
+    require('grandoj.db').click(pos)
+  end,
+  ['grandoj-docker'] = function(pos)
+    vim.api.nvim_win_set_cursor(pos.winid, { pos.line, 0 })
+  end,
+  ['grandoj-github'] = function(pos)
+    vim.api.nvim_win_set_cursor(pos.winid, { pos.line, 0 })
+  end,
   ['grandoj-problemas'] = function(pos)
     require('grandoj.ui.layout').problemas_click(pos)
   end,
