@@ -50,6 +50,16 @@ describe('grandoj ia creatingj', function()
     clear()
   end)
 
+  it('preset padrão aponta para a API pública do CreatingJ', function()
+    local out = lua([[
+      require('grandoj.core').setup({ splash = false })
+      local ai = require('grandoj.ai')
+      return { base_url = ai.config().base_url, host = ai.status().host }
+    ]])
+    eq('https://api-creatingj.jgnx.com.br', out.base_url)
+    eq('api-creatingj.jgnx.com.br', out.host)
+  end)
+
   it('ligada por padrão, sem login nenhuma chamada acontece', function()
     local out = lua([[
       local server = start_fake()

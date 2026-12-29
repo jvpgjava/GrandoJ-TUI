@@ -343,7 +343,7 @@ O endereço da instância é configurável na sua configuração (`~/.config/gra
 ```lua
 ai = {
   provider = 'creatingj', -- padrão
-  base_url = 'https://creatingj.jgnx.com.br',
+  base_url = 'https://api-creatingj.jgnx.com.br',
   -- model = 'modelo-opcional', -- vazio usa o padrão do servidor
 }
 ```
