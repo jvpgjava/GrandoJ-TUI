@@ -266,6 +266,25 @@ M.adapters = {
   },
 }
 
+M.adapters.dart = {
+  name = 'dart debug_adapter',
+  command = function() return { 'dart', 'debug_adapter' } end,
+  install = 'instale o Dart/Flutter SDK (dart debug_adapter vem junto)',
+  launch = function(file, root)
+    return { type = 'dart', request = 'launch', program = file, cwd = root }
+  end,
+}
+M.adapters.swift = {
+  name = 'lldb-dap',
+  command = function() return { 'lldb-dap' } end,
+  install = 'instale o toolchain Swift/LLVM (lldb-dap no PATH)',
+  launch = function(_, root)
+    return nil, 'Swift: compile com swift build e aponte o programa '
+      .. 'em .grandoj/launch.json (type lldb); sem binário conhecido '
+      .. 'não invento caminho'
+  end,
+}
+
 --- Linguagens sem adaptador de debug conhecido: declarado no
 --- diagnóstico e no erro, nunca fingido.
 M.no_adapter = {
@@ -282,6 +301,26 @@ M.no_adapter = {
     .. 'arquivo como tarefa e use set -x no script',
   zsh = 'sem adaptador de debug conhecido para shell; execute o '
     .. 'arquivo como tarefa e use set -x no script',
+  groovy = 'sem adaptador de debug conhecido para Groovy; rode/teste '
+    .. 'pelas tarefas Gradle',
+  elixir = 'sem adaptador de debug conhecido para Elixir; rode/teste '
+    .. 'com mix e depure com IEx.pry no terminal',
+  erlang = 'sem adaptador de debug conhecido para Erlang; rode/teste '
+    .. 'com rebar3',
+  haskell = 'sem adaptador de debug conhecido para Haskell; rode/teste '
+    .. 'com cabal/stack',
+  lua = 'sem adaptador de debug conhecido para Lua; execute o arquivo '
+    .. 'como tarefa',
+  ps1 = 'sem adaptador de debug conhecido para PowerShell; execute o '
+    .. 'arquivo como tarefa',
+  vue = 'debug de Vue é pelo navegador (dev server + js-debug attach '
+    .. 'em launch.json); sem launch direto do .vue',
+  svelte = 'debug de Svelte é pelo navegador (dev server + js-debug '
+    .. 'attach em launch.json); sem launch direto do .svelte',
+  html = 'debug de HTML é pelo navegador (dev server + js-debug attach '
+    .. 'em launch.json)',
+  sql = 'sem adaptador de debug para SQL; execute pela ferramenta do banco',
+  terraform = 'sem adaptador de debug para Terraform; use plan/validate',
 }
 
 local session = nil

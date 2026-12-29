@@ -295,7 +295,7 @@ describe('grandoj auditoria funcional', function()
       }
     ]])
     eq(true, out.py_run:match('main%.py$') ~= nil)
-    eq(true, out.py_script:match('%-m demo%.cli$') ~= nil)
+    eq(true, out.py_script:match('from demo%.cli import main') ~= nil)
     eq(true, out.rails:match('bin/rails server$') ~= nil)
     eq('php artisan serve', out.php_artisan)
     eq(false, out.php_composer_sem_script)

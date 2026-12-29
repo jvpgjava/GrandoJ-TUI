@@ -52,7 +52,7 @@ function M.report()
   -- GJ11 lazy: linguagem só entra no diagnóstico com marcador dela
   local cwd = vim.fn.getcwd()
   local function has(name) return vim.uv.fs_stat(cwd .. '/' .. name) ~= nil end
-  if has('angular.json') or has('package.json') then
+  if has('angular.json') then
     for _, line in ipairs(require('grandoj.angular').health_lines(cwd)) do
       lines[#lines + 1] = line
     end

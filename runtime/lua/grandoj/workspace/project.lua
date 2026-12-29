@@ -6,8 +6,19 @@ M.markers = {
   '.git', 'pom.xml', 'build.gradle', 'build.gradle.kts',
   'settings.gradle', 'settings.gradle.kts', 'package.json',
   'angular.json', 'Cargo.toml', 'go.mod', 'go.work', 'pyproject.toml',
-  'composer.json', 'Gemfile', 'build.sbt', 'deno.json', 'nx.json',
+  'composer.json', 'Gemfile', 'build.sbt', 'build.sc', 'deno.json',
+  'deno.jsonc', 'nx.json', 'CMakeLists.txt', 'meson.build', 'mix.exs',
+  'rebar.config', 'stack.yaml', 'cabal.project', 'Pipfile', 'setup.py',
+  'requirements.txt', 'manage.py', 'Makefile', 'Dockerfile',
+  'Containerfile', 'docker-compose.yml', 'docker-compose.yaml',
+  'compose.yml', 'compose.yaml', 'Jenkinsfile', 'pubspec.yaml',
+  'Package.swift', '.luarc.json', 'global.json', 'bunfig.toml',
+  'pnpm-workspace.yaml', 'tsconfig.json', 'Gemfile.lock', 'artisan',
+  'phpunit.xml', 'pytest.ini', 'go.work.sum',
 }
+-- marcadores por padrão (extensão de arquivo de projeto)
+M.marker_globs = { '*.sln', '*.slnx', '*.csproj', '*.fsproj', '*.vbproj',
+  '*.cabal', '*.tf', 'vite.config.*', 'webpack.config.*' }
 
 local manual_root = nil
 
@@ -37,6 +48,11 @@ function M.find_root(start)
   while true do
     for _, marker in ipairs(M.markers) do
       if vim.uv.fs_stat(current .. '/' .. marker) then
+        return current, true
+      end
+    end
+    for _, pattern in ipairs(M.marker_globs) do
+      if #vim.fn.glob(current .. '/' .. pattern, false, true) > 0 then
         return current, true
       end
     end

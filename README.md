@@ -250,7 +250,7 @@ Nem toda combinação chega a todo terminal: terminais legados não distinguem v
 | `:GrandoJJava [panel\|info\|goto-test\|create\|imports\|profile\|test-class\|test-method\|run-main\|properties]` | Java e Spring Boot |
 | `:GrandoJAngular [info\|routes\|related\|generate]` | Angular e TypeScript |
 | `:GrandoJKotlin [info\|goto-test]` | Kotlin e KMP |
-| `:GrandoJLang [info\|validate\|format]` | Linguagens e formatos; validar JSON/YAML; formatar com prettier |
+| `:GrandoJLang [info\|validate\|format]` | Linguagens e formatos; validar JSON/YAML; formatar com prettier/formatador nativo |
 | `:GrandoJGit [panel\|commit\|amend\|fetch\|pull\|push [force]\|log\|blame\|history\|branch [nome]]` | Git integrado: painel, commit, remoto explícito, log, blame e histórico |
 | `:GrandoJDebug [panel\|start\|stop\|breakpoint\|watch\|eval]` | Depuração DAP |
 | `:GrandoJTests` | Painel de testes suite/caso |
@@ -379,16 +379,22 @@ O GrandoJ é uma IDE universal: ele não é feito para uma linguagem, e sim para
 | Java / Spring Boot | Profundidade extra: Maven/Gradle multi-módulo, JDT LS configurado, endpoints/beans, classe↔teste, criar tipo, properties com perfis, tarefas com filtro classe/método |
 | Angular / TypeScript | Profundidade extra: workspace e projetos, componente↔template/estilo/teste, rotas, tsconfig paths, TS + Angular Language Service, tarefas `ng`, gerar componente/serviço |
 | Kotlin / KMP | Profundidade extra: Gradle Kotlin DSL, source sets por alvo, classe↔teste, servidor Kotlin, tarefas Gradle |
-| Go | `go.mod`, gopls, build/test/vet/run |
-| Python | pyright ou pylsp, venv detectado (sem ativar em silêncio), pytest/Django |
-| Rust | Cargo, rust-analyzer, build/test/run |
-| C / C++ | clangd, CMake, `compile_commands.json` |
-| C# | `.sln`/`.csproj`, csharp-ls ou OmniSharp, tarefas dotnet |
-| PHP | Composer, intelephense, PHPUnit |
-| Ruby | Gemfile, ruby-lsp, RSpec/Rake |
-| Scala | sbt, Metals, compile/test/run |
-| HTML/CSS/SCSS/JSON/YAML | Servidores conhecidos, formatar com prettier, validar JSON/YAML |
-| Configs e infra | `.properties`, `.env`, YAML de CI/compose, Dockerfile, Jenkinsfile, TOML, INI, XML, Terraform, shell, Makefile/CMake, SQL, GraphQL, Proto, HTTP, Markdown/AsciiDoc, CSV |
+| React / Vue / Svelte / Astro | Filetype e tarefas pelo `package.json` (npm/pnpm/yarn/bun, `packageManager` respeitado), servidores TypeScript/Vue/Svelte/Astro/ESLint conhecidos, binário local em `node_modules/.bin` com confiança, testes Jest/Vitest/node:test/bun descobertos |
+| Node / Deno / Bun | Scripts e `main`, tarefas `deno task` (string ou objeto), executar arquivo JS/TS com o runtime do projeto, debug js-debug |
+| Go | `go.mod`/`go.work`, gopls, build/test/vet/run (raiz e `cmd/*`) |
+| Python | pyright ou pylsp (um por vez), venv detectado (sem ativar em silêncio), pytest no venv, Django (run/test/migrate/check), FastAPI via uvicorn, `[project.scripts]` chamando a função |
+| Rust | Cargo (workspace virtual sem run ambíguo), rust-analyzer, build/test/run |
+| C / C++ | clangd, CMake (gera `compile_commands.json`) e Meson em diretórios separados, ctest |
+| C# / F# / VB | `.sln`/`.slnx`/`.csproj`/`.fsproj`/`.vbproj`, csharp-ls ou OmniSharp (um por vez), tarefas dotnet, run no projeto executável |
+| PHP / Laravel | Composer (scripts), intelephense, PHPUnit, artisan serve |
+| Ruby / Rails | Gemfile, ruby-lsp, RSpec/Rake/Rails server |
+| Scala | sbt e Mill, Metals, compile/test/run |
+| Elixir / Erlang | mix (compile/test/format, Phoenix server), rebar3 (compile/eunit/ct), ElixirLS/erlang_ls conhecidos |
+| Haskell | cabal/stack build/test/run, Haskell Language Server conhecido |
+| Dart / Flutter | pubspec, analyze/test/run/build, servidor Dart e debug adapter conhecidos |
+| Swift | SwiftPM build/test/run, sourcekit-lsp conhecido |
+| HTML/CSS/SCSS/JSON/YAML | Servidores conhecidos, formatar com prettier ou formatador nativo da linguagem, validar JSON/JSONC/YAML |
+| Configs e infra | `.properties`, `.env`, YAML de CI/compose, Dockerfile, Jenkinsfile (stages somente leitura), TOML (taplo), INI, XML, Terraform (fmt/validate/plan), shell/PowerShell, Makefile/CMake/Meson, SQL (sqls), GraphQL, Proto, HTTP, Markdown/AsciiDoc/MDX (marksman), CSV |
 
 ---
 
@@ -424,7 +430,7 @@ O que ainda não existe, declarado sem maquiagem:
 - **Servidor de linguagem que só lê** (pyright, clangd e afins) pode iniciar sem confiança quando o binário já existe no PATH: ele lê os arquivos do projeto para diagnosticar, como em qualquer editor. Quem importa, constrói ou carrega código do projeto exige confiança, e download de schema JSON/YAML fica desligado.
 - **Distribuição**: cada merge publica instaladores Linux (tarball e `.deb`), Windows (zip) e macOS (tarball), compilados em máquina nativa de cada sistema; o pipeline faz smoke test do binário empacotado (versão e abertura headless) e o Jenkins valida instalar/desinstalar o tarball Linux em prefixo temporário — instalação completa em sistema limpo de cada plataforma não é provada a cada merge. Ainda sem AppImage, sem assinatura/notarização de pacote e sem atualização automática — atualização é manual, com checksum conferido. Windows e macOS são o caminho mais novo: a prova contínua é a automação verde a cada merge, e uso real nessas plataformas ainda está amadurecendo.
 - Servidores de linguagem e parsers Tree-sitter além dos embarcados dependem do que você instalar — o editor diagnostica e instrui, nunca baixa sozinho. Alvos iOS de KMP compilam só em macOS com Xcode.
-- **Debug por linguagem**: adaptadores conhecidos são debugpy (Python), js-debug (JS/TS e variantes React), Delve (Go), codelldb (Rust/C/C++, sobre o binário já compilado), netcoredbg (C#, sobre a DLL de Debug já compilada) e Java/Kotlin; PHP, Ruby, Scala e shell não têm adaptador conhecido — rodam e testam pelas tarefas, e o diagnóstico declara a ausência.
+- **Debug por linguagem**: adaptadores conhecidos são debugpy (Python), js-debug (JS/TS e variantes React), Delve (Go), codelldb (Rust/C/C++, sobre o binário já compilado), netcoredbg (C#, sobre a DLL de Debug já compilada) e Java/Kotlin; Dart tem o debug adapter do SDK; PHP, Ruby, Scala, Elixir, Erlang, Haskell, Lua, PowerShell e shell não têm adaptador conhecido — rodam e testam pelas tarefas, e o diagnóstico declara a ausência.
 - Reconhecimentos textuais (endpoints Spring, rotas Angular) têm limite declarado: constantes e montagens em runtime quem resolve é o servidor da linguagem.
 
 ---

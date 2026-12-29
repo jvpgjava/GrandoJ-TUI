@@ -91,6 +91,8 @@ function M.detect(root)
             and proj.sourceRoot or (proj_root .. '/src'),
           project_type = type(proj.projectType) == 'string'
             and proj.projectType or 'application',
+          targets = type(proj.architect) == 'table'
+            and vim.tbl_keys(proj.architect) or nil,
           prefix = type(proj.prefix) == 'string' and proj.prefix or nil,
         }
       end
@@ -243,10 +245,13 @@ function M.goto_related(kind)
   end
   local target = nil
   if kind and kind ~= 'next' then
-    local suffix = { template = '.component.html', style = '.component.s',
+    local suffix = { template = '.component.html',
       spec = '.component.spec.ts', component = '.component.ts' }
     for _, path in ipairs(related) do
-      if path:find(suffix[kind] or kind, 1, true) and path ~= current then
+      local matches = kind == 'style'
+        and path:match('%.component%.(scss|css|less|sass)$')
+        or path:find(suffix[kind] or kind, 1, true)
+      if matches and path ~= current then
         target = path
         break
       end
@@ -287,12 +292,21 @@ function M.tasks(root)
       add('angular:serve:' .. proj.name, 'Angular: serve' .. suffix, 'run',
         { 'serve', proj.name })
     end
-    add('angular:build:' .. proj.name, 'Angular: build' .. suffix, 'build',
-      { 'build', proj.name })
-    add('angular:test:' .. proj.name, 'Angular: test' .. suffix, 'test',
-      { 'test', proj.name, '--watch=false' })
-    add('angular:lint:' .. proj.name, 'Angular: lint' .. suffix, 'test',
-      { 'lint', proj.name })
+    local function has_target(name)
+      return not proj.targets or vim.tbl_contains(proj.targets, name)
+    end
+    if has_target('build') then
+      add('angular:build:' .. proj.name, 'Angular: build' .. suffix, 'build',
+        { 'build', proj.name })
+    end
+    if has_target('test') then
+      add('angular:test:' .. proj.name, 'Angular: test' .. suffix, 'test',
+        { 'test', proj.name, '--watch=false' })
+    end
+    if has_target('lint') then
+      add('angular:lint:' .. proj.name, 'Angular: lint' .. suffix, 'test',
+        { 'lint', proj.name })
+    end
   end
   return out
 end

@@ -54,8 +54,21 @@ function M.detect(root)
           info.kotlin = true
         end
         if content:find('multiplatform', 1, true) then info.kmp = true end
-        if content:find('application', 1, true) then
-          info.application = true
+        -- application de verdade: plugin application, não
+        -- com.android.application (substring gerava run inválido)
+        for line in content:gmatch('[^\n]+') do
+          if not line:find('apply%s+false') and not line:find('com%.android')
+              and (line:match('id%s*%(?%s*[\'"]application[\'"]')
+                or line:match('^%s*application%s*{')
+                or line:match('kotlin%(%s*[\'"]jvm[\'"]%s*%)')
+                and line:find('application', 1, true)) then
+            info.application = true
+          end
+        end
+        if content:match('%f[%w]jvm%s*%(%s*%)') then info.jvm_target = true end
+        if content:find('com.android.application', 1, true)
+            and not content:find('apply false', 1, true) then
+          info.android_app = true
         end
         info.main_class = info.main_class
           or content:match('mainClass%s*%.?%s*set%s*%(%s*"([^"]+)"')
@@ -71,7 +84,8 @@ function M.detect(root)
     for _, set in ipairs(SOURCE_SETS) do
       local path = dir .. '/src/' .. set
       if exists(path) then
-        info.kotlin = true
+        -- src/main|test sozinho é Java/Groovy, não Kotlin
+        if set ~= 'main' and set ~= 'test' then info.kotlin = true end
         info.source_sets[#info.source_sets + 1] = {
           module = mod, name = set, path = path,
           test = set:match('Test$') ~= nil or set == 'test',
@@ -79,6 +93,10 @@ function M.detect(root)
       end
     end
   end
+  local catalog = read_file(root .. '/gradle/libs.versions.toml') or ''
+  info.kotlin_version = info.kotlin_version
+    or catalog:match('kotlin%s*=%s*"([^"]+)"')
+  if catalog:find('kotlin', 1, true) then info.kotlin = true end
   info.gradle = exists(root .. '/gradlew') and (root .. '/gradlew')
     or (vim.fn.executable('gradle') == 1 and 'gradle' or nil)
   info.server = vim.fn.executable('kotlin-language-server') == 1
@@ -148,6 +166,16 @@ function M.tasks(root)
   add('kotlin:build', 'Kotlin: build (Gradle)', 'build', { 'build' })
   add('kotlin:test', 'Kotlin: test (Gradle)', 'test', { 'test' })
   add('kotlin:check', 'Kotlin: check (Gradle)', 'test', { 'check' })
+  if info.android_app or info.android then
+    add('kotlin:assemble-debug', 'Android: assembleDebug', 'build',
+      { 'assembleDebug' })
+    add('kotlin:lint', 'Android: lint', 'test', { 'lint' })
+    add('kotlin:install-debug', 'Android: installDebug', 'run',
+      { 'installDebug' })
+  end
+  if info.jvm_target then
+    add('kotlin:jvm-test-declared', 'Kotlin: jvmTest', 'test', { 'jvmTest' })
+  end
   local seen = {}
   for _, set in ipairs(info.source_sets) do
     if set.name == 'jvmMain' and not seen.jvm then
