@@ -1,12 +1,20 @@
---- Painel de tarefas: descobertas do projeto, saída ao vivo da
---- execução, status com código e erros clicáveis para arquivo:linha.
---- Enter executa a tarefa ou pula para o erro; c cancela; r repete.
+--- Painel de tarefas: descobertas do projeto e cada execução
+--- simultânea com status, saída ao vivo e erros clicáveis próprios
+--- para arquivo:linha. Enter executa a tarefa (em paralelo com as
+--- que já rodam) ou pula para o erro; c cancela a execução sob o
+--- cursor, C cancela todas, r repete a sob o cursor (ou a última).
 local M = {}
+
+local OUTPUT_TAIL = 40 -- linhas de saída por execução no painel
 
 local state = {
   buf = nil,
   line_task = {},
   line_error = {},
+  line_run = {}, -- linha -> execução (cabeçalho, saída e erros dela)
+  refresh_pending = false,
+  unsubscribe = nil,
+  coverage_tried_root = nil,
 }
 
 local kind_labels = {
@@ -23,6 +31,21 @@ local function tasks()
   return require('grandoj.tasks')
 end
 
+local run_and_refresh -- definido abaixo, usado pelas teclas
+
+--- Refresh coalescido: várias tarefas despejando saída ao mesmo
+--- tempo geram um redesenho só por volta do loop.
+local function schedule_refresh()
+  if state.refresh_pending then
+    return
+  end
+  state.refresh_pending = true
+  vim.schedule(function()
+    state.refresh_pending = false
+    M.refresh()
+  end)
+end
+
 ---@param buf integer
 function M.attach(buf)
   state.buf = buf
@@ -32,14 +55,73 @@ function M.attach(buf)
   end, opts)
   -- clique: roteador central em ui/mouse.lua (primeiro clique age)
   vim.keymap.set('n', 'c', function()
-    tasks().cancel()
+    M.cancel_current()
+  end, opts)
+  vim.keymap.set('n', 'C', function()
+    local count = tasks().cancel_all()
+    vim.notify(('%d tarefa(s) cancelada(s)'):format(count),
+      vim.log.levels.INFO, { title = 'GrandoJ' })
+    schedule_refresh()
   end, opts)
   vim.keymap.set('n', 'r', function()
-    M.repeat_last()
+    M.repeat_current()
   end, opts)
   vim.keymap.set('n', 'R', function()
     M.refresh()
   end, opts)
+  -- saída de qualquer execução redesenha o painel, tenha ela
+  -- nascido aqui, por atalho ou pelo agente
+  if not state.unsubscribe then
+    state.unsubscribe = tasks().on_change(schedule_refresh)
+  end
+  -- :GrandoJCoverage mora em grandoj.coverage (lazy: só carrega no
+  -- uso); o comando nasce aqui para existir sem custo de abertura
+  vim.api.nvim_create_user_command('GrandoJCoverage', function(cmd)
+    require('grandoj.coverage').command(cmd.fargs)
+    schedule_refresh()
+  end, {
+    nargs = '*',
+    complete = function()
+      return { 'import', 'auto', 'clear', 'summary' }
+    end,
+    desc = 'Cobertura: importar relatório, limpar ou resumo',
+  })
+end
+
+--- Execução sob o cursor (cabeçalho, saída ou erro dela).
+---@param line integer|nil
+---@return table|nil run
+function M.run_at(line)
+  line = line or vim.api.nvim_win_get_cursor(0)[1]
+  return state.line_run[line]
+end
+
+--- c: cancela só a execução sob o cursor; fora de uma, a mais
+--- recente rodando. As outras simultâneas seguem.
+---@param line integer|nil
+---@return boolean
+function M.cancel_current(line)
+  local run = M.run_at(line)
+  local cancelled = tasks().cancel(run)
+  if not cancelled then
+    vim.notify(run and 'essa execução já terminou' or 'nenhuma tarefa rodando',
+      vim.log.levels.WARN, { title = 'GrandoJ' })
+  end
+  schedule_refresh()
+  return cancelled
+end
+
+--- r: repete a execução sob o cursor; fora de uma, a última.
+---@param line integer|nil
+---@return boolean
+function M.repeat_current(line)
+  local run = M.run_at(line) or tasks().last_run()
+  if not run then
+    vim.notify('nenhuma tarefa executada ainda', vim.log.levels.WARN, { title = 'GrandoJ' })
+    return false
+  end
+  run_and_refresh(run.task)
+  return true
 end
 
 ---@param pos table getmousepos()
@@ -66,48 +148,78 @@ function M.refresh()
   local lines = {}
   state.line_task = {}
   state.line_error = {}
-  local function push(line)
+  state.line_run = {}
+  local function push(line, run)
     lines[#lines + 1] = line
+    if run then
+      state.line_run[#lines] = run
+    end
     return #lines
   end
   push(('Tarefas de %s (confiança: %s)'):format(root, trust))
-  push('Enter executa ou pula para o erro · c cancela · r repete a última · R atualiza')
+  push('Enter executa (em paralelo) ou pula para o erro · c cancela a execução · '
+    .. 'C cancela todas · r repete · R atualiza')
   for _, err in ipairs(errors) do
     push('  ! ' .. err)
+  end
+  -- cobertura: auto-detecta uma vez por root (só confiável, dentro
+  -- de grandoj.coverage); resumo aparece sem abrir outro painel
+  local core = package.loaded['grandoj.core']
+  local lite = core and core.state().config.mode == 'lite'
+  if not lite and state.coverage_tried_root ~= root then
+    state.coverage_tried_root = root
+    pcall(function()
+      require('grandoj.coverage').auto_import(root)
+    end)
+  end
+  local coverage = package.loaded['grandoj.coverage']
+  if coverage and coverage.current() and coverage.current().root == root then
+    push(coverage.summary_lines()[1]
+      .. ' · :GrandoJCoverage summary|import <arquivo>|clear')
   end
   if #list == 0 then
     push('Nenhuma tarefa descoberta neste projeto.')
     push('Crie .grandoj/tasks.json com cmd em lista de argumentos, ou abra um projeto')
     push('com pom.xml, build.gradle, package.json, Makefile, Cargo.toml, go.mod ou pyproject.toml.')
   end
-  local run = mod.last_run()
-  if run then
+  local runs = mod.runs()
+  if #runs > 0 then
     push('')
-    local header = ('— Saída: %s [%s]'):format(
-      run.task.name, status_labels[run.status] or run.status)
-    if run.exit_code ~= nil then
-      header = header .. (' código %d'):format(run.exit_code)
-    end
-    if run.duration_ms then
-      header = header .. (' em %d ms'):format(run.duration_ms)
-    end
-    if run.summary then
-      header = header .. ' — ' .. run.summary
-    end
-    push(header)
-    if run.truncated then
-      push(('  (%d linhas antigas omitidas)'):format(run.truncated))
-    end
-    local first = math.max(1, #run.lines - 200)
-    for i = first, #run.lines do
-      push('  ' .. run.lines[i])
-    end
-    if #run.errors > 0 then
-      push('— Erros (Enter pula para arquivo:linha) —')
-      for _, err in ipairs(run.errors) do
-        local line = push(('  %s:%d:%d %s'):format(
-          vim.fn.fnamemodify(err.file, ':~:.'), err.lnum, err.col, err.text))
-        state.line_error[line] = err
+    push(('— Execuções: %d rodando (limite simultâneo %d) —')
+      :format(mod.running_count(), mod.max_parallel()))
+    -- mais recente primeiro; cada uma com status, saída e erros
+    for index = #runs, 1, -1 do
+      local run = runs[index]
+      local mark = run.status == 'running' and '●'
+        or run.status == 'success' and '✓' or '✗'
+      local header = ('%s #%d %s [%s]'):format(mark, run.id,
+        run.task.name, status_labels[run.status] or run.status)
+      if run.exit_code ~= nil then
+        header = header .. (' código %d'):format(run.exit_code)
+      end
+      if run.duration_ms then
+        header = header .. (' em %d ms'):format(run.duration_ms)
+      end
+      if run.summary then
+        header = header .. ' — ' .. run.summary
+      end
+      push(header, run)
+      local omitted = (run.truncated or 0)
+        + math.max(0, #run.lines - OUTPUT_TAIL)
+      if omitted > 0 then
+        push(('    (%d linhas antigas omitidas)'):format(omitted), run)
+      end
+      local first = math.max(1, #run.lines - OUTPUT_TAIL + 1)
+      for i = first, #run.lines do
+        push('    ' .. run.lines[i], run)
+      end
+      if #run.errors > 0 then
+        push('    Erros (Enter pula para arquivo:linha):', run)
+        for _, err in ipairs(run.errors) do
+          local line = push(('      %s:%d:%d %s'):format(
+            vim.fn.fnamemodify(err.file, ':~:.'), err.lnum, err.col, err.text), run)
+          state.line_error[line] = err
+        end
       end
     end
   end
@@ -145,14 +257,11 @@ function M.refresh()
   require('grandoj.ui.layout').update_winbar()
 end
 
-local function run_and_refresh(task)
+run_and_refresh = function(task)
   local layout = require('grandoj.ui.layout')
   layout.open_bottom('tarefas')
-  return tasks().run(task, {
-    on_update = function()
-      vim.schedule(M.refresh)
-    end,
-  })
+  -- o redesenho vem do on_change registrado no attach
+  return tasks().run(task)
 end
 
 ---@param task table
@@ -191,6 +300,13 @@ function M.repeat_last()
   return true
 end
 
+--- Repete uma execução específica (nova, em paralelo).
+---@param run table
+---@return table|nil run, string|nil err
+function M.repeat_run(run)
+  return run_and_refresh(run.task)
+end
+
 --- Shift+F10: tarefa principal ou escolha quando não há nenhuma.
 ---@return table|nil run, string|nil err
 function M.run_main()
@@ -227,9 +343,9 @@ function M.run_test_file()
   return run_and_refresh(task)
 end
 
----@return table line_task, table line_error (testes)
+---@return table line_task, table line_error, table line_run (testes)
 function M.mappings()
-  return state.line_task, state.line_error
+  return state.line_task, state.line_error, state.line_run
 end
 
 --- Executar o arquivo atual como tarefa (mesma confiança).
@@ -244,9 +360,15 @@ function M.run_current_file()
 end
 
 function M.teardown()
+  if state.unsubscribe then
+    state.unsubscribe()
+    state.unsubscribe = nil
+  end
   state.buf = nil
   state.line_task = {}
   state.line_error = {}
+  state.line_run = {}
+  state.coverage_tried_root = nil
 end
 
 return M
