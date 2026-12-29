@@ -304,8 +304,8 @@ local function create_commands()
   vim.api.nvim_create_user_command('GrandoJAI', function(cmd)
     local ai = require('grandoj.ai')
     local sub = cmd.fargs[1] or 'panel'
-    if sub == 'panel' then
-      require('grandoj.ui.ai').open()
+    if sub == 'panel' or sub == 'toggle' then
+      require('grandoj.ui.ai').toggle_panel()
     elseif sub == 'enable' then
       local ok, err = ai.set_enabled(true)
       echo(ok and 'IA ligada nesta sessão'
@@ -333,7 +333,7 @@ local function create_commands()
         require('grandoj.ui.ai').chat_prompt()
       end
     elseif sub == 'attach' then
-      require('grandoj.ui.layout').open_bottom('ia')
+      require('grandoj.ui.layout').open_ai()
       if cmd.fargs[2] then
         require('grandoj.ui.ai').attach_path(
           table.concat(cmd.fargs, ' ', 2))
@@ -342,11 +342,11 @@ local function create_commands()
         require('grandoj.ui.ai').open_picker()
       end
     elseif sub == 'login' then
-      require('grandoj.ui.layout').open_bottom('ia')
+      require('grandoj.ui.layout').open_ai()
       require('grandoj.ui.ai').login_prompt()
     elseif sub == 'logout' then
       require('grandoj.ui.ai').logout()
-      require('grandoj.ui.layout').open_bottom('ia')
+      require('grandoj.ui.layout').open_ai()
     elseif sub == 'cancel' then
       echo(ai.cancel() and 'pedido de IA cancelado'
         or 'nenhum pedido de IA em andamento')
@@ -357,13 +357,13 @@ local function create_commands()
       echo(ai.discard_preview() and 'preview descartado'
         or 'nenhum preview aguardando')
     else
-      echo('Uso: :GrandoJAI [panel|enable|disable|status|explain'
+      echo('Uso: :GrandoJAI [panel|toggle|enable|disable|status|explain'
         .. '|explain-error|test|refactor|complete|chat|attach [caminho]|login|logout|cancel|apply|discard]',
         'ErrorMsg')
     end
   end, { nargs = '*', desc = 'IA do GrandoJ (CreatingJ com login)',
     complete = function()
-      return { 'panel', 'enable', 'disable', 'status', 'explain',
+      return { 'panel', 'toggle', 'enable', 'disable', 'status', 'explain',
         'explain-error', 'test', 'refactor', 'complete', 'chat',
         'attach', 'login', 'logout', 'cancel', 'apply', 'discard' }
     end })

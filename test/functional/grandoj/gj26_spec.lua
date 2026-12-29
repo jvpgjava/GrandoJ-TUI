@@ -161,7 +161,7 @@ describe('grandoj ia anexos @', function()
     eq(true, out.email_no_picker)
   end)
 
-  it('.env bloqueado sem confirmação, confirmado anexa; fora do root, symlink, binário e print recusados', function()
+  it('.env e fora do root bloqueados sem confirmação; print anexa no CreatingJ e binário é recusado', function()
     local out = lua([[
       local server = start_fake(fake_cj)
       local root = project()
@@ -188,13 +188,16 @@ describe('grandoj ia anexos @', function()
         { quiet = true })
       local ok_bin, err_bin = ui.attach_path('binario.dat',
         { quiet = true })
-      local ok_png, err_png = ui.attach_path('print.png',
-        { quiet = true })
-      -- defesa em profundidade: imagem direto no chat não chama rede
+      -- print agora anexa no CreatingJ (attachment base64)
+      local ok_png = ui.attach_path('print.png', { quiet = true })
+      local png_chip = ui.state().attachments[1]
+      ui.remove_attachment(1)
+      -- defesa em profundidade: bmp direto no chat não chama rede
       local before = read_state(server).count
       local handle, err_chat = ai.chat('olha o print', {
-        attachments = { { kind = 'image', rel = 'print.png',
-          mime = 'image/png', data = 'x', bytes = 1 } },
+        attachments = { { kind = 'image', rel = 'print.bmp',
+          name = 'print.bmp', mime = 'image/bmp', data = 'x',
+          bytes = 1 } },
         callbacks = {},
       })
       -- workspace não confiável: bloqueia sem confirmação
@@ -221,8 +224,7 @@ describe('grandoj ia anexos @', function()
         ok_bin = ok_bin,
         err_bin = err_bin:find('binário', 1, true) ~= nil,
         ok_png = ok_png,
-        err_png = err_png:find('não vai para o CreatingJ', 1, true)
-          ~= nil and err_png:find('modelo não veria', 1, true) ~= nil,
+        png_kind = png_chip and png_chip.kind,
         chips_final = #ui.state().attachments,
         handle = handle, err_chat = err_chat,
         network_same = read_state(server).count == before,
@@ -243,17 +245,17 @@ describe('grandoj ia anexos @', function()
     eq(true, out.err_link)
     eq(false, out.ok_bin)
     eq(true, out.err_bin)
-    eq(false, out.ok_png)
-    eq(true, out.err_png)
+    eq(true, out.ok_png)
+    eq('image', out.png_kind)
     eq(0, out.chips_final)
     eq(nil, out.handle)
-    eq(true, out.err_chat:find('não vai para o CreatingJ', 1, true)
+    eq(true, out.err_chat:find('não converte bmp', 1, true)
       ~= nil)
     eq(true, out.network_same)
     eq(nil, out.att_untrusted)
     eq('untrusted', out.kind_untrusted)
     eq('a.txt', out.att_confirmed)
-    eq(true, out.health:find('print/imagem não suportado', 1, true)
+    eq(true, out.health:find('attachment (máx. 4', 1, true)
       ~= nil)
   end)
 
@@ -335,7 +337,7 @@ describe('grandoj ia anexos @', function()
     eq(0, out.count)
     eq(1, out.chips_kept)
     eq(true, out.text:find('faça login', 1, true) ~= nil)
-    eq(true, out.text:find('print/imagem não é enviado', 1, true)
+    eq(true, out.text:find('imagem png/jpeg/webp/gif', 1, true)
       ~= nil)
   end)
 
