@@ -427,7 +427,7 @@ describe('grandoj ia', function()
         command = vim.fn.exists(':GrandoJAI'),
       }
     ]])
-    eq(10, #out.ids)
+    eq(11, #out.ids)
     eq(true, out.alt7)
     eq(2, out.command)
   end)

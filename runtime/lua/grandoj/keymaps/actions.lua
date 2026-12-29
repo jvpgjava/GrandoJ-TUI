@@ -549,6 +549,12 @@ function M.register_all()
         return require('grandoj.ui.ai').chat_prompt()
       end
     end },
+    { 'grandoj.ai.attach', 'IA: anexar arquivo do projeto (@)', function()
+      local _, login_pedido = require('grandoj.ui.ai').open()
+      if not login_pedido then
+        return require('grandoj.ui.ai').open_picker()
+      end
+    end },
     { 'grandoj.ai.cancel', 'IA: cancelar pedido em andamento', function()
       return require('grandoj.ai').cancel()
     end },

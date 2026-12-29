@@ -309,7 +309,10 @@ local function consent_path()
 end
 
 local function consent_key(cfg)
-  return vim.fn.sha256(cfg.provider .. '\n' .. cfg.base_url .. '\n' .. cfg.model)
+  -- v2: anexos (@) entraram no que pode sair da máquina; quem
+  -- consentiu antes confirma de novo com o texto novo.
+  return vim.fn.sha256('v2-anexos\n' .. cfg.provider .. '\n'
+    .. cfg.base_url .. '\n' .. cfg.model)
 end
 
 local function read_consents()
@@ -341,9 +344,14 @@ function M.consent_summary(cfg)
   return ('Usar a IA do GrandoJ?\n\n'
     .. 'Provedor: %s (%s)\nModelo: %s\n\n'
     .. 'O que sai da máquina, somente quando você pedir uma ação: '
-    .. 'o texto da sua pergunta e o contexto que você escolher '
-    .. '(seleção, arquivo atual ou erro) — nunca o projeto inteiro, '
-    .. 'nunca ao digitar, nunca ao abrir o projeto. A chave vai no '
+    .. 'o texto da sua pergunta, o contexto que você escolher '
+    .. '(seleção, arquivo atual ou erro) e os arquivos que você '
+    .. 'anexar com @ ou pelo botão de anexar (texto como contexto; '
+    .. 'imagem só em provedor OpenAI-compatible com visão — o '
+    .. 'CreatingJ só aceita texto, sem upload de print) — nunca o '
+    .. 'projeto inteiro, nunca ao digitar, nunca ao abrir o '
+    .. 'projeto. Arquivo de segredo (.env e afins) só anexa com '
+    .. 'confirmação explícita sua. A chave vai no '
     .. 'cabeçalho de autorização para esse provedor e não é gravada '
     .. 'pelo GrandoJ. No CreatingJ, a conversa fica salva na sua '
     .. 'conta no servidor. O provedor pode cobrar pelo uso e reter os '
@@ -558,8 +566,17 @@ function M.request(messages, opts, callbacks)
     -- CreatingJ: cria a conversa na conta do usuário e envia a
     -- mensagem em streaming SSE (generation.*). O histórico fica
     -- salvo no servidor, como declarado no consentimento.
+    if (opts.image_count or 0) > 0 then
+      return nil, 'print/imagem não vai para o CreatingJ: a API '
+        .. 'da conversa só aceita texto (até 16000 caracteres), '
+        .. 'sem upload nem imagem — o modelo não veria a imagem'
+    end
     local parts = {}
     for _, message in ipairs(messages) do
+      if type(message.content) == 'table' then
+        return nil, 'print/imagem não vai para o CreatingJ: a API '
+          .. 'da conversa só aceita texto, sem upload nem imagem'
+      end
       parts[#parts + 1] = (message.role == 'system'
         and 'Instruções:\n' or '') .. tostring(message.content or '')
     end
@@ -571,6 +588,14 @@ function M.request(messages, opts, callbacks)
       content = opts.new_content
     end
     if #content > 16000 then
+      if opts.strict_length then
+        -- chat com anexo: nada é cortado em silêncio
+        return nil, ('mensagem com anexos passou do limite do '
+          .. 'CreatingJ: %d bytes para um teto de 16000 '
+          .. 'caracteres por mensagem. Remova um chip, anexe um '
+          .. 'trecho menor ou encurte a pergunta — nada foi '
+          .. 'enviado.'):format(#content)
+      end
       content = content:sub(1, 16000)
     end
     if not conversation_id then
@@ -1101,6 +1126,10 @@ end
 
 --- Chat com contexto escolhido explicitamente por mensagem:
 --- 'none' | 'selection' | 'file' | 'error'. Sem escolha, sem contexto.
+--- opts.attachments: anexos de grandoj.ai_attach já lidos e
+--- confirmados; texto entra como bloco de contexto e imagem só
+--- vai para provedor OpenAI-compatible (image_url) — CreatingJ
+--- recusa imagem antes de qualquer chamada.
 function M.chat(message, opts)
   opts = opts or {}
   if type(message) ~= 'string' or vim.trim(message) == '' then
@@ -1144,13 +1173,73 @@ function M.chat(message, opts)
   else
     summary = ('Chat sem contexto de código para %s'):format(cfg.model)
   end
+  local attachments = opts.attachments or {}
+  local attach = require('grandoj.ai_attach')
+  local limits = attach.limits(cfg.provider)
+  if #attachments > limits.max_files then
+    return nil, ('limite de %d anexos por mensagem')
+      :format(limits.max_files)
+  end
+  local image_count, attach_labels = 0, {}
+  for _, att in ipairs(attachments) do
+    if type(att) ~= 'table' or type(att.rel) ~= 'string'
+        or (att.kind ~= 'text' and att.kind ~= 'image') then
+      return nil, 'anexo inválido (anexe de novo com @)'
+    end
+    if att.kind == 'image' then
+      image_count = image_count + 1
+      if cfg.provider == 'creatingj' then
+        return nil, ('print/imagem não vai para o CreatingJ: a '
+          .. 'API da conversa só aceita texto (até 16000 '
+          .. 'caracteres), sem upload nem imagem — o modelo não '
+          .. 'veria %s. Remova o chip ou use provedor '
+          .. 'OpenAI-compatible com modelo de visão.'):format(att.rel)
+      end
+      if type(att.data) ~= 'string' or att.data == ''
+          or type(att.mime) ~= 'string' then
+        return nil, 'imagem anexada sem dados: ' .. att.rel
+      end
+    elseif type(att.content) ~= 'string' then
+      return nil, 'anexo texto sem conteúdo: ' .. att.rel
+    end
+    attach_labels[#attach_labels + 1] = attach.chip_label(att)
+  end
+  local totals = attach.totals(attachments)
+  if totals.text_bytes > limits.max_total_text_bytes
+      or totals.image_bytes > limits.max_total_image_bytes then
+    return nil, 'anexos passaram do limite total; remova um chip'
+  end
+  local attach_block = attach.context_block(attachments)
+  local full_text = message .. context .. attach_block
+  if #attach_labels > 0 then
+    summary = summary .. ' · anexos: '
+      .. table.concat(attach_labels, ', ')
+  end
   local messages = { { role = 'system', content = system_prompt } }
   for _, entry in ipairs(opts.history or {}) do
     messages[#messages + 1] = entry
   end
-  messages[#messages + 1] = { role = 'user', content = message .. context }
+  if image_count > 0 then
+    if not (vim.base64 and vim.base64.encode) then
+      return nil, 'este build não tem vim.base64 para enviar imagem'
+    end
+    local parts = { { type = 'text', text = full_text } }
+    for _, att in ipairs(attachments) do
+      if att.kind == 'image' then
+        parts[#parts + 1] = {
+          type = 'image_url',
+          image_url = { url = 'data:' .. att.mime .. ';base64,'
+            .. vim.base64.encode(att.data) },
+        }
+      end
+    end
+    messages[#messages + 1] = { role = 'user', content = parts }
+  else
+    messages[#messages + 1] = { role = 'user', content = full_text }
+  end
   return M.request(messages, vim.tbl_extend('force', opts, {
-    summary = summary, new_content = message .. context,
+    summary = summary, new_content = full_text,
+    strict_length = true, image_count = image_count,
   }), opts.callbacks)
 end
 
@@ -1264,6 +1353,10 @@ function M.status()
     consent = cfg.base_url ~= '' and M.has_consent(cfg) or false,
     running = running ~= nil,
     preview = preview ~= nil,
+    attachments = {
+      text = true,
+      image = cfg.provider == 'openai',
+    },
     last_usage = last_usage,
     errors = errors,
   }
@@ -1288,10 +1381,16 @@ function M.health_lines()
       lines[#lines + 1] = '  login: ' .. (st.logged_in
         and ('feito como ' .. tostring(st.email))
         or 'não feito — sem login nenhuma chamada de IA (:GrandoJAI login)')
+      lines[#lines + 1] = '  anexos (@): arquivo texto como '
+        .. 'contexto; print/imagem não suportado pela API '
+        .. 'CreatingJ (só texto, sem upload)'
     else
       lines[#lines + 1] = '  chave: ' .. (st.key_present
         and ('presente (' .. st.key_source .. ')')
         or 'ausente (defina a variável ou o arquivo privado 0600)')
+      lines[#lines + 1] = '  anexos (@): arquivo texto como '
+        .. 'contexto e imagem como image_url (modelo precisa '
+        .. 'ter visão)'
     end
   else
     lines[#lines + 1] = '  provedor não configurado (ai.base_url na sua configuração)'
