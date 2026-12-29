@@ -222,7 +222,7 @@ Perfil IntelliJ (padrão). As sequências com vírgula são alternativas de term
 | Painel Angular | `Ctrl+Alt+A` | `,A` |
 | Painel de IA opcional | `Alt+7` | `,7` |
 | IA: explicar seleção ou erro | `Ctrl+Alt+I` | `,I` |
-| IA: chatzinho (Enter envia, Ctrl+J quebra linha) | `Ctrl+Alt+C` | `,C` |
+| IA: chatzinho (Enter envia, Ctrl+J quebra linha, `@` anexa arquivo) | `Ctrl+Alt+C` | `,C` |
 | IA: completar sob demanda | `Ctrl+Alt+Espaço` | `,S` |
 | Alternar classe e teste (Kotlin) | `Ctrl+Alt+K` | `,k` |
 
@@ -253,7 +253,7 @@ Nem toda combinação chega a todo terminal: terminais legados não distinguem v
 | `:GrandoJGit [panel\|commit\|amend\|fetch\|pull\|push [force]\|log\|blame\|history\|branch [nome]]` | Git integrado: painel, commit, remoto explícito, log, blame e histórico |
 | `:GrandoJDebug [panel\|start\|stop\|breakpoint\|watch\|eval]` | Depuração DAP |
 | `:GrandoJTests` | Painel de testes suite/caso |
-| `:GrandoJAI [panel\|enable\|disable\|status\|explain\|explain-error\|test\|refactor\|complete\|chat\|cancel\|apply\|discard]` | IA opcional (desligada por padrão) |
+| `:GrandoJAI [panel\|enable\|disable\|status\|explain\|explain-error\|test\|refactor\|complete\|chat\|attach [caminho]\|login\|logout\|cancel\|apply\|discard]` | IA CreatingJ com login; `attach` abre o seletor `@` ou anexa o caminho |
 | `:GrandoJPlugins [list\|enable\|disable\|rollback\|install]` | Plugins locais |
 | `:GrandoJTheme [dark\|light\|grandoj\|grandoj-light\|variante]` | Temas e variantes (sem argumento lista; nome inválido avisa e mantém o atual) |
 | `:GrandoJConfig export\|import <arquivo>` | Configuração como dados |
@@ -316,6 +316,8 @@ Com login feito, o painel de IA (`Alt+7`, `:GrandoJAI`, faixa de tool windows ou
 - **Refatorar a seleção** com preview em diff: nada muda no buffer até você confirmar (`a` aplica, `d` descarta), e proposta velha não sobrescreve edição nova;
 - **Completar sob demanda** no cursor (`Ctrl+Alt+Espaço`), também com preview — sem sugestão automática ao digitar;
 - **Chatzinho** (`Alt+7` ou `Ctrl+Alt+C`): conversa com histórico em bolhas Você/IA, campo de entrada dedicado embaixo — `Enter` envia, `Ctrl+J` quebra linha, `[Enviar]` e o campo respondem ao clique —, resposta em streaming na bolha com indicador e `[Cancelar]`, contexto anexado visível antes de enviar (`Ctrl+T` ou clique alterna nenhum/seleção/arquivo/erro), `N` ou `[Nova conversa]` começa outra conversa na sua conta e `[Limpar]` limpa a tela. As ações acima viram mensagens na mesma conversa, mantendo preview/diff antes de aplicar qualquer código.
+- **Anexos com `@`**: digitar `@` no campo do chat abre o seletor fuzzy de arquivos do projeto (respeita `.gitignore`, nunca segue symlink para fora; `↑`/`↓` escolhe, `Enter`/`Tab`/clique anexa, `Esc` fecha — `@` colado em palavra, como num email, não abre nada). Também dá pelo botão `[Anexar @]`, pela tecla `@` no painel, por `:GrandoJAI attach` ou digitando o caminho em `[Anexar por caminho]` / `:GrandoJAI attach <caminho>`. Cada anexo vira um chip visível com nome e tamanho antes de enviar; o `×` do chip (ou `X`) remove, e dá para anexar vários (até 8). O conteúdo é lido ao anexar e vai como bloco de contexto delimitado dentro da mensagem. Limites declarados no chip: no CreatingJ, até 12.000 bytes por arquivo texto e 14.000 no total (arquivo maior entra cortado e o chip diz "cortado de …"); se pergunta + anexos passarem do teto de 16.000 caracteres da mensagem, o envio é recusado com o tamanho — nada é cortado em silêncio. Caminho fora do projeto (inclusive por symlink) é recusado: copie o arquivo para dentro do projeto. Arquivo binário é recusado. `.env`, chave, credencial e conteúdo com cara de segredo só anexam com confirmação explícita (o padrão é não anexar), e em workspace não confiável anexar também pede confirmação; o resumo do envio lista os anexos. Anexar é leitura local: sem login dá para montar os chips, mas enviar continua exigindo login e consentimento (o consentimento foi renovado para cobrir anexos e é pedido de novo uma vez).
+- **Print/imagem, sem fingir**: a API de conversa do CreatingJ só aceita texto (campo `content` até 16.000 caracteres; não há upload, multipart, imagem nem base64 nela). Por isso, no CreatingJ, anexar print/imagem é recusado com essa explicação no painel — o modelo não veria a imagem, e o GrandoJ não finge que viu. O caminho hoje é anexar o arquivo texto, log ou código do erro, ou colar a mensagem. Quem usa provedor OpenAI-compatible com modelo de visão recebe imagem de verdade: PNG/JPEG/GIF/WebP/BMP até 5 MiB por imagem (10 MiB no total) vai como `image_url` em data URI junto da pergunta, e arquivo texto pode ter até 32 KiB (64 KiB no total) nesse provedor.
 
 A resposta chega em streaming na bolha da IA, pode ser cancelada (`x` ou `[Cancelar]`) e tem timeout configurável; erro aparece como ele é (login inválido, sessão expirada, HTTP, rede, tempo esgotado) e o uso de tokens é mostrado quando o servidor informa. Em workspace não confiável, cada pedido pede confirmação explícita mostrando o que será enviado.
 
@@ -382,7 +384,7 @@ A suíte própria do GrandoJ cobre bootstrap e isolamento de diretórios, config
 
 O que ainda não existe, declarado sem maquiagem:
 
-- **IA opcional é um cliente, não um serviço**: sem provedor configurado por você ela não faz nada; a qualidade, o custo e a retenção de dados são do provedor escolhido, e completar é sob demanda com preview — não há sugestão fantasma ao digitar nem agente autônomo mexendo no projeto.
+- **IA opcional é um cliente, não um serviço**: sem provedor configurado por você ela não faz nada; a qualidade, o custo e a retenção de dados são do provedor escolhido, e completar é sob demanda com preview — não há sugestão fantasma ao digitar nem agente autônomo mexendo no projeto. Print/imagem no CreatingJ não existe porque a API dele só aceita texto na conversa (sem upload/multipart/imagem): o painel recusa com explicação em vez de fingir que o modelo viu; imagem só vai em provedor OpenAI-compatible com modelo de visão. Anexo é sempre de dentro do projeto e com os limites declarados no chip.
 - **Uma tarefa por vez**: o painel de tarefas executa uma tarefa de cada vez; rodar build e testes em paralelo ainda não existe.
 - **Ecossistema de plugins** ainda pequeno: manifesto, permissões declaradas, SHA-256 conferido a cada carga e rollback existem, mas plugin continua sendo código Lua com acesso local total — permissões são contrato e transparência, não sandbox.
 - **Servidor de linguagem que só lê** (pyright, clangd e afins) pode iniciar sem confiança quando o binário já existe no PATH: ele lê os arquivos do projeto para diagnosticar, como em qualquer editor. Quem importa, constrói ou carrega código do projeto exige confiança, e download de schema JSON/YAML fica desligado.

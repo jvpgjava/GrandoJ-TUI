@@ -14,7 +14,8 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 port_file, state_file = sys.argv[1], sys.argv[2]
-state = {"count": 0, "last_body": None, "auth_present": False}
+state = {"count": 0, "last_body": None, "auth_present": False,
+         "image_parts": 0, "last_text": ""}
 
 
 def save():
@@ -35,8 +36,23 @@ class Handler(BaseHTTPRequestHandler):
         state["auth_present"] = auth.startswith("Bearer ") and len(auth) > 7
         save()
         model = body.get("model", "")
-        prompt = "\n".join(
-            m.get("content", "") for m in body.get("messages", []))
+        texts, images = [], 0
+        for m in body.get("messages", []):
+            content = m.get("content", "")
+            if isinstance(content, list):
+                for part in content:
+                    if part.get("type") == "text":
+                        texts.append(part.get("text", ""))
+                    elif part.get("type") == "image_url":
+                        images += 1
+                        url = (part.get("image_url") or {}).get("url", "")
+                        texts.append("[image_url:" + url[:30] + "]")
+            else:
+                texts.append(content)
+        prompt = "\n".join(texts)
+        state["image_parts"] = images
+        state["last_text"] = prompt
+        save()
         if model == "fake-erro":
             payload = json.dumps({"error": {
                 "message": "falha simulada ecoando " + auth}}).encode()

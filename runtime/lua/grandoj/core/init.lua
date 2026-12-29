@@ -332,6 +332,15 @@ local function create_commands()
       if not login_pedido then
         require('grandoj.ui.ai').chat_prompt()
       end
+    elseif sub == 'attach' then
+      require('grandoj.ui.layout').open_bottom('ia')
+      if cmd.fargs[2] then
+        require('grandoj.ui.ai').attach_path(
+          table.concat(cmd.fargs, ' ', 2))
+        require('grandoj.ui.ai').focus_input()
+      else
+        require('grandoj.ui.ai').open_picker()
+      end
     elseif sub == 'login' then
       require('grandoj.ui.layout').open_bottom('ia')
       require('grandoj.ui.ai').login_prompt()
@@ -349,14 +358,14 @@ local function create_commands()
         or 'nenhum preview aguardando')
     else
       echo('Uso: :GrandoJAI [panel|enable|disable|status|explain'
-        .. '|explain-error|test|refactor|complete|chat|login|logout|cancel|apply|discard]',
+        .. '|explain-error|test|refactor|complete|chat|attach [caminho]|login|logout|cancel|apply|discard]',
         'ErrorMsg')
     end
-  end, { nargs = '?', desc = 'IA do GrandoJ (CreatingJ com login)',
+  end, { nargs = '*', desc = 'IA do GrandoJ (CreatingJ com login)',
     complete = function()
       return { 'panel', 'enable', 'disable', 'status', 'explain',
         'explain-error', 'test', 'refactor', 'complete', 'chat',
-        'login', 'logout', 'cancel', 'apply', 'discard' }
+        'attach', 'login', 'logout', 'cancel', 'apply', 'discard' }
     end })
   vim.api.nvim_create_user_command('GrandoJPlugins', function(cmd)
     local plugins = require('grandoj.plugins')

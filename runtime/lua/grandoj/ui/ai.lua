@@ -1,14 +1,19 @@
 --- Chatzinho de IA (tool window inferior): conversa com histórico,
 --- campo de entrada dedicado embaixo, streaming na bolha da IA,
---- contexto anexado visível e preview antes de aplicar código.
---- Ligada apontando CreatingJ; sem login nenhuma chamada acontece.
+--- contexto e anexos (@ escolhe arquivo do projeto, chip visível
+--- com remover) e preview antes de aplicar código. Ligada
+--- apontando CreatingJ; sem login nenhuma chamada acontece.
+--- CreatingJ só aceita texto: print/imagem é recusado com
+--- explicação; imagem só em provedor OpenAI-compatible com visão.
 local M = {}
 
 local state = {
   buf = nil, messages = {}, history = {}, busy = false,
   input = { '' }, context = 'none', input_start = nil,
   footer_start = nil, click_map = {}, focus_input = false,
-  skip_capture = false,
+  skip_capture = false, attachments = {}, picker = nil,
+  chip_spans = {}, picker_lines = {}, rendering = false,
+  cursor_to_end = false,
 }
 local ns = vim.api.nvim_create_namespace('grandoj-ai-chat')
 local contexts = { 'none', 'selection', 'file', 'error' }
@@ -23,6 +28,14 @@ end
 
 local function notify(msg, level)
   require('grandoj.ui.layout').notify(msg, level)
+end
+
+local function attach_mod()
+  return require('grandoj.ai_attach')
+end
+
+local function project_root()
+  return require('grandoj.ui.explorer').root()
 end
 
 --- Lê o campo de entrada do buffer (linhas após o separador).
@@ -59,11 +72,22 @@ local function header_lines()
     lines[#lines + 1] = 'IA CreatingJ — faça login para conversar'
     lines[#lines + 1] = 'Conta criada pelo dono da instância (sem auto-registro).'
     lines[#lines + 1] = 'Sem login nenhuma chamada de IA acontece.'
+    lines[#lines + 1] = 'Anexos: @ arquivo texto do projeto. '
+      .. 'CreatingJ só aceita texto — print/imagem não é enviado '
+      .. '(o modelo não veria).'
   else
     lines[#lines + 1] = ('IA · %s%s · %s%s'):format(
       st.provider == 'creatingj' and 'CreatingJ ' or '',
       st.host or '?', st.model or 'modelo padrão',
       st.logged_in and (' · ' .. tostring(st.email)) or '')
+    if st.provider == 'creatingj' then
+      lines[#lines + 1] = 'Anexos: @ arquivo texto do projeto. '
+        .. 'CreatingJ só aceita texto — print/imagem não é '
+        .. 'enviado (o modelo não veria).'
+    else
+      lines[#lines + 1] = 'Anexos: @ arquivo texto ou imagem '
+        .. 'do projeto (imagem exige modelo com visão).'
+    end
   end
   return lines
 end
@@ -71,6 +95,18 @@ end
 function M.refresh()
   local buf = state.buf
   if not buf or not vim.api.nvim_buf_is_valid(buf) then return end
+  -- preserva o cursor dentro do campo ao redesenhar (digitar @,
+  -- streaming chegando): sem isso o cursor pula para o fim
+  local saved_cursor = nil
+  if state.input_start and not state.cursor_to_end
+      and vim.api.nvim_get_current_buf() == buf then
+    local cur = vim.api.nvim_win_get_cursor(0)
+    if cur[1] >= state.input_start
+        and (not state.footer_start or cur[1] < state.footer_start) then
+      saved_cursor = { cur[1] - state.input_start, cur[2] }
+    end
+  end
+  state.cursor_to_end = false
   if state.skip_capture then
     state.skip_capture = false
   else
@@ -103,6 +139,10 @@ function M.refresh()
       add('  [contexto anexado: ' .. (context_labels[msg.context]
         or msg.context) .. ']', 'GrandoJMuted')
     end
+    if msg.attachments and #msg.attachments > 0 then
+      add('  [anexos: ' .. table.concat(msg.attachments, '; ') .. ']',
+        'GrandoJMuted')
+    end
     local text = msg.text ~= '' and msg.text
       or (msg.streaming and 'pensando…' or '')
     for _, line in ipairs(vim.split(text, '\n', { plain = true })) do
@@ -116,21 +156,87 @@ function M.refresh()
     :format(context_labels[state.context],
       state.busy and '  [Cancelar]' or ''), 'GrandoJMuted')
   state.click_map[ctx_line] = 'context'
+  -- chips de anexo: visíveis antes de enviar, × remove (clique)
+  state.chip_spans = {}
+  if #state.attachments > 0 then
+    local width = 80
+    local wins = vim.fn.win_findbuf(buf)
+    if wins[1] and vim.api.nvim_win_is_valid(wins[1]) then
+      width = math.max(40, vim.api.nvim_win_get_width(wins[1]) - 2)
+    end
+    local line_text, spans = 'Anexos: ', {}
+    local function flush_chips()
+      local lnum = add(line_text, 'GrandoJAccent')
+      for _, span in ipairs(spans) do
+        span.line = lnum
+        state.chip_spans[#state.chip_spans + 1] = span
+      end
+      line_text, spans = '        ', {}
+    end
+    for index, att in ipairs(state.attachments) do
+      local chip = '[' .. attach_mod().chip_label(att) .. ' ×]'
+      if vim.fn.strdisplaywidth(line_text .. chip) > width
+          and #spans > 0 then
+        flush_chips()
+      end
+      local before = line_text
+      line_text = line_text .. chip .. ' '
+      spans[#spans + 1] = {
+        index = index,
+        s = vim.fn.strdisplaywidth(before .. '['
+          .. attach_mod().chip_label(att) .. ' ') + 1,
+        e = vim.fn.strdisplaywidth(before .. chip),
+      }
+    end
+    flush_chips()
+  end
+  -- seletor @ aberto: resultados fuzzy acima do campo
+  state.picker_lines = {}
+  if state.picker then
+    local picker = state.picker
+    add(('@ anexar arquivo do projeto: "%s"  '
+      .. '(↑↓ escolhe · Enter/Tab anexa · Esc fecha · clique anexa)')
+      :format(picker.query), 'GrandoJAccent')
+    if #picker.items == 0 then
+      add('  nenhum arquivo do projeto casa com "' .. picker.query
+        .. '" (respeita .gitignore)', 'GrandoJMuted')
+    else
+      local first = math.max(1, math.min(picker.selected - 3,
+        #picker.items - 7))
+      for i = first, math.min(#picker.items, first + 7) do
+        local rel = picker.items[i]
+        local tag = attach_mod().path_tag(rel)
+        local lnum = add(('  %s %s%s'):format(
+          i == picker.selected and '>' or ' ', rel,
+          tag and ('  [' .. tag .. ']') or ''),
+          i == picker.selected and 'GrandoJAccent' or nil)
+        state.picker_lines[lnum] = i
+      end
+      add(('  %d arquivo(s) · respeita .gitignore · fora do '
+        .. 'projeto não entra · segredo pede confirmação')
+        :format(#picker.items), 'GrandoJMuted')
+    end
+  end
   add(string.rep('─', 60), 'GrandoJMuted')
   state.input_start = #lines + 1
   for i, line in ipairs(state.input) do
     add((i == 1 and '› ' or '  ') .. line)
   end
   state.footer_start = #lines + 1
-  local foot = add('[Enviar] Enter envia · Ctrl+J quebra linha'
-    .. ' · Ctrl+T contexto · N nova conversa', 'GrandoJMuted')
+  local foot = add('[Enviar] [Anexar @] [Anexar por caminho] '
+    .. 'Enter envia · @ escolhe arquivo · Ctrl+J quebra linha',
+    'GrandoJMuted')
   state.click_map[foot] = 'send'
-  add('e explicar · t teste · r refatorar · c completar'
-    .. ' · a aplicar · d descartar · x cancelar · O logout · q fechar',
+  add('Ctrl+T contexto · N nova conversa · X remove último anexo'
+    .. ' · e explicar · t teste · r refatorar · c completar',
+    'GrandoJMuted')
+  add('a aplicar · d descartar · x cancelar · O logout · q fechar',
     'GrandoJMuted')
   vim.bo[buf].modifiable = true
+  state.rendering = true
   vim.api.nvim_buf_set_lines(buf, 0, -1, false,
     require('grandoj.security').lines(lines))
+  state.rendering = false
   vim.api.nvim_buf_clear_namespace(buf, ns, 0, -1)
   for _, mark in ipairs(marks) do
     pcall(vim.api.nvim_buf_set_extmark, buf, ns, mark[1] - 1, 0, {
@@ -145,8 +251,14 @@ function M.refresh()
       local last = state.input_start + #state.input - 1
       -- rola até o rodapé para entrada e [Enviar] caberem juntos
       pcall(vim.api.nvim_win_set_cursor, win, { #lines, 0 })
-      pcall(vim.api.nvim_win_set_cursor, win,
-        { last, #lines[last] })
+      if saved_cursor then
+        local row = math.min(state.input_start + saved_cursor[1], last)
+        pcall(vim.api.nvim_win_set_cursor, win,
+          { row, math.min(saved_cursor[2], #lines[row]) })
+      else
+        pcall(vim.api.nvim_win_set_cursor, win,
+          { last, #lines[last] })
+      end
     elseif not state.focus_input then
       -- acompanha o fim da conversa sem roubar o cursor de quem digita
       local cur = vim.api.nvim_win_get_cursor(win)[1]
@@ -171,6 +283,207 @@ local function system_note(text)
   M.refresh()
 end
 
+-- Anexos (@ e botão) -----------------------------------------------------
+-- Anexar é leitura local explícita: nenhuma rede, nenhum login
+-- necessário para montar os chips. Enviar continua exigindo
+-- login/consentimento e mostra os anexos no resumo.
+
+local function default_confirm(summary)
+  -- padrão é NÃO anexar: segredo/workspace estranho só com sim
+  return vim.fn.confirm(summary, '&Anexar\n&Não anexar', 2) == 1
+end
+
+---@param path string relativo ao projeto ou absoluto dentro dele
+---@param opts table|nil { confirm_secret?, confirm_untrusted?, quiet? }
+---@return boolean ok, table|string|nil attachment_ou_erro
+function M.attach_path(path, opts)
+  opts = opts or {}
+  if ai().is_lite() then
+    if not opts.quiet then system_note('modo Lite não tem IA nem anexos') end
+    return false, 'modo Lite não tem IA nem anexos'
+  end
+  local att, err = attach_mod().read_attachment(project_root(), path, {
+    provider = ai().status().provider,
+    current = state.attachments,
+    confirm_secret = opts.confirm_secret or default_confirm,
+    confirm_untrusted = opts.confirm_untrusted or default_confirm,
+  })
+  if not att then
+    if not opts.quiet then system_note(tostring(err)) end
+    return false, err
+  end
+  state.attachments[#state.attachments + 1] = att
+  M.refresh()
+  return true, att
+end
+
+---@param index integer
+---@return boolean removeu
+function M.remove_attachment(index)
+  if not state.attachments[index] then return false end
+  table.remove(state.attachments, index)
+  M.refresh()
+  return true
+end
+
+function M.clear_attachments()
+  state.attachments = {}
+  state.picker = nil
+end
+
+local function picker_update(query)
+  local root = project_root()
+  local picker = state.picker
+  if not picker or picker.root ~= root then
+    local files, listed = attach_mod().candidates(root)
+    picker = { root = root, files = files, truncated = listed.truncated,
+      query = nil, items = {}, selected = 1 }
+    state.picker = picker
+  end
+  if picker.query ~= query then
+    picker.query = query
+    picker.items = attach_mod().rank(picker.files, query, 50)
+    picker.selected = 1
+  end
+  return picker
+end
+
+--- Token @query sob o cursor no campo de entrada, se houver.
+--- @ colado em palavra (email) não abre o seletor.
+---@return string|nil query, integer|nil linha_do_campo, integer|nil inicio
+local function current_token()
+  local buf = state.buf
+  if not buf or not vim.api.nvim_buf_is_valid(buf)
+      or vim.api.nvim_get_current_buf() ~= buf
+      or not state.input_start or not state.footer_start then
+    return nil
+  end
+  local cur = vim.api.nvim_win_get_cursor(0)
+  if cur[1] < state.input_start or cur[1] >= state.footer_start then
+    return nil
+  end
+  local line = vim.api.nvim_buf_get_lines(buf, cur[1] - 1, cur[1],
+    false)[1] or ''
+  local before = line:sub(1, cur[2])
+  local at = before:match('.*()@')
+  if not at then return nil end
+  local prev = at > 1 and before:sub(at - 1, at - 1) or ''
+  -- início do campo (após o prefixo › ) ou após espaço
+  local prefix = cur[1] == state.input_start and 5 or 3
+  if at ~= prefix and prev ~= ' ' and prev ~= '\t' then
+    return nil
+  end
+  local query = before:sub(at + 1)
+  if not query:match('^[%w%._%-%/]*$') then
+    return nil
+  end
+  return query, cur[1] - state.input_start + 1, at
+end
+
+local function on_input_changed()
+  if state.rendering then return end
+  capture_input()
+  local query = current_token()
+  if query ~= nil then
+    local before_query = state.picker and state.picker.query
+    picker_update(query)
+    if before_query ~= query then
+      M.refresh()
+    end
+  elseif state.picker then
+    state.picker = nil
+    M.refresh()
+  end
+end
+
+---@param delta integer
+function M.picker_select(delta)
+  if not state.picker or #state.picker.items == 0 then return end
+  local picker = state.picker
+  picker.selected = math.min(#picker.items,
+    math.max(1, picker.selected + delta))
+  M.refresh()
+end
+
+function M.picker_close()
+  if state.picker then
+    state.picker = nil
+    M.refresh()
+  end
+end
+
+--- Anexa o arquivo selecionado no @ e tira o token do campo:
+--- quem manda é o chip, visível e removível antes de enviar.
+---@param index integer|nil
+---@return boolean
+function M.picker_choose(index)
+  if not state.picker then return false end
+  local rel = state.picker.items[index or state.picker.selected]
+  if not rel then
+    notify('nenhum arquivo selecionado no @')
+    return false
+  end
+  capture_input()
+  local _, field_line, at = current_token()
+  state.picker = nil
+  local ok = M.attach_path(rel)
+  if field_line and at then
+    local prefix_len = field_line == 1 and 4 or 2
+    local text = state.input[field_line] or ''
+    local start = at - prefix_len
+    local rest = text:sub(start)
+    local token_len = #(rest:match('^@[%w%._%-%/]*') or '@')
+    state.input[field_line] = text:sub(1, start - 1)
+      .. text:sub(start + token_len)
+    state.skip_capture = true
+  end
+  state.focus_input = true
+  M.refresh()
+  local wins = vim.fn.win_findbuf(state.buf)
+  if wins[1] and vim.api.nvim_get_current_win() == wins[1] then
+    vim.cmd('startinsert!')
+  end
+  return ok
+end
+
+--- Abre o seletor @ (botão, tecla @ no painel): escreve o @ no
+--- campo e lista os arquivos do projeto.
+function M.open_picker()
+  if ai().is_lite() then
+    system_note('modo Lite não tem IA nem anexos')
+    return false
+  end
+  capture_input()
+  local last = state.input[#state.input] or ''
+  if last ~= '' and last:sub(-1) ~= ' ' then
+    last = last .. ' '
+  end
+  state.input[#state.input] = last .. '@'
+  state.skip_capture = true
+  state.focus_input = true
+  state.cursor_to_end = true
+  picker_update('')
+  M.focus_input()
+  return true
+end
+
+--- Anexar por caminho digitado (arquivo ou print dentro do
+--- projeto; fora do root é recusado com explicação).
+function M.attach_prompt()
+  if ai().is_lite() then
+    system_note('modo Lite não tem IA nem anexos')
+    return
+  end
+  local path = vim.fn.input(
+    'Caminho do arquivo/print dentro do projeto: ', '', 'file')
+  if not path or vim.trim(path) == '' then
+    M.focus_input()
+    return
+  end
+  M.attach_path(vim.trim(path))
+  M.focus_input()
+end
+
 function M.focus_input()
   local win = require('grandoj.ui.layout').open_bottom('ia')
   if win and vim.api.nvim_win_is_valid(win) and vim.o.lines >= 30 then
@@ -183,6 +496,7 @@ function M.focus_input()
     vim.api.nvim_set_current_win(win)
   end
   state.focus_input = true
+  state.cursor_to_end = true
   M.refresh()
   vim.cmd('startinsert!')
 end
@@ -262,9 +576,14 @@ function M.run(kind, opts)
       end)
     end,
   }
+  local attach_labels = {}
+  for _, att in ipairs(opts.attachments or {}) do
+    attach_labels[#attach_labels + 1] = attach_mod().chip_label(att)
+  end
   local call_opts = {
     buf = editor_buf, selection = opts.selection, cursor = opts.cursor,
     callbacks = callbacks, instruction = opts.instruction,
+    attachments = opts.attachments,
   }
   local handle, err
   if kind == 'explain' then
@@ -286,12 +605,14 @@ function M.run(kind, opts)
     handle, err = nil, 'ação de IA desconhecida: ' .. tostring(kind)
   end
   if not handle then
-    push('user', user_text, { context = context })
+    push('user', user_text,
+      { context = context, attachments = attach_labels })
     push('system', tostring(err))
     M.refresh()
     return false
   end
-  push('user', user_text, { context = context })
+  push('user', user_text,
+    { context = context, attachments = attach_labels })
   assistant = push('assistant', '', { streaming = true })
   state.busy = true
   M.refresh()
@@ -300,20 +621,32 @@ end
 
 --- Envia o campo de entrada como mensagem do chat.
 function M.send()
+  if state.picker then
+    return M.picker_choose()
+  end
   capture_input()
   local message = vim.trim(table.concat(state.input, '\n'))
-  if message == '' then
-    notify('escreva uma mensagem para enviar à IA')
+  if message == '' and #state.attachments == 0 then
+    notify('escreva uma mensagem ou anexe um arquivo com @')
     return false
   end
+  if message == '' then
+    message = 'Veja o(s) arquivo(s) anexado(s).'
+  end
   if M.needs_login() then
+    -- sem login nenhuma chamada; chips e texto ficam esperando
     M.login_prompt()
     return false
   end
+  local attachments = state.attachments
   state.input = { '' }
   state.skip_capture = true
   state.focus_input = true
-  local ok = M.run('chat', { message = message, context = state.context })
+  local ok = M.run('chat', { message = message,
+    context = state.context, attachments = attachments })
+  if ok then
+    state.attachments = {}
+  end
   if ok then
     -- volta o foco para digitar a próxima
     local wins = vim.fn.win_findbuf(state.buf)
@@ -345,6 +678,7 @@ function M.new_conversation()
   state.busy = false
   state.messages = {}
   state.history = {}
+  M.clear_attachments()
   ai().new_conversation()
   ai().discard_preview()
   M.refresh()
@@ -403,6 +737,7 @@ function M.login_prompt()
 end
 
 function M.logout()
+  M.clear_attachments()
   system_note(ai().logout() and 'logout feito; sessão apagada'
     or 'nenhuma sessão para sair')
 end
@@ -475,7 +810,22 @@ function M.click(pos)
     local s = text:find(label, 1, true)
     return s and col >= s and col < s + #label
   end
-  if hit('[Enviar]') then
+  local chip_hit = nil
+  for _, span in ipairs(state.chip_spans) do
+    if span.line == line and col >= span.s and col <= span.e then
+      chip_hit = span
+    end
+  end
+  if chip_hit then
+    M.remove_attachment(chip_hit.index)
+    M.focus_input()
+  elseif state.picker_lines[line] then
+    M.picker_choose(state.picker_lines[line])
+  elseif hit('[Anexar @]') then
+    M.open_picker()
+  elseif hit('[Anexar por caminho]') then
+    M.attach_prompt()
+  elseif hit('[Enviar]') then
     M.send()
   elseif hit('[Cancelar]') then
     ai().cancel()
@@ -500,8 +850,52 @@ function M.attach(buf)
     vim.keymap.set(modes, key, fn,
       vim.tbl_extend('force', opts, { desc = desc }))
   end
-  -- entrada do chat
-  map('i', '<CR>', M.send, 'GrandoJ IA: enviar mensagem')
+  -- @ digitado no campo abre o seletor fuzzy do projeto
+  local group = vim.api.nvim_create_augroup('grandoj_ai_attach',
+    { clear = true })
+  vim.api.nvim_create_autocmd({ 'TextChangedI', 'TextChanged' }, {
+    group = group, buffer = buf, callback = on_input_changed,
+  })
+  -- entrada do chat (Enter com seletor @ aberto anexa, não envia)
+  map('i', '<CR>', function()
+    if state.picker then M.picker_choose() else M.send() end
+  end, 'GrandoJ IA: enviar mensagem / anexar do @')
+  vim.keymap.set('i', '<Tab>', function()
+    if state.picker then
+      vim.schedule(M.picker_choose)
+      return ''
+    end
+    return '<Tab>'
+  end, vim.tbl_extend('force', opts,
+    { expr = true, desc = 'GrandoJ IA: anexar do @' }))
+  for _, key in ipairs({ '<Down>', '<C-n>' }) do
+    vim.keymap.set('i', key, function()
+      if state.picker then
+        vim.schedule(function() M.picker_select(1) end)
+        return ''
+      end
+      return key
+    end, vim.tbl_extend('force', opts,
+      { expr = true, desc = 'GrandoJ IA: próximo arquivo do @' }))
+  end
+  for _, key in ipairs({ '<Up>', '<C-p>' }) do
+    vim.keymap.set('i', key, function()
+      if state.picker then
+        vim.schedule(function() M.picker_select(-1) end)
+        return ''
+      end
+      return key
+    end, vim.tbl_extend('force', opts,
+      { expr = true, desc = 'GrandoJ IA: arquivo anterior do @' }))
+  end
+  vim.keymap.set('i', '<Esc>', function()
+    if state.picker then
+      vim.schedule(M.picker_close)
+      return ''
+    end
+    return '<Esc>'
+  end, vim.tbl_extend('force', opts,
+    { expr = true, desc = 'GrandoJ IA: fechar seletor @' }))
   map('i', '<S-CR>', '<CR>', 'GrandoJ IA: quebrar linha')
   map('i', '<C-j>', '<CR>', 'GrandoJ IA: quebrar linha')
   map({ 'n', 'i' }, '<C-t>', M.cycle_context,
@@ -518,6 +912,15 @@ function M.attach(buf)
   map('n', 'N', function()
     M.new_conversation() M.focus_input()
   end, 'GrandoJ IA: nova conversa')
+  map('n', '@', M.open_picker,
+    'GrandoJ IA: anexar arquivo do projeto (@)')
+  map('n', 'A', M.attach_prompt,
+    'GrandoJ IA: anexar arquivo/print por caminho')
+  map('n', 'X', function()
+    if not M.remove_attachment(#state.attachments) then
+      notify('nenhum anexo para remover')
+    end
+  end, 'GrandoJ IA: remover último anexo')
   map('n', 'e', function() M.run('explain') end,
     'GrandoJ IA: explicar seleção ou erro')
   map('n', 'E', function() M.run('explain_error') end,
@@ -547,11 +950,25 @@ function M.attach(buf)
 end
 
 function M.state()
+  local attachments = {}
+  for _, att in ipairs(state.attachments) do
+    attachments[#attachments + 1] = {
+      rel = att.rel, kind = att.kind, bytes = att.bytes,
+      size = att.size, truncated = att.truncated or false,
+      secret = att.secret or false,
+      label = attach_mod().chip_label(att),
+    }
+  end
   return {
     buf = state.buf, messages = state.messages,
     history = state.history, busy = state.busy,
     input = state.input, context = state.context,
     input_start = state.input_start,
+    attachments = attachments,
+    picker = state.picker and {
+      query = state.picker.query, items = state.picker.items,
+      selected = state.picker.selected,
+    } or nil,
     -- compatibilidade com quem lia as linhas do transcript
     lines = state.buf and vim.api.nvim_buf_is_valid(state.buf)
       and vim.api.nvim_buf_get_lines(state.buf, 0, -1, false) or {},
@@ -566,6 +983,8 @@ function M.teardown()
   state.input = { '' }
   state.context = 'none'
   state.focus_input = false
+  M.clear_attachments()
+  pcall(vim.api.nvim_del_augroup_by_name, 'grandoj_ai_attach')
 end
 
 return M
