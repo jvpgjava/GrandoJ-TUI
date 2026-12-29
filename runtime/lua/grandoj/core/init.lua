@@ -665,6 +665,23 @@ function M.setup(opts)
       end
     end,
   })
+  -- Ferramentas pesadas só carregam no primeiro uso: comando
+  -- preguiçoso que faz setup do módulo e redireciona a chamada.
+  local function lazy_command(name, module, desc)
+    vim.api.nvim_create_user_command(name, function(cmd)
+      require(module).setup(config)
+      vim.cmd(name .. (cmd.args ~= '' and (' ' .. cmd.args) or ''))
+    end, { nargs = '*', desc = desc })
+  end
+  lazy_command('GrandoJDB', 'grandoj.db', 'Banco de dados')
+  lazy_command('GrandoJHttp', 'grandoj.http_client', 'Cliente HTTP / API')
+  lazy_command('GrandoJDocker', 'grandoj.docker', 'Docker')
+  lazy_command('GrandoJGitHub', 'grandoj.github', 'GitHub PRs e issues')
+  lazy_command('GrandoJPreview', 'grandoj.preview', 'Preview de imagem e Mermaid')
+  lazy_command('GrandoJREPL', 'grandoj.repl', 'REPL interativo')
+  lazy_command('GrandoJCoverage', 'grandoj.coverage', 'Cobertura de testes')
+  -- Update é opt-in: setup leve sempre, checagem só se ligado
+  require('grandoj.update').setup(config)
   if config.mode ~= 'lite' then
     require('grandoj.plugins').load_all()
   end
@@ -689,6 +706,9 @@ function M.teardown()
   if package.loaded['grandoj.ai'] then
     require('grandoj.ai').teardown()
   end
+  if package.loaded['grandoj.update'] then
+    require('grandoj.update').teardown()
+  end
   require('grandoj.editing').teardown()
   require('grandoj.lsp').teardown()
   require('grandoj.perf').teardown()
@@ -697,7 +717,7 @@ function M.teardown()
   require('grandoj.ui').teardown()
   pcall(vim.api.nvim_del_augroup_by_name, 'grandoj_core')
   pcall(vim.api.nvim_del_augroup_by_name, 'grandoj_lazy')
-  for _, cmd in ipairs({ 'GrandoJHealth', 'GrandoJActions', 'GrandoJTrust', 'GrandoJLsp', 'GrandoJJava', 'GrandoJAngular', 'GrandoJKotlin', 'GrandoJLang', 'GrandoJGit', 'GrandoJDebug', 'GrandoJTests', 'GrandoJAI', 'GrandoJPlugins', 'GrandoJConfig', 'GrandoJPerf' }) do
+  for _, cmd in ipairs({ 'GrandoJHealth', 'GrandoJActions', 'GrandoJTrust', 'GrandoJLsp', 'GrandoJJava', 'GrandoJAngular', 'GrandoJKotlin', 'GrandoJLang', 'GrandoJGit', 'GrandoJDebug', 'GrandoJTests', 'GrandoJAI', 'GrandoJPlugins', 'GrandoJConfig', 'GrandoJPerf', 'GrandoJDB', 'GrandoJHttp', 'GrandoJDocker', 'GrandoJGitHub', 'GrandoJPreview', 'GrandoJREPL', 'GrandoJCoverage', 'GrandoJUpdate' }) do
     pcall(vim.api.nvim_del_user_command, cmd)
   end
   require('grandoj.core.actions').clear()
