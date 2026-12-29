@@ -160,6 +160,10 @@ local function spring_in_gradle(content)
   if content:match('spring%-boot%-starter') then
     return true, nil, 'dependência spring-boot-starter no Gradle'
   end
+  if content:match('libs%.plugins%.spring%.boot')
+      or content:match('alias%s*%(%s*libs%.plugins%.spring') then
+    return true, nil, 'plugin Spring Boot via version catalog'
+  end
   return false, nil, nil
 end
 
@@ -262,6 +266,8 @@ function M.detect(root)
       end
     end
     info.spring = { detected = detected, version = version, evidence = evidence }
+    info.groovy = content:match('id%s*%(?%s*[\'"]groovy[\'"]') ~= nil
+      or is_dir(root .. '/src/main/groovy')
     info.declared_java = declared_java_version('gradle', content)
   else
     -- sem build conhecido: ainda é Java se houver fontes no layout padrão
@@ -349,9 +355,19 @@ function M.tasks(root, opts)
     add({ id = 'maven:clean', name = 'Maven: clean', source = 'maven',
       kind = 'clean', destructive = true, cmd = { cmd, '-B', 'clean' } })
     if info.spring.detected then
+      local run_cmd = { cmd, '-B', 'spring-boot:run' }
+      local pom = read_file(root .. '/pom.xml') or ''
+      if pom:match('<packaging>%s*pom%s*</packaging>') and #info.modules > 0 then
+        for _, module in ipairs(info.modules) do
+          local sub = read_file(root .. '/' .. module .. '/pom.xml') or ''
+          if sub:match('spring%-boot') then
+            run_cmd = { cmd, '-B', '-pl', module, '-am', 'spring-boot:run' }
+            break
+          end
+        end
+      end
       add({ id = 'maven:run', name = 'Maven: spring-boot:run' .. profile_suffix,
-        source = 'maven', kind = 'run', env = run_env,
-        cmd = { cmd, '-B', 'spring-boot:run' } })
+        source = 'maven', kind = 'run', env = run_env, cmd = run_cmd })
     end
     for i, module in ipairs(info.modules) do
       if i > MAX_MODULE_TASKS then
@@ -365,8 +381,13 @@ function M.tasks(root, opts)
         cmd = { cmd, '-B', '-pl', module, 'test' } })
     end
   else
-    add({ id = 'gradle:compile', name = 'Gradle: compileJava', source = 'gradle',
-      kind = 'build', cmd = { cmd, 'compileJava', 'compileTestJava' } })
+    if info.groovy then
+      add({ id = 'gradle:compile', name = 'Gradle: compileGroovy', source = 'gradle',
+        kind = 'build', cmd = { cmd, 'compileGroovy', 'compileTestGroovy' } })
+    else
+      add({ id = 'gradle:compile', name = 'Gradle: compileJava', source = 'gradle',
+        kind = 'build', cmd = { cmd, 'compileJava', 'compileTestJava' } })
+    end
     add({ id = 'gradle:build', name = 'Gradle: build', source = 'gradle',
       kind = 'build', cmd = { cmd, 'build', '-x', 'test' } })
     add({ id = 'gradle:test', name = 'Gradle: test', source = 'gradle',
@@ -710,10 +731,21 @@ function M.test_filter_task(root, file, opts)
   end
   if info.build_tool == 'maven' then
     local filter = method and (class .. '#' .. method) or class
+    local module_args = {}
+    for _, module in ipairs(info.modules) do
+      if target:sub(1, #root + #module + 2) == root .. '/' .. module .. '/' then
+        module_args = { '-pl', module, '-am',
+          '-Dsurefire.failIfNoSpecifiedTests=false' }
+        break
+      end
+    end
+    local cmd = { info.command, '-B' }
+    vim.list_extend(cmd, module_args)
+    vim.list_extend(cmd, { 'test', '-Dtest=' .. filter })
     return {
       id = 'maven:test-file', name = 'Maven: -Dtest=' .. filter,
+      cmd = cmd,
       source = 'maven', root = root, kind = 'test',
-      cmd = { info.command, '-B', 'test', '-Dtest=' .. filter },
     }
   end
   local filter = method and (fqcn .. '.' .. method) or fqcn

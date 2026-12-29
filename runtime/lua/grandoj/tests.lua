@@ -17,10 +17,34 @@ local patterns = {
     method_line = '^func%s+(Test[%w_]+)%s*%(' },
   { glob = '**/*.spec.ts', lang = 'typescript',
     class = "describe%(%s*['\"]([^'\"]+)['\"]",
-    method_line = "^%s*it%(%s*['\"]([^'\"]+)['\"]" },
+    method_line = "^%s*[it][te][s]?[t]?%(%s*['\"]([^'\"]+)['\"]" },
   { glob = '**/*.test.ts', lang = 'typescript',
     class = "describe%(%s*['\"]([^'\"]+)['\"]",
-    method_line = "^%s*it%(%s*['\"]([^'\"]+)['\"]" },
+    method_line = "^%s*[it][te][s]?[t]?%(%s*['\"]([^'\"]+)['\"]" },
+  { glob = '**/*.test.tsx', lang = 'typescript',
+    class = "describe%(%s*['\"]([^'\"]+)['\"]",
+    method_line = "^%s*[it][te][s]?[t]?%(%s*['\"]([^'\"]+)['\"]" },
+  { glob = '**/*.spec.tsx', lang = 'typescript',
+    class = "describe%(%s*['\"]([^'\"]+)['\"]",
+    method_line = "^%s*[it][te][s]?[t]?%(%s*['\"]([^'\"]+)['\"]" },
+  { glob = '**/*.test.js', lang = 'typescript',
+    class = "describe%(%s*['\"]([^'\"]+)['\"]",
+    method_line = "^%s*[it][te][s]?[t]?%(%s*['\"]([^'\"]+)['\"]" },
+  { glob = '**/*.test.jsx', lang = 'typescript',
+    class = "describe%(%s*['\"]([^'\"]+)['\"]",
+    method_line = "^%s*[it][te][s]?[t]?%(%s*['\"]([^'\"]+)['\"]" },
+  { glob = '**/*.test.mjs', lang = 'typescript',
+    class = "describe%(%s*['\"]([^'\"]+)['\"]",
+    method_line = "^%s*[it][te][s]?[t]?%(%s*['\"]([^'\"]+)['\"]" },
+  { glob = '**/*_spec.rb', lang = 'ruby',
+    class = "describe%s+['\"]([^'\"]+)['\"]",
+    method_line = "^%s*it%s+['\"]([^'\"]+)['\"]" },
+  { glob = '**/*_test.exs', lang = 'elixir',
+    class = 'defmodule%s+([%w%.]+)',
+    method_line = '^%s*test%s+"([^"]+)"' },
+  { glob = '**/*_test.dart', lang = 'dart',
+    class = "group%(%s*['\"]([^'\"]+)['\"]",
+    method_line = "^%s*test%(%s*['\"]([^'\"]+)['\"]" },
   { glob = '**/*Test.kt', lang = 'kotlin',
     class = 'class%s+([%w_]+)', method_line = '^%s*fun%s+`?([%w_ ]+)`?%s*%(' },
 }
@@ -62,6 +86,8 @@ local function scan_file(root, file, spec)
     end
     if spec.method_line then
       local method = line:match(spec.method_line)
+        or (spec.lang == 'typescript'
+          and line:match("[it][te][s]?[t]?%(%s*['\"]([^'\"]+)['\"]"))
       local last = suite.cases[#suite.cases]
       if method and method ~= 'main' and not (last and last.line == lnum) then
         suite.cases[#suite.cases + 1] = {
@@ -157,13 +183,30 @@ function M.run_task(root, suite, case)
     cmd = { gradle, 'test', '--tests', '*' .. suite.name
       .. (name and ('.' .. name) or '') }
   elseif suite.lang == 'typescript' then
-    local pm = vim.uv.fs_stat(root .. '/pnpm-lock.yaml') and 'pnpm'
-      or vim.uv.fs_stat(root .. '/yarn.lock') and 'yarn' or 'npm'
-    cmd = { pm, 'test', '--', rel }
-    if name then
-      cmd[#cmd + 1] = '-t'
-      cmd[#cmd + 1] = name
+    if vim.uv.fs_stat(root .. '/deno.json') or vim.uv.fs_stat(root .. '/deno.jsonc') then
+      cmd = { 'deno', 'test', '--allow-all', rel }
+      if name then cmd[#cmd + 1] = '--filter'; cmd[#cmd + 1] = name end
+    elseif vim.uv.fs_stat(root .. '/bun.lock') or vim.uv.fs_stat(root .. '/bun.lockb') then
+      cmd = { 'bun', 'test', rel }
+      if name then cmd[#cmd + 1] = '-t'; cmd[#cmd + 1] = name end
+    else
+      local pm = vim.uv.fs_stat(root .. '/pnpm-lock.yaml') and 'pnpm'
+        or vim.uv.fs_stat(root .. '/yarn.lock') and 'yarn' or 'npm'
+      cmd = { pm, 'test', '--', rel }
+      if name then
+        cmd[#cmd + 1] = '-t'
+        cmd[#cmd + 1] = name
+      end
     end
+  elseif suite.lang == 'ruby' then
+    cmd = { 'bundle', 'exec', 'rspec', rel }
+    if name then cmd[#cmd + 1] = '-e'; cmd[#cmd + 1] = name end
+  elseif suite.lang == 'elixir' then
+    cmd = { 'mix', 'test', rel }
+  elseif suite.lang == 'dart' then
+    local tool = vim.uv.fs_stat(root .. '/pubspec.yaml') and 'flutter' or 'dart'
+    cmd = { tool, 'test', rel }
+    if name then cmd[#cmd + 1] = '--name'; cmd[#cmd + 1] = name end
   else
     return nil, 'sem filtro conhecido para ' .. tostring(suite.lang)
   end

@@ -64,6 +64,7 @@ M.known = {
   clangd = {
     cmd = { 'clangd' },
     filetypes = { 'c', 'cpp', 'objc', 'objcpp', 'cuda' },
+    requires_trust = true, -- lê compile_commands/.clangd do projeto
     install = 'instale o clangd e deixe-o no PATH',
   },
   csharp = {
@@ -144,6 +145,86 @@ M.known = {
     cmd = { 'groovy-language-server' },
     filetypes = { 'groovy' },
     install = 'instale o groovy-language-server e deixe-o no PATH (Jenkinsfile edita sem ele)',
+  },
+  vue = {
+    cmd = { 'vue-language-server', '--stdio' },
+    filetypes = { 'vue' }, requires_trust = true,
+    install = 'instale @vue/language-server (npm) e deixe vue-language-server no PATH',
+  },
+  svelte = {
+    cmd = { 'svelteserver', '--stdio' },
+    filetypes = { 'svelte' }, requires_trust = true,
+    install = 'instale svelte-language-server (npm) e deixe svelteserver no PATH',
+  },
+  astro = {
+    cmd = { 'astro-ls', '--stdio' },
+    filetypes = { 'astro' }, requires_trust = true,
+    install = 'instale @astrojs/language-server (npm) e deixe astro-ls no PATH',
+  },
+  deno = {
+    cmd = { 'deno', 'lsp' },
+    filetypes = { 'typescript', 'typescriptreact', 'javascript', 'javascriptreact' },
+    requires_trust = true, only_with = { 'deno.json', 'deno.jsonc' },
+    install = 'instale o Deno (traz deno lsp)',
+  },
+  dart = {
+    cmd = { 'dart', 'language-server', '--protocol=lsp' },
+    filetypes = { 'dart' }, requires_trust = true,
+    install = 'instale o Dart/Flutter SDK e deixe dart no PATH',
+  },
+  swift = {
+    cmd = { 'sourcekit-lsp' },
+    filetypes = { 'swift' }, requires_trust = true,
+    install = 'instale o toolchain Swift (sourcekit-lsp)',
+  },
+  elixir = {
+    cmd = { 'elixir-ls' },
+    filetypes = { 'elixir', 'eelixir', 'heex' }, requires_trust = true,
+    install = 'instale o ElixirLS e deixe elixir-ls no PATH',
+  },
+  erlang = {
+    cmd = { 'erlang_ls' },
+    filetypes = { 'erlang' }, requires_trust = true,
+    install = 'instale o erlang_ls e deixe-o no PATH',
+  },
+  haskell = {
+    cmd = { 'haskell-language-server-wrapper', '--lsp' },
+    filetypes = { 'haskell', 'lhaskell' }, requires_trust = true,
+    install = 'instale o Haskell Language Server via ghcup',
+  },
+  toml = {
+    cmd = { 'taplo', 'lsp', 'stdio' },
+    filetypes = { 'toml' },
+    install = 'instale o taplo e deixe-o no PATH',
+  },
+  sql = {
+    cmd = { 'sqls' },
+    filetypes = { 'sql' },
+    install = 'instale o sqls e deixe-o no PATH',
+  },
+  markdown = {
+    cmd = { 'marksman', 'server' },
+    filetypes = { 'markdown', 'mdx' },
+    install = 'instale o marksman e deixe-o no PATH',
+  },
+  powershell = {
+    cmd = { 'pwsh', '-NoLogo', '-NoProfile', '-Command',
+      'Import-Module PowerShellEditorServices; Start-EditorServices -Stdio' },
+    filetypes = { 'ps1' }, requires_trust = true,
+    install = 'instale o PowerShell + módulo PowerShellEditorServices',
+  },
+  cmake = {
+    cmd = { 'cmake-language-server' },
+    filetypes = { 'cmake' },
+    install = 'instale cmake-language-server (pip) e deixe-o no PATH',
+  },
+  eslint = {
+    cmd = { 'vscode-eslint-language-server', '--stdio' },
+    filetypes = { 'javascript', 'javascriptreact', 'typescript',
+      'typescriptreact', 'vue', 'svelte' },
+    requires_trust = true, only_with = { 'eslint.config.js',
+      'eslint.config.mjs', '.eslintrc.json', '.eslintrc.js' },
+    install = 'instale vscode-langservers-extracted (npm)',
   },
 }
 
@@ -278,11 +359,29 @@ function M.maybe_start(bufnr)
   local absent = nil
   local blocked = nil
   local first_client = nil
+  -- alternativas p/ mesmo filetype: só a primeira presente sobe
+  local alternatives = { pylsp = 'python', omnisharp = 'csharp' }
+  local started = {}
   for _, server_name in ipairs(names) do
     local spec = servers[server_name]
+    local gated = false
     if server_name == 'angular' and not spec.from_project
         and vim.fn.filereadable(root .. '/angular.json') ~= 1 then
-      -- Angular Language Service só em projeto Angular
+      gated = true -- Angular Language Service só em projeto Angular
+    end
+    if spec.only_with and not spec.from_project then
+      gated = true
+      for _, marker in ipairs(spec.only_with) do
+        if vim.fn.filereadable(root .. '/' .. marker) == 1 then
+          gated = false break
+        end
+      end
+    end
+    if alternatives[server_name] and started[alternatives[server_name]] then
+      gated = true -- alternativa já atendida pelo servidor preferido
+    end
+    if gated then
+      -- servidor fora do contexto deste projeto
     elseif vim.tbl_contains(spec.filetypes or {}, filetype) then
       if (spec.from_project or spec.requires_trust) and not trust.is_trusted(root) then
         -- bloqueado não impede outro servidor disponível para o
@@ -295,6 +394,14 @@ function M.maybe_start(bufnr)
         blocked = blocked or server_name
       else
         local binary = spec.cmd and spec.cmd[1]
+        -- binário local do projeto (node_modules/.bin) vale com
+        -- confiança: é o caminho normal de ngserver/tsserver
+        local local_bin = binary and not binary:find('/', 1, true)
+          and (root .. '/node_modules/.bin/' .. binary) or nil
+        if local_bin and vim.fn.executable(local_bin) == 1
+            and trust.is_trusted(root) then
+          binary = local_bin
+        end
         local resolved = binary and vim.fn.exepath(binary) or ''
         if resolved ~= '' and not trust.is_trusted(root)
             and require('grandoj.security').inside_root(root, resolved) then
@@ -312,7 +419,8 @@ function M.maybe_start(bufnr)
           absent = absent or { name = server_name, hint = hint }
         else
           local cmd, settings, init_options, cmd_env =
-            spec.cmd, spec.settings, spec.init_options, spec.cmd_env
+            vim.deepcopy(spec.cmd), spec.settings, spec.init_options, spec.cmd_env
+          if binary ~= spec.cmd[1] then cmd[1] = binary end
           if server_name == 'angular' and not spec.from_project
               and not spec.settings then
             local angular = require('grandoj.angular').server_config(root)
@@ -347,6 +455,7 @@ function M.maybe_start(bufnr)
             -- mais de um servidor pode atender o buffer (ex.:
             -- TypeScript + Angular); inicia todos os disponíveis
             first_client = first_client or client_id
+            started[server_name] = true
           end
         end
       end

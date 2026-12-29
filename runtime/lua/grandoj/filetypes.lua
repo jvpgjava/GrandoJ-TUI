@@ -58,6 +58,12 @@ M.by_extension = {
   ini = 'dosini',
   cfg = 'dosini',
   conf = 'dosini',
+  mdx = 'mdx',
+  postcss = 'css',
+  astro = 'astro',
+  ex = 'elixir', exs = 'elixir', heex = 'heex',
+  erl = 'erlang', hrl = 'erlang', hs = 'haskell', lhs = 'lhaskell',
+  dart = 'dart', swift = 'swift', vue = 'vue', svelte = 'svelte',
 }
 
 -- Comentário correto por filetype quando o upstream não define.
@@ -75,6 +81,12 @@ M.commentstrings = {
   graphql = '# %s',
   proto = '// %s',
   asciidoc = '// %s',
+  astro = '<!-- %s -->',
+  mdx = '{/* %s */}',
+  svelte = '<!-- %s -->',
+  vue = '<!-- %s -->',
+  lhaskell = '-- %s',
+  eelixir = '<!-- %s -->',
 }
 
 ---@param path string

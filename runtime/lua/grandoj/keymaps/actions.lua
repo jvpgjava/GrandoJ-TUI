@@ -298,10 +298,19 @@ function M.register_all()
       vim.diagnostic.open_float()
       return true
     end },
-    { 'grandoj.code.format', 'Formatar (LSP ou indentação nativa)', function()
+    { 'grandoj.code.format', 'Formatar (LSP, formatador externo ou indentação)', function()
       if lsp_client() then
         vim.lsp.buf.format()
         return 'lsp'
+      end
+      local ok = require('grandoj.langs').format()
+      if ok then return 'formatador externo' end
+      local ft = vim.bo.filetype
+      if ft == 'python' or ft:match('^yaml') or ft == 'make'
+          or ft == 'dotenv' or ft == 'properties' then
+        notify('sem LSP/formatador para ' .. ft
+          .. '; indentação automática não é segura aqui', vim.log.levels.WARN)
+        return nil
       end
       local pos = vim.api.nvim_win_get_cursor(0)
       vim.cmd('normal! gg=G')

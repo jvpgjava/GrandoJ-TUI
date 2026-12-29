@@ -35,13 +35,13 @@ end
 
 local function classify(name)
   local n = name:lower()
-  if n:match('test') or n:match('spec') or n:match('verify') or n:match('check') then
+  if n:match('test') or n:match('spec') or n:match('verify') or n:match('check') or n:match('lint') then
     return 'test'
   elseif n:match('clean') or n:match('down') then
     return 'clean'
   elseif n:match('build') or n:match('compile') or n:match('package') or n:match('install') then
     return 'build'
-  elseif n:match('run') or n:match('start') or n:match('dev') or n:match('serve') or n:match('up') then
+  elseif n:match('run') or n:match('start') or n:match('dev') or n:match('serve') or n:match('preview') or n:match('up') then
     return 'run'
   end
   return 'other'
@@ -84,7 +84,13 @@ local function discover_java(root, list)
   if not exists(root .. '/pom.xml') then
     local build = read_file(root .. '/build.gradle.kts')
       or read_file(root .. '/build.gradle') or ''
+    if build == '' then
+      for _, sub in ipairs(vim.fn.glob(root .. '/*/build.gradle*', false, true)) do
+        build = build .. (read_file(sub) or '')
+      end
+    end
     if build:find('kotlin', 1, true) and not build:find('spring', 1, true)
+        and not build:find('com.android', 1, true)
         and not build:match('plugins%s*{[^}]*%f[%w]java%f[%W]') then
       return
     end
@@ -94,7 +100,7 @@ local function discover_java(root, list)
   end
 end
 
-local function discover_node(root, list)
+local function discover_node(root, list, errors)
   -- Deno: tarefas declaradas em deno.json/deno.jsonc
   for _, name in ipairs({ 'deno.json', 'deno.jsonc' }) do
     local content = read_file(root .. '/' .. name)
@@ -105,7 +111,9 @@ local function discover_node(root, list)
         local names = vim.tbl_keys(data.tasks)
         table.sort(names)
         for _, task_name in ipairs(names) do
-          if type(data.tasks[task_name]) == 'string' then
+          local spec = data.tasks[task_name]
+          if type(spec) == 'string'
+              or (type(spec) == 'table' and type(spec.command) == 'string') then
             add(list, {
               id = 'deno:' .. task_name,
               name = 'Deno: ' .. task_name,
@@ -125,15 +133,26 @@ local function discover_node(root, list)
   end
   local ok, pkg = pcall(vim.json.decode, content)
   if not ok or type(pkg) ~= 'table' then
+    if errors then
+      errors[#errors + 1] = 'package.json inválido; scripts Node ignorados'
+    end
     return
   end
   local manager = 'npm'
-  if exists(root .. '/bun.lockb') or exists(root .. '/bun.lock') then
-    manager = 'bun'
-  elseif exists(root .. '/pnpm-lock.yaml') then
-    manager = 'pnpm'
-  elseif exists(root .. '/yarn.lock') then
-    manager = 'yarn'
+  if type(pkg.packageManager) == 'string' then
+    local declared = pkg.packageManager:match('^([%w%-]+)@')
+    if declared and ({ npm = true, pnpm = true, yarn = true, bun = true })[declared] then
+      manager = declared
+    end
+  end
+  if manager == 'npm' then
+    if exists(root .. '/bun.lockb') or exists(root .. '/bun.lock') then
+      manager = 'bun'
+    elseif exists(root .. '/pnpm-lock.yaml') then
+      manager = 'pnpm'
+    elseif exists(root .. '/yarn.lock') then
+      manager = 'yarn'
+    end
   end
   if type(pkg.main) == 'string' and pkg.main ~= ''
       and exists(root .. '/' .. pkg.main) then
@@ -191,18 +210,18 @@ end
 --- pytest como módulo, checado isolado (-I não lê o cwd do projeto)
 --- e uma vez por sessão: descoberta não vira custo repetido.
 ---@return boolean
-function M.pytest_available()
-  if state.pytest_available == nil then
-    if vim.fn.executable('pytest') == 1 then
-      state.pytest_available = true
-    elseif vim.fn.executable('python3') == 1 then
-      vim.fn.system({ 'python3', '-I', '-c', 'import pytest' })
-      state.pytest_available = vim.v.shell_error == 0
+function M.pytest_available(python)
+  python = python or 'python3'
+  state.pytest_cache = state.pytest_cache or {}
+  if state.pytest_cache[python] == nil then
+    if vim.fn.executable(python) == 1 or exists(python) then
+      vim.fn.system({ python, '-I', '-c', 'import pytest' })
+      state.pytest_cache[python] = vim.v.shell_error == 0
     else
-      state.pytest_available = false
+      state.pytest_cache[python] = false
     end
   end
-  return state.pytest_available
+  return state.pytest_cache[python]
 end
 
 local function discover_docker_jenkins(root, list)
@@ -368,27 +387,36 @@ function M.discover(opts)
   local root = root_of(opts)
   local list, errors = {}, {}
   discover_java(root, list)
-  discover_node(root, list)
+  discover_node(root, list, errors)
   discover_make(root, list)
   -- GJ11 lazy: módulo de linguagem só carrega com marcador dela
   if exists(root .. '/angular.json') then
     for _, task in ipairs(require('grandoj.angular').tasks(root)) do add(list, task) end
   end
+  local gradle_build = read_file(root .. '/build.gradle') or ''
   if exists(root .. '/build.gradle.kts') or exists(root .. '/settings.gradle.kts')
       or exists(root .. '/src/commonMain')
-      or exists(root .. '/src/jvmMain') then
+      or exists(root .. '/src/jvmMain')
+      or gradle_build:find('kotlin', 1, true) then
     for _, task in ipairs(require('grandoj.kotlin').tasks(root)) do add(list, task) end
   end
-  local lang_markers = { 'go.mod', 'Cargo.toml', 'pyproject.toml', 'setup.py',
-    'requirements.txt', 'manage.py', 'pytest.ini', 'tests',
+  local lang_markers = { 'go.mod', 'go.work', 'Cargo.toml', 'pyproject.toml',
+    'setup.py', 'requirements.txt', 'Pipfile', 'manage.py', 'pytest.ini',
     'main.py', 'app.py', '__main__.py',
     'CMakeLists.txt', 'meson.build', 'composer.json', 'artisan',
-    'Gemfile', 'bin/rails', 'build.sbt', 'public/index.php' }
+    'Gemfile', 'Gemfile.lock', 'bin/rails', 'build.sbt', 'build.sc',
+    'public/index.php', 'index.php', 'mix.exs', 'rebar.config',
+    'stack.yaml', 'cabal.project', 'pubspec.yaml', 'Package.swift' }
   local has_lang = false
   for _, marker in ipairs(lang_markers) do
     if exists(root .. '/' .. marker) then has_lang = true break end
   end
-  if not has_lang and (#vim.fn.glob(root .. '/*.sln', false, true) > 0
+  if not has_lang and (#vim.fn.glob(root .. '/tests/test_*.py', false, true) > 0
+      or #vim.fn.glob(root .. '/*.tf', false, true) > 0
+      or #vim.fn.glob(root .. '/*.cabal', false, true) > 0
+      or #vim.fn.glob(root .. '*/manage.py', false, true) > 0
+      or #vim.fn.glob(root .. '/*.sln', false, true) > 0
+      or #vim.fn.glob(root .. '/*.slnx', false, true) > 0
       or #vim.fn.glob(root .. '/*.csproj', false, true) > 0
       or #vim.fn.glob(root .. '*/*.csproj', false, true) > 0
       or #vim.fn.glob(root .. '*/*/*.csproj', false, true) > 0) then
@@ -398,7 +426,7 @@ function M.discover(opts)
     for _, task in ipairs(require('grandoj.langs').tasks(root)) do
       add(list, task)
       if task.id == 'python:pytest' and task.available
-          and not M.pytest_available() then
+          and not M.pytest_available(task.cmd[1]) then
         task.available = false
         task.missing = 'pytest (módulo)'
       end
@@ -412,6 +440,39 @@ function M.discover(opts)
     current.priority = 90
     list[#list + 1] = current
   end
+  -- dedupe: ng serve == npm start (angular), kotlin test == gradle test
+  local has_angular = exists(root .. '/angular.json')
+  local deduped, seen_cmd = {}, {}
+  for _, task in ipairs(list) do
+    local drop = false
+    if has_angular and task.source == 'node' then
+      local script = task.id:match('^node:(.+)$')
+      if script and ({ start = true, build = true, test = true,
+          lint = true, serve = true })[script] then
+        for _, other in ipairs(list) do
+          if other.source == 'angular' then drop = true break end
+        end
+      end
+    end
+    if task.cmd then
+      local key = table.concat(task.cmd, '\0')
+      local prev = seen_cmd[key]
+      if prev then
+        -- Kotlin/Angular nomeiam melhor que Gradle/Node genérico
+        if task.source == 'angular' and prev.source == 'node' then
+          for i, kept in ipairs(deduped) do
+            if kept == prev then deduped[i] = task break end
+          end
+          seen_cmd[key] = task
+        end
+        drop = true
+      else
+        seen_cmd[key] = task
+      end
+    end
+    if not drop then deduped[#deduped + 1] = task end
+  end
+  list = deduped
   local kind_order = { run = 1, build = 2, test = 3, clean = 4, other = 5 }
   table.sort(list, function(a, b)
     local ka, kb = kind_order[a.kind] or 5, kind_order[b.kind] or 5
@@ -510,15 +571,33 @@ end
 
 local error_patterns = {
   { '^%[ERROR%] (.-%.java):%[(%d+),(%d+)%]', 'maven' },
-  { '^(.-%.java):(%d+): error:', 'javac' },
   { '^(.-%.java):(%d+):(%d+): error:', 'javac' },
-  { '^(.-%.tsx?):(%d+),(%d+) %- error', 'tsc' },
+  { '^(.-%.java):(%d+): error:', 'javac' },
+  { '^(.-%.[tj]sx?)%((%d+),(%d+)%): error', 'tsc' },
+  { '^(.-%.[tj]sx?):(%d+),(%d+) %- error', 'tsc' },
+  { '^(.-%.cs)%((%d+),(%d+)%): error', 'msbuild' },
+  { '^(.-%.cs)%((%d+),(%d+)%): warning', 'msbuild' },
+  { '^(.-%.fs)%((%d+),(%d+)%): error', 'msbuild' },
+  { '^%s*File "(.-%.py)", line (%d+)', 'python' },
+  { '^FAILED (.-%.py)::', 'pytest' },
   { '^(.-%.go):(%d+):(%d+):', 'go' },
   { '^(.-%.go):(%d+):', 'go' },
   { '^%s*%-%->%s+(.-):(%d+):(%d+)', 'rust' },
+  { '^(.-%.php):(%d+):', 'php' },
+  { 'in (.-%.php) on line (%d+)', 'php' },
+  { '^(.-%.rb):(%d+):in', 'ruby' },
+  { '^(.-%.exs?):(%d+):', 'elixir' },
+  { '^(.-%.erl):(%d+):(%d+):', 'erlang' },
+  { '^(.-%.erl):(%d+):', 'erlang' },
+  { '^(.-%.lua):(%d+):', 'lua' },
+  { '^(.-%.sh): line (%d+):', 'shell' },
+  { '^(.-%.hs):(%d+):(%d+): error', 'ghc' },
+  { '^CMake Error at (.-):(%d+)', 'cmake' },
+  { '^(.-meson%.build):(%d+):(%d+): ERROR', 'meson' },
   { '^(.-%.py):(%d+):', 'pytest' },
   { '^(.-):(%d+):(%d+): fatal error:', 'gcc' },
   { '^(.-):(%d+):(%d+): error:', 'gcc' },
+  { '^(.-):(%d+):(%d+): warning:', 'gcc' },
 }
 
 ---@param lines string[]
@@ -529,6 +608,7 @@ function M.parse_errors(lines, root)
   for _, line in ipairs(lines) do
     for _, spec in ipairs(error_patterns) do
       local file, lnum, col = line:match(spec[1])
+      if file and not lnum then lnum = '1' end
       if file and lnum then
         if type(col) == 'string' and not col:match('^%d+$') then
           col = nil
@@ -538,6 +618,10 @@ function M.parse_errors(lines, root)
           path = root .. '/' .. path
         end
         path = vim.fs.normalize(path)
+        if not exists(path) and file:sub(1, 1) ~= '/' then
+          local alt = vim.fs.normalize(root .. '/build/' .. file)
+          if exists(alt) then path = alt end
+        end
         if exists(path) then
           local key = path .. ':' .. lnum .. ':' .. tostring(col)
           if not seen[key] then
@@ -575,6 +659,41 @@ function M.test_summary(lines)
     if jfailed then
       return ('Jest/Vitest: %s passaram, %s falharam'):format(jpassed, jfailed)
     end
+    local vfailed, vpassed = line:match('Tests%s+(%d+) failed%s*|%s*(%d+) passed')
+    if vfailed then
+      return ('Vitest: %s passaram, %s falharam'):format(vpassed, vfailed)
+    end
+    local vpassed2 = line:match('Tests%s+(%d+) passed%s*%(')
+    if vpassed2 then
+      return ('Vitest: %s passaram, 0 falharam'):format(vpassed2)
+    end
+    local rex, rfail = line:match('(%d+) examples?,%s*(%d+) failures?')
+    if rex then
+      return ('RSpec: %s exemplo(s), %s falha(s)'):format(rex, rfail)
+    end
+    local ptests, pass = line:match('OK %((%d+) tests?, (%d+) assertions?%)')
+    if ptests then
+      return ('PHPUnit: %s teste(s), %s asserções, 0 falhas'):format(ptests, pass)
+    end
+    local pf, pp = line:match('Tests: (%d+), Assertions: %d+, Failures: (%d+)')
+    if pf then
+      return ('PHPUnit: %s teste(s), %s falha(s)'):format(pf, pp)
+    end
+    local df, dp = line:match('Failed:%s*(%d+), Passed:%s*(%d+)')
+    if df then
+      return ('dotnet: %s passaram, %s falharam'):format(dp, df)
+    end
+    local exf, ext = line:match('(%d+) doctests?, (%d+) tests?, (%d+) failures?')
+    if exf then
+      return ('ExUnit: %s teste(s), %s falha(s)'):format(ext, exf)
+    end
+    local bunp, bunf = line:match('^%s*(%d+) pass$'), nil
+    if bunp then
+      for _, other in ipairs(lines) do
+        bunf = other:match('^%s*(%d+) fail$') or bunf
+      end
+      return ('bun test: %s passaram, %s falharam'):format(bunp, bunf or '0')
+    end
     local gtotal, gfailed = line:match('(%d+) tests completed,%s*(%d+) failed')
     if gtotal then
       return ('Gradle: %s teste(s), %s falha(s)'):format(gtotal, gfailed)
@@ -583,6 +702,14 @@ function M.test_summary(lines)
         or line:match('%d+ failed') and line:match('in [%d%.]+s') then
       return 'pytest: ' .. vim.trim(line:gsub('^=+', ''):gsub('=+$', ''))
     end
+  end
+  local npass, nfail = nil, nil
+  for _, line in ipairs(lines) do
+    npass = line:match('^# pass (%d+)') or npass
+    nfail = line:match('^# fail (%d+)') or nfail
+  end
+  if npass then
+    return ('node:test: %s passaram, %s falharam'):format(npass, nfail or '0')
   end
   local ok_count, fail_count = 0, 0
   for _, line in ipairs(lines) do
@@ -910,26 +1037,53 @@ function M.current_file_task(opts)
     return nil, 'arquivo fora do projeto'
   end
   local ext = file:match('%.([%w]+)$') or ''
+  local function js_runtime()
+    if exists(root .. '/deno.json') or exists(root .. '/deno.jsonc') then
+      return { 'deno', 'run', '--allow-all', file }
+    end
+    if exists(root .. '/bun.lock') or exists(root .. '/bun.lockb')
+        or exists(root .. '/bunfig.toml') then
+      return { 'bun', file }
+    end
+    return nil
+  end
   local runners = {
     py = function()
       return { exists(root .. '/.venv/bin/python')
         and (root .. '/.venv/bin/python') or 'python3', file }
     end,
-    js = function() return { 'node', file } end,
+    js = function() return js_runtime() or { 'node', file } end,
     mjs = function() return { 'node', file } end,
+    cjs = function() return { 'node', file } end,
+    ts = function() return js_runtime() end,
+    tsx = function() return js_runtime() end,
+    mts = function() return js_runtime() end,
     rb = function() return { 'ruby', file } end,
     php = function() return { 'php', file } end,
     sh = function() return { 'sh', file } end,
     bash = function() return { 'bash', file } end,
+    zsh = function() return { 'zsh', file } end,
+    fish = function() return { 'fish', file } end,
+    ps1 = function() return { 'pwsh', '-File', file } end,
     lua = function() return { 'lua', file } end,
+    go = function() return { 'go', 'run', file } end,
+    exs = function() return { 'elixir', file } end,
+    hs = function() return { 'runhaskell', file } end,
+    dart = function() return { 'dart', 'run', file } end,
+    swift = function() return { 'swift', file } end,
   }
   local make = runners[ext]
-  if not make then
+  local cmd = make and make() or nil
+  if not cmd then
+    if ext == 'ts' or ext == 'tsx' or ext == 'mts' then
+      return nil, 'TypeScript direto precisa de Bun ou Deno no projeto '
+        .. '(lockfile/marcador); senão rode o script do package.json'
+    end
     return nil, 'sem executor conhecido para .' .. ext
   end
   local task = { id = 'arquivo:executar',
     name = 'Executar arquivo atual: ' .. vim.fn.fnamemodify(file, ':t'),
-    source = 'arquivo', root = root, kind = 'run', cmd = make() }
+    source = 'arquivo', root = root, kind = 'run', cmd = cmd }
   return add({}, task)
 end
 
@@ -950,8 +1104,10 @@ function M.test_file_task(opts)
     return add({}, task)
   end
   if ext == 'py' then
+    local python = exists(root .. '/.venv/bin/python')
+      and (root .. '/.venv/bin/python') or 'python3'
     return make('python:pytest-file', 'pytest: ' .. vim.fn.fnamemodify(file, ':t'),
-      { 'python3', '-m', 'pytest', file })
+      { python, '-m', 'pytest', file })
   elseif ext == 'go' then
     local dir = vim.fn.fnamemodify(file, ':h')
     local rel = dir:sub(#root + 2)
@@ -972,11 +1128,54 @@ function M.test_file_task(opts)
     local gradle = exists(root .. '/gradlew') and (root .. '/gradlew') or 'gradle'
     return make('gradle:test-file', 'Gradle: --tests ' .. base,
       { gradle, 'test', '--tests', base })
-  elseif ext == 'ts' or ext == 'tsx' or ext == 'js' or ext == 'jsx' then
+  elseif ext == 'ts' or ext == 'tsx' or ext == 'js' or ext == 'jsx'
+      or ext == 'mjs' then
+    if exists(root .. '/deno.json') or exists(root .. '/deno.jsonc') then
+      return make('deno:test-file', 'Deno: test ' .. vim.fn.fnamemodify(file, ':t'),
+        { 'deno', 'test', '--allow-all', file })
+    end
+    if exists(root .. '/bun.lock') or exists(root .. '/bun.lockb') then
+      return make('bun:test-file', 'Bun: test ' .. vim.fn.fnamemodify(file, ':t'),
+        { 'bun', 'test', file })
+    end
     local manager = exists(root .. '/pnpm-lock.yaml') and 'pnpm'
       or exists(root .. '/yarn.lock') and 'yarn' or 'npm'
     return make('node:test-file', manager .. ': test ' .. vim.fn.fnamemodify(file, ':t'),
       { manager, 'test', '--', file })
+  elseif ext == 'dart' then
+    local tool = exists(root .. '/pubspec.yaml')
+      and (read_file(root .. '/pubspec.yaml') or ''):find('flutter', 1, true)
+      and 'flutter' or 'dart'
+    return make('dart:test-file', tool .. ': test ' .. vim.fn.fnamemodify(file, ':t'),
+      { tool, 'test', file })
+  elseif ext == 'swift' then
+    return make('swift:test-file', 'Swift: test --filter ' .. base,
+      { 'swift', 'test', '--filter', base })
+  elseif ext == 'scala' or ext == 'sc' then
+    if exists(root .. '/build.sc') then
+      return make('mill:test-file', 'Mill: test ' .. base,
+        { 'mill', '__.test', '--', base })
+    end
+    return make('sbt:test-file', 'sbt: testOnly *' .. base,
+      { 'sbt', 'testOnly *' .. base })
+  elseif ext == 'groovy' then
+    local gradle = exists(root .. '/gradlew') and (root .. '/gradlew') or 'gradle'
+    return make('gradle:test-file', 'Gradle: --tests ' .. base,
+      { gradle, 'test', '--tests', base })
+  elseif ext == 'rb' then
+    return make('ruby:test-file', 'RSpec: ' .. vim.fn.fnamemodify(file, ':t'),
+      { 'bundle', 'exec', 'rspec', file })
+  elseif ext == 'php' then
+    local phpunit = exists(root .. '/vendor/bin/phpunit')
+      and (root .. '/vendor/bin/phpunit') or 'phpunit'
+    return make('php:test-file', 'PHPUnit: ' .. vim.fn.fnamemodify(file, ':t'),
+      { phpunit, file })
+  elseif ext == 'exs' or ext == 'ex' then
+    return make('elixir:test-file', 'mix test ' .. vim.fn.fnamemodify(file, ':t'),
+      { 'mix', 'test', file })
+  elseif ext == 'cs' then
+    return make('dotnet:test-file', 'dotnet: test --filter ' .. base,
+      { 'dotnet', 'test', '--filter', base })
   elseif ext == 'rs' then
     return make('cargo:test-file', 'Cargo: test ' .. base, { 'cargo', 'test', base })
   end
@@ -1000,6 +1199,15 @@ local tool_hints = {
   cmake = 'instale o CMake',
   php = 'instale o PHP',
   ruby = 'instale o Ruby',
+  dotnet = 'instale o .NET SDK', composer = 'instale o Composer',
+  bundle = 'instale o Bundler (gem install bundler)',
+  sbt = 'instale o sbt', mill = 'instale o Mill',
+  mix = 'instale o Elixir (traz mix)', rebar3 = 'instale o rebar3',
+  cabal = 'instale via ghcup', stack = 'instale via ghcup',
+  dart = 'instale o Dart SDK', flutter = 'instale o Flutter SDK',
+  swift = 'instale o toolchain Swift',
+  terraform = 'instale o Terraform', pwsh = 'instale o PowerShell',
+  lua = 'instale o Lua',
 }
 
 ---@return string[]
@@ -1007,7 +1215,9 @@ function M.health_lines()
   local lines = { 'tarefas e ferramentas de build/teste:' }
   for _, tool in ipairs({ 'mvn', 'gradle', 'npm', 'pnpm', 'yarn', 'bun',
       'deno', 'make', 'cmake', 'meson', 'cargo', 'go', 'python3', 'php',
-      'ruby', 'docker' }) do
+      'ruby', 'docker', 'dotnet', 'composer', 'bundle', 'sbt', 'mill',
+      'mix', 'rebar3', 'cabal', 'stack', 'dart', 'flutter', 'swift',
+      'terraform', 'pwsh', 'lua' }) do
     if vim.fn.executable(tool) == 1 then
       lines[#lines + 1] = ('  %s: encontrada'):format(tool)
     else
