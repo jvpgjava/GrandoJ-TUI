@@ -31,7 +31,7 @@ describe('grandoj auditoria funcional', function()
     lua([[require('grandoj.core').setup({ splash = false, layout_restore = false })]])
   end)
 
-  it('debug: aliases react, csharp netcoredbg e linguagens sem adaptador declaradas', function()
+  it('debug: aliases react, csharp netcoredbg, php/ruby/scala com adaptador e shell declarado', function()
     local out = lua([[
       local dap = require('grandoj.dap')
       local root = vim.fn.tempname()
@@ -49,9 +49,9 @@ describe('grandoj auditoria funcional', function()
         cs_cmd = table.concat(dap.adapters.cs.command(), ' '),
         cs_type = cs and cs.type, cs_program = cs and cs.program,
         cs_err = cs_err, cs_none = cs_none, cs_none_err = cs_none_err,
-        php = dap.no_adapter.php, ruby = dap.no_adapter.ruby,
-        scala = dap.no_adapter.scala, sh = dap.no_adapter.sh,
-        health_php = health:find('sem adaptador de debug conhecido para PHP', 1, true) ~= nil,
+        php = dap.adapters.php.name, ruby = dap.adapters.ruby.name,
+        scala = dap.adapters.scala.name, sh = dap.no_adapter.sh,
+        health_php = health:find('php', 1, true) ~= nil,
         health_shell = health:find('shell:', 1, true) ~= nil,
       }
     ]])
@@ -62,9 +62,8 @@ describe('grandoj auditoria funcional', function()
     eq(true, out.cs_program:match('App%.dll$') ~= nil)
     eq(nil, out.cs_none)
     eq(true, out.cs_none_err:match('compile antes') ~= nil)
-    for _, msg in ipairs({ out.php, out.ruby, out.scala, out.sh }) do
-      eq(true, msg:match('sem adaptador de debug conhecido') ~= nil)
-    end
+    eq(true, out.php ~= nil and out.ruby ~= nil and out.scala ~= nil)
+    eq(true, out.sh:match('sem adaptador de debug conhecido') ~= nil)
     eq(true, out.health_php)
     eq(true, out.health_shell)
   end)
@@ -583,7 +582,7 @@ describe('grandoj auditoria funcional', function()
       if not readme:find(cmd, 1, true) then missing[#missing + 1] = cmd end
     end
     eq('', table.concat(missing, ','))
-    eq(true, readme:find('não têm adaptador de debug conhecido', 1, true) ~= nil)
+    eq(true, readme:find('shell não tem', 1, true) ~= nil)
     eq(nil, readme:find('testados instalando e removendo de verdade', 1, true))
   end)
 end)

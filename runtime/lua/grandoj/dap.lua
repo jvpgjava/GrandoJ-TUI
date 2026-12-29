@@ -169,6 +169,70 @@ local function debugpy_command(root)
   return nil
 end
 
+--- Adaptador PHP (xdebug/vscode-php-debug): DAP em stdio via
+--- php-debug-adapter no PATH ou phpDebug.js já instalado pelo
+--- usuário (mason/VS Code) rodado com node. Nunca baixa nada e
+--- nunca executa arquivo do projeto como adaptador.
+---@return string[]|nil comando do adaptador, se presente
+local function php_debug_command()
+  if vim.fn.executable('php-debug-adapter') == 1 then
+    return { 'php-debug-adapter' }
+  end
+  if vim.fn.executable('node') ~= 1 then
+    return nil
+  end
+  local home = vim.fn.expand('~')
+  local candidates = {
+    home .. '/.local/share/nvim/mason/packages/php-debug-adapter'
+      .. '/extension/out/phpDebug.js',
+  }
+  for _, pattern in ipairs({ '/.vscode/extensions/xdebug.php-debug-*/out/phpDebug.js',
+      '/.vscode-oss/extensions/xdebug.php-debug-*/out/phpDebug.js' }) do
+    local found = vim.fn.glob(home .. pattern, false, true)
+    table.sort(found)
+    if found[#found] then
+      candidates[#candidates + 1] = found[#found]
+    end
+  end
+  for _, candidate in ipairs(candidates) do
+    if exists(candidate) then
+      return { 'node', candidate }
+    end
+  end
+  return nil
+end
+
+-- Xdebug de verdade no php local: launch CLI sem a extensão só
+-- esperaria conexão que nunca vem; cacheado por sessão.
+local xdebug_cache = nil
+local function php_has_xdebug()
+  if xdebug_cache == nil then
+    local out = vim.fn.system({ 'php', '-m' })
+    xdebug_cache = vim.v.shell_error == 0
+      and out:lower():find('xdebug', 1, true) ~= nil
+  end
+  return xdebug_cache
+end
+
+--- mainClass Scala derivada do arquivo: @main, object extends App
+--- ou object com def main, com o package declarado. Sem main
+--- derivável, nil: o Metals descobre pelo caminho (runType).
+---@param file string
+---@return string|nil main_class
+local function scala_main_class(file)
+  local content = read_head(file)
+  local package = content:match('^%s*package%s+([%w%.]+)')
+    or content:match('\npackage%s+([%w%.]+)')
+  local main = content:match('@main%s+def%s+([%w_]+)')
+    or content:match('object%s+([%w_]+)%s+extends%s+App')
+    or content:match('object%s+([%w_]+)[^{]*{%s*def%s+main%s*%(')
+    or content:match('object%s+([%w_]+)%s*{[^}]-def%s+main%s*%(')
+  if not main then
+    return nil
+  end
+  return package and (package .. '.' .. main) or main
+end
+
 local js_adapter = {
   name = 'js-debug',
   command = function() return { 'js-debug-adapter' } end,
@@ -290,16 +354,87 @@ M.adapters.swift = {
   end,
 }
 
+M.adapters.php = {
+  name = 'php-debug (Xdebug)',
+  command = function() return php_debug_command() end,
+  present = function() return php_debug_command() ~= nil end,
+  install = 'instale o adaptador xdebug/vscode-php-debug e deixe '
+    .. 'php-debug-adapter no PATH (ou phpDebug.js via mason/VS Code '
+    .. 'com node), e a extensão Xdebug no php.ini '
+    .. '(xdebug.mode=debug, xdebug.client_port=9003); '
+    .. 'o GrandoJ não baixa adaptador',
+  launch = function(file, root)
+    if vim.fn.executable('php') ~= 1 then
+      return nil, 'php ausente no PATH: o launch PHP roda o arquivo '
+        .. 'com o php local; instale o PHP com Xdebug ou declare '
+        .. 'launch de escuta (type php, port 9003) em .grandoj/launch.json'
+    end
+    if not php_has_xdebug() then
+      return nil, 'Xdebug ausente no php local (php -m não lista): '
+        .. 'instale/habilite a extensão (xdebug.mode=debug) ou use '
+        .. 'launch de escuta em .grandoj/launch.json para PHP em '
+        .. 'container/servidor'
+    end
+    return { type = 'php', request = 'launch', program = file,
+      cwd = root, port = 9003, stopOnEntry = false,
+      runtimeExecutable = 'php' }
+  end,
+}
+-- rdbg (gem debug) fala DAP por socket Unix/TCP, não stdio: o
+-- adaptador é detectado e o launch derivado, mas a sessão só
+-- abre quando o cliente DAP ganhar transporte socket; fingir
+-- stdio travaria a sessão sem erro.
+M.adapters.ruby = {
+  name = 'rdbg (gem debug)',
+  command = function() return { 'rdbg', '--open' } end,
+  transport = 'socket',
+  transport_note = 'rdbg detectado, mas ele fala DAP por socket '
+    .. 'Unix/TCP e o cliente DAP do GrandoJ ainda é stdio: sessão '
+    .. 'Ruby não iniciada (sem fingir); rode/teste pelas tarefas '
+    .. 'ou depure no terminal com rdbg',
+  install = 'gem install debug (traz o rdbg) e deixe-o no PATH; '
+    .. 'o GrandoJ não baixa adaptador',
+  launch = function(file, root)
+    local config = { type = 'rdbg', request = 'launch', script = file,
+      cwd = root, args = {}, useBundler = exists(root .. '/Gemfile') }
+    if file:match('_spec%.rb$') and config.useBundler then
+      config.command = 'bundle exec rspec'
+    end
+    return config
+  end,
+}
+-- Metals expõe o DAP por TCP via comando LSP
+-- metals.debug-adapter-start, não como binário stdio: idem,
+-- detectado e derivado, sessão declarada até haver transporte TCP.
+M.adapters.scala = {
+  name = 'Metals DAP',
+  command = function() return { 'metals' } end,
+  transport = 'tcp',
+  transport_note = 'Metals detectado, mas o DAP dele é TCP via '
+    .. 'metals.debug-adapter-start (LSP) e o cliente DAP do '
+    .. 'GrandoJ ainda é stdio: sessão Scala não iniciada '
+    .. '(sem fingir); rode/teste pelas tarefas sbt',
+  install = 'instale o Metals (ex.: cs install metals) e deixe '
+    .. 'metals no PATH; o GrandoJ não baixa adaptador',
+  launch = function(file, root)
+    local main_class = scala_main_class(file)
+    local config = { type = 'scala', request = 'launch', cwd = root,
+      path = file, args = {} }
+    if main_class then
+      config.mainClass = main_class
+      config.metals = { mainClass = main_class }
+    else
+      local run_type = file:find('/src/test/', 1, true)
+        and 'testFile' or 'run'
+      config.metals = { runType = run_type }
+    end
+    return config
+  end,
+}
+
 --- Linguagens sem adaptador de debug conhecido: declarado no
 --- diagnóstico e no erro, nunca fingido.
 M.no_adapter = {
-  php = 'sem adaptador de debug conhecido para PHP (Xdebug não é '
-    .. 'integrado); rode/teste pelas tarefas e depure pelo launch.json '
-    .. 'com adaptador seu, se tiver',
-  ruby = 'sem adaptador de debug conhecido para Ruby; rode/teste '
-    .. 'pelas tarefas (RSpec/Rake/Rails)',
-  scala = 'sem adaptador de debug conhecido para Scala; rode/teste '
-    .. 'pelas tarefas sbt',
   sh = 'sem adaptador de debug conhecido para shell; execute o '
     .. 'arquivo como tarefa e use set -x no script',
   bash = 'sem adaptador de debug conhecido para shell; execute o '
@@ -594,7 +729,8 @@ local function validate_config(root, cfg)
       or (cfg.request ~= 'launch' and cfg.request ~= 'attach') then
     return 'configuração de launch inválida (type/request)'
   end
-  for _, field in ipairs({ 'name', 'program', 'cwd', 'host', 'mainClass' }) do
+  for _, field in ipairs({ 'name', 'program', 'cwd', 'host', 'mainClass',
+      'script', 'command' }) do
     if cfg[field] ~= nil and type(cfg[field]) ~= 'string' then
       return 'campo ' .. field .. ' deve ser texto na configuração de launch'
     end
@@ -714,6 +850,7 @@ local config_type_adapter = {
   lldb = 'cpp', codelldb = 'cpp', cppdbg = 'cpp',
   coreclr = 'cs', netcoredbg = 'cs',
   java = 'java', kotlin = 'kotlin',
+  php = 'php', rdbg = 'ruby', ruby = 'ruby', scala = 'scala',
 }
 
 --- Inicia sessão. opts: { file, root, config, adapter_cmd (teste) }
@@ -739,6 +876,11 @@ function M.start(opts)
     end
     if not present then
       return false, ('adaptador %s ausente: %s'):format(adapter.name, adapter.install)
+    end
+    if adapter.transport and adapter.transport ~= 'stdio' then
+      return false, adapter.transport_note
+        or ('adaptador %s usa transporte %s, ainda sem suporte')
+          :format(adapter.name, adapter.transport)
     end
     cmd = adapter.command(root)
     if not config then
@@ -1005,11 +1147,14 @@ function M.health_lines(root)
     if not seen[adapter.name] then
       seen[adapter.name] = true
       local _, present = M.adapter_for(filetype, root)
+      local note = present and adapter.transport_note
+        and ('presente — ' .. adapter.transport_note) or nil
       lines[#lines + 1] = ('  %s (%s): %s'):format(adapter.name, filetype,
-        present and 'presente' or ('ausente — ' .. adapter.install))
+        note or (present and 'presente'
+          or ('ausente — ' .. adapter.install)))
     end
   end
-  for _, filetype in ipairs({ 'php', 'ruby', 'scala', 'sh' }) do
+  for _, filetype in ipairs({ 'sh' }) do
     lines[#lines + 1] = ('  %s: %s'):format(
       filetype == 'sh' and 'shell' or filetype, M.no_adapter[filetype])
   end
