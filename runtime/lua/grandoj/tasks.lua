@@ -1,16 +1,147 @@
 --- Tarefas do GrandoJ: descoberta por tipo de projeto, execução com
 --- argumentos em lista (nunca shell concatenado de dado do projeto),
 --- confiança de workspace, cancelamento e erros navegáveis.
+--- Várias tarefas rodam ao mesmo tempo (servidor + testes + build),
+--- cada execução com saída, status e erros próprios, até um limite
+--- simultâneo configurável (tasks_max_parallel; padrão 4, Lite 2):
+--- PC fraco não vira forno por clique repetido.
 --- Nada executa ao abrir o projeto: só por ação explícita.
 local M = {}
 
 local MAX_OUTPUT = 5000
+local MAX_RUNS_KEPT = 20 -- execuções encerradas guardadas p/ painel
+local DEFAULT_MAX_PARALLEL = 4
+local LITE_MAX_PARALLEL = 2
+local HARD_MAX_PARALLEL = 16
 
 local state = {
   config = nil,
-  last = nil, -- última execução (rodando ou encerrada)
+  last = nil, -- última execução iniciada (rodando ou encerrada)
+  runs = {}, -- todas as execuções recentes, em ordem de início
+  seq = 0,
+  max_parallel_override = nil,
+  listeners = {}, -- fun(run) a cada início/saída/fim
   history = {}, -- ids recentes por root, em memória
 }
+
+local function current_config()
+  return state.config or require('grandoj.core').state().config or {}
+end
+
+--- Limite de tarefas simultâneas: override em tempo de execução,
+--- senão config.tasks_max_parallel (1..16), senão padrão do modo.
+---@return integer
+function M.max_parallel()
+  if state.max_parallel_override then
+    return state.max_parallel_override
+  end
+  local config = current_config()
+  local value = config.tasks_max_parallel
+  if type(value) == 'number' and value == value
+      and value % 1 == 0 and value >= 1 and value <= HARD_MAX_PARALLEL then
+    return value
+  end
+  return config.mode == 'lite' and LITE_MAX_PARALLEL or DEFAULT_MAX_PARALLEL
+end
+
+--- Ajusta o limite nesta sessão (nil volta ao da configuração).
+---@param value integer|nil
+---@return integer|nil effective, string|nil err
+function M.set_max_parallel(value)
+  if value == nil then
+    state.max_parallel_override = nil
+    return M.max_parallel(), nil
+  end
+  if type(value) ~= 'number' or value ~= value or value % 1 ~= 0
+      or value < 1 or value > HARD_MAX_PARALLEL then
+    return nil, ('limite simultâneo deve ser inteiro entre 1 e %d')
+      :format(HARD_MAX_PARALLEL)
+  end
+  state.max_parallel_override = value
+  return value, nil
+end
+
+---@return table[] execuções recentes, em ordem de início
+function M.runs()
+  return vim.list_slice(state.runs)
+end
+
+---@return table[] só as que estão rodando agora
+function M.running()
+  local out = {}
+  for _, run in ipairs(state.runs) do
+    if run.status == 'running' then
+      out[#out + 1] = run
+    end
+  end
+  return out
+end
+
+---@return integer
+function M.running_count()
+  local count = 0
+  for _, run in ipairs(state.runs) do
+    if run.status == 'running' then
+      count = count + 1
+    end
+  end
+  return count
+end
+
+---@param id integer
+---@return table|nil run
+function M.get_run(id)
+  for _, run in ipairs(state.runs) do
+    if run.id == id then
+      return run
+    end
+  end
+  return nil
+end
+
+--- Observa início/saída/fim de qualquer execução (painel ao vivo
+--- mesmo quando a tarefa nasceu fora dele). Retorna o cancelamento
+--- da observação.
+---@param fn fun(run: table)
+---@return fun() unsubscribe
+function M.on_change(fn)
+  state.listeners[#state.listeners + 1] = fn
+  return function()
+    for i, listener in ipairs(state.listeners) do
+      if listener == fn then
+        table.remove(state.listeners, i)
+        break
+      end
+    end
+  end
+end
+
+local function notify_change(run)
+  for _, fn in ipairs(vim.list_slice(state.listeners)) do
+    pcall(fn, run)
+  end
+  if run.on_update then
+    pcall(run.on_update, run)
+  end
+end
+
+local function prune_runs()
+  local finished = 0
+  for _, run in ipairs(state.runs) do
+    if run.status ~= 'running' then
+      finished = finished + 1
+    end
+  end
+  local i = 1
+  while finished > MAX_RUNS_KEPT and i <= #state.runs do
+    if state.runs[i].status ~= 'running' then
+      table.remove(state.runs, i)
+      finished = finished - 1
+    else
+      i = i + 1
+    end
+  end
+end
 
 local function root_of(opts)
   if opts and opts.root then
@@ -797,26 +928,25 @@ local function append_output(run, data)
     table.remove(run.lines, 1)
     run.truncated = (run.truncated or 0) + 1
   end
-  if run.on_update then
-    run.on_update(run)
-  end
+  notify_change(run)
 end
 
----@return table|nil última execução
+---@return table|nil última execução iniciada
 function M.last_run()
   return state.last
 end
 
----@return boolean
+---@return boolean alguma tarefa rodando agora
 function M.is_running()
-  return state.last ~= nil and state.last.status == 'running'
+  return M.running_count() > 0
 end
 
---- Executa uma tarefa. Workspace não confiável não executa tarefa do
+--- Executa uma tarefa, em paralelo com as que já rodam até o
+--- limite simultâneo. Workspace não confiável não executa tarefa do
 --- projeto: sem confirmação explícita (opts.confirm ou prompt de
 --- confiança), nada roda. Tarefa destrutiva pede confirmação própria.
 ---@param task table
----@param opts table|nil { confirm?: fun(msg): boolean, on_update?: fun(run), on_exit?: fun(run) }
+---@param opts table|nil { confirm?: fun(msg): boolean, on_update?: fun(run), on_exit?: fun(run), confirmed_destructive?: boolean }
 ---@return table|nil run, string|nil err
 function M.run(task, opts)
   opts = opts or {}
@@ -831,8 +961,11 @@ function M.run(task, opts)
     notify(msg, vim.log.levels.WARN)
     return nil, msg
   end
-  if M.is_running() then
-    local msg = 'já existe uma tarefa rodando: cancele antes de iniciar outra'
+  local limit = M.max_parallel()
+  if M.running_count() >= limit then
+    local msg = ('limite de %d tarefa(s) simultânea(s) atingido: '
+      .. 'cancele uma no painel (c sobre ela) ou ajuste tasks_max_parallel')
+      :format(limit)
     notify(msg, vim.log.levels.WARN)
     return nil, msg
   end
@@ -848,7 +981,7 @@ function M.run(task, opts)
       if allowed then
         trust.allow(task.root)
       end
-    elseif (state.config or require('grandoj.core').state().config).trust_prompt then
+    elseif current_config().trust_prompt then
       local ok = trust.confirm_and_run(task.root, function()
         return true
       end, ('a tarefa "%s"'):format(task.name))
@@ -903,7 +1036,9 @@ function M.run(task, opts)
     env[key] = substituted
   end
 
+  state.seq = state.seq + 1
   local run = {
+    id = state.seq,
     task = task,
     cmd = cmd,
     status = 'running',
@@ -914,10 +1049,12 @@ function M.run(task, opts)
     on_update = opts.on_update,
   }
   state.last = run
+  state.runs[#state.runs + 1] = run
+  prune_runs()
   save_run_config(task.root, task.id)
 
   local timeout = task.timeout_ms
-    or (state.config or require('grandoj.core').state().config).tasks_timeout_ms
+    or current_config().tasks_timeout_ms
     or 0
   local timer = nil
   local function finish(code)
@@ -949,9 +1086,8 @@ function M.run(task, opts)
     notify(('Tarefa %s %s (código %s)%s'):format(task.name, label, tostring(code),
       run.summary and (' — ' .. run.summary) or ''),
       run.status == 'success' and vim.log.levels.INFO or vim.log.levels.WARN)
-    if run.on_update then
-      run.on_update(run)
-    end
+    prune_runs()
+    notify_change(run)
     if opts.on_exit then
       opts.on_exit(run)
     end
@@ -979,6 +1115,7 @@ function M.run(task, opts)
     run.exit_code = -1
     local msg = 'não foi possível iniciar: ' .. table.concat(cmd, ' ')
     notify(msg, vim.log.levels.ERROR)
+    notify_change(run)
     return run, msg
   end
   run.job_id = job
@@ -991,15 +1128,32 @@ function M.run(task, opts)
       end
     end))
   end
-  if run.on_update then
-    run.on_update(run)
-  end
+  notify_change(run)
   return run, nil
 end
 
+---@param run_or_id table|integer|nil execução (nil: a mais recente rodando)
+---@return table|nil run
+local function resolve_run(run_or_id)
+  if type(run_or_id) == 'table' then
+    return run_or_id
+  end
+  if type(run_or_id) == 'number' then
+    return M.get_run(run_or_id)
+  end
+  for i = #state.runs, 1, -1 do
+    if state.runs[i].status == 'running' then
+      return state.runs[i]
+    end
+  end
+  return nil
+end
+
+--- Cancela uma execução só; as outras simultâneas seguem rodando.
+---@param run_or_id table|integer|nil nil cancela a mais recente rodando
 ---@return boolean
-function M.cancel()
-  local run = state.last
+function M.cancel(run_or_id)
+  local run = resolve_run(run_or_id)
   if not run or run.status ~= 'running' or not run.job_id then
     return false
   end
@@ -1007,6 +1161,32 @@ function M.cancel()
   -- jobstop encerra o grupo de processos do job no Unix
   vim.fn.jobstop(run.job_id)
   return true
+end
+
+---@return integer quantas foram canceladas
+function M.cancel_all()
+  local count = 0
+  for _, run in ipairs(M.running()) do
+    if M.cancel(run) then
+      count = count + 1
+    end
+  end
+  return count
+end
+
+--- Repete uma execução (a tarefa dela, como nova execução em
+--- paralelo com o que estiver rodando). Sem argumento, a última.
+---@param run_or_id table|integer|nil
+---@param opts table|nil mesmas opções de M.run
+---@return table|nil run, string|nil err
+function M.repeat_run(run_or_id, opts)
+  local run = type(run_or_id) == 'table' and run_or_id
+    or type(run_or_id) == 'number' and M.get_run(run_or_id)
+    or state.last
+  if not run then
+    return nil, 'nenhuma tarefa executada ainda'
+  end
+  return M.run(run.task, opts)
 end
 
 --- Tarefa principal: configuração salva, senão run > build > test.
@@ -1273,6 +1453,11 @@ function M.health_lines()
       lines[#lines + 1] = '  - ' .. err
     end
   end
+  lines[#lines + 1] = ('  simultâneas: %d rodando de no máximo %d '
+    .. '(tasks_max_parallel)'):format(M.running_count(), M.max_parallel())
+  for _, run in ipairs(M.running()) do
+    lines[#lines + 1] = ('  - rodando #%d: %s'):format(run.id, run.task.name)
+  end
   if state.last then
     lines[#lines + 1] = ('  última tarefa: %s (%s)'):format(
       state.last.task.name, state.last.status)
@@ -1286,8 +1471,11 @@ function M.setup(config)
 end
 
 function M.teardown()
-  M.cancel()
+  M.cancel_all()
   state.last = nil
+  state.runs = {}
+  state.listeners = {}
+  state.max_parallel_override = nil
 end
 
 return M
