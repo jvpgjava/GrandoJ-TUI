@@ -99,7 +99,7 @@ function M.is_secret_path(path)
   end
   for _, word in ipairs({ 'secret', 'credential', 'private_key',
       'private-key', 'api_key', 'api-key', 'apikey', 'access_token',
-      'access-token' }) do
+      'access-token', 'token', 'password', 'passwd' }) do
     if name:find(word, 1, true) then
       return true
     end
@@ -386,24 +386,75 @@ local function truncate_text(content, limit)
 end
 
 local function looks_secret(content)
-  return content:find('PRIVATE KEY-----', 1, true) ~= nil
-    or content:match('AKIA[%u%d][%u%d][%u%d][%u%d][%u%d][%u%d]'
-      .. '[%u%d][%u%d][%u%d][%u%d][%u%d][%u%d][%u%d][%u%d]'
-      .. '[%u%d][%u%d]') ~= nil
+  if content:find('PRIVATE KEY-----', 1, true)
+      or content:match('AKIA[%u%d][%u%d][%u%d][%u%d][%u%d][%u%d]')
+      or content:match('ghp_[%w]+') or content:match('sk%-[%w%-]+') then
+    return true
+  end
+  for line in content:gmatch('[^\n]+') do
+    local key = line:match('^%s*"?([%w_.-]+)"?%s*[:=]')
+    if key then
+      local k = key:lower()
+      for _, word in ipairs({ 'password', 'passwd', 'secret',
+          'api_key', 'apikey', 'access_token', 'auth_token',
+          'private_key', 'client_secret' }) do
+        if k:find(word, 1, true) then
+          local value = line:match('[:=]%s*(.+)$') or ''
+          value = vim.trim(value)
+          if #value >= 4 and not value:match('^%*+$')
+              and value ~= 'null' and value ~= 'true'
+              and value ~= 'false' then
+            return true
+          end
+        end
+      end
+    end
+  end
+  return false
 end
 
---- Lê um anexo de qualquer lugar, com limites e confirmações.
---- Fora do projeto, segredo/.git e workspace não confiável só
---- passam com callback de confirmação retornando true; sem
---- callback, bloqueia declarando o motivo e o caminho resolvido.
----@param root string
----@param path string relativo, absoluto, ~/… (espaços ok)
----@param opts table|nil { provider, current: table[],
----  confirm_outside?: fun(summary: string): boolean,
----  confirm_secret?: fun(summary: string): boolean,
----  confirm_untrusted?: fun(summary: string): boolean,
----  extract_opts?: table repassado a ai_extract (testes) }
----@return table|nil attachment, string|nil err, string|nil err_kind
+--- Remove metadados de imagem (PNG tEXt/iTXt/zTXt/eXIf/tIME,
+--- JPEG APP1/APP13/COM) sem reencodar pixels.
+local function strip_image_metadata(mime, data)
+  if mime == 'image/png' and data:sub(1, 8) == '\137PNG\r\n\26\n' then
+    local out, pos = { data:sub(1, 8) }, 9
+    while pos + 8 <= #data do
+      local len = 0
+      for i = 0, 3 do len = len * 256 + data:byte(pos + i) end
+      local ctype = data:sub(pos + 4, pos + 7)
+      local chunk = data:sub(pos, pos + 11 + len)
+      if #chunk < 12 + len then break end
+      if not ({ tEXt = true, iTXt = true, zTXt = true,
+          eXIf = true, tIME = true })[ctype] then
+        out[#out + 1] = chunk
+      end
+      pos = pos + 12 + len
+      if ctype == 'IEND' then break end
+    end
+    return table.concat(out)
+  end
+  if mime == 'image/jpeg' and data:sub(1, 2) == '\255\216' then
+    local out, pos = { '\255\216' }, 3
+    while pos + 3 <= #data do
+      if data:byte(pos) ~= 0xFF then break end
+      local marker = data:byte(pos + 1)
+      if marker == 0xDA then -- SOS: resto é imagem
+        out[#out + 1] = data:sub(pos)
+        return table.concat(out)
+      end
+      local len = data:byte(pos + 2) * 256 + data:byte(pos + 3)
+      if len < 2 or pos + 1 + len > #data then break end
+      if marker ~= 0xE1 and marker ~= 0xED and marker ~= 0xFE then
+        out[#out + 1] = data:sub(pos, pos + 1 + len)
+      end
+      pos = pos + 2 + len
+    end
+    return data
+  end
+  return data
+end
+M.strip_image_metadata = strip_image_metadata
+
 function M.read_attachment(root, path, opts)
   opts = opts or {}
   local limits = M.limits(opts.provider)
@@ -529,6 +580,7 @@ function M.read_attachment(root, path, opts)
       return nil, 'não foi possível ler a imagem inteira: ' .. rel,
         'invalid'
     end
+    data = strip_image_metadata(mime, data)
     local width, height = M.image_dimensions(mime, data)
     return vim.tbl_extend('force', base, {
       kind = 'image', mime = mime, bytes = #data, data = data,
@@ -716,6 +768,7 @@ function M.read_clipboard_image(opts)
       .. 'backend aceita png, jpeg, webp e gif'):format(mime),
       'image_unsupported'
   end
+  data = strip_image_metadata(mime, data)
   local ext = ({ ['image/png'] = 'png', ['image/jpeg'] = 'jpg',
     ['image/webp'] = 'webp', ['image/gif'] = 'gif',
     ['image/bmp'] = 'bmp' })[mime] or 'png'

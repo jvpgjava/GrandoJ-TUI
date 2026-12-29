@@ -147,6 +147,54 @@ function M.detect(root)
   end
   if exists(root .. '/Package.swift') then info.swift = {} end
   if first_glob(root, '*.tf') then info.terraform = {} end
+  if exists(root .. '/build.zig') or exists(root .. '/build.zig.zon') then
+    info.zig = {}
+  end
+  if first_glob(root, '*.nimble') then info.nim = {} end
+  if exists(root .. '/shard.yml') then info.crystal = {} end
+  if exists(root .. '/Project.toml') then info.julia = {} end
+  if exists(root .. '/DESCRIPTION') or first_glob(root, '*.Rproj') then
+    info.r = {}
+  end
+  if exists(root .. '/cpanfile') or exists(root .. '/Makefile.PL') then
+    info.perl = { makefile_pl = exists(root .. '/Makefile.PL') }
+  end
+  if exists(root .. '/dune-project') then info.ocaml = {} end
+  if first_glob(root, '*.fsproj') or first_glob(root, '*/*.fsproj') then
+    info.fsharp = {}
+  end
+  if exists(root .. '/foundry.toml') then
+    info.solidity = { foundry = true }
+  elseif first_glob(root, 'hardhat.config.*') then
+    info.solidity = { hardhat = true }
+  end
+  if exists(root .. '/schema.prisma')
+      or exists(root .. '/prisma/schema.prisma') then
+    info.prisma = { schema = exists(root .. '/prisma/schema.prisma')
+      and 'prisma/schema.prisma' or 'schema.prisma' }
+  end
+  if exists(root .. '/buf.yaml') or exists(root .. '/buf.yml') then
+    info.proto = {}
+  end
+  if exists(root .. '/Chart.yaml') then info.helm = {} end
+  if exists(root .. '/kustomization.yaml')
+      or exists(root .. '/kustomization.yml') then
+    info.kubernetes = {}
+  end
+  if exists(root .. '/ansible.cfg') or exists(root .. '/playbook.yml')
+      or exists(root .. '/playbook.yaml') then
+    info.ansible = { playbook = exists(root .. '/playbook.yml')
+      and 'playbook.yml' or 'playbook.yaml' }
+  end
+  if exists(root .. '/WORKSPACE') or exists(root .. '/WORKSPACE.bazel')
+      or exists(root .. '/MODULE.bazel') or exists(root .. '/BUILD.bazel') then
+    info.bazel = {}
+  end
+  if exists(root .. '/flake.nix') or exists(root .. '/default.nix') then
+    info.nix = { flake = exists(root .. '/flake.nix') }
+  end
+  if first_glob(root, 'cypress.config.*') then info.cypress = {} end
+  if first_glob(root, 'graphql.config.*') then info.graphql = {} end
   return info
 end
 
@@ -266,6 +314,9 @@ function M.tasks(root)
     if info.php.artisan then
       add('php:artisan-serve', 'PHP: artisan serve (Laravel)', 'php', 'run',
         { 'php', 'artisan', 'serve' })
+    elseif exists(root .. '/index.php') then
+      add('php:run', 'PHP: index.php', 'php', 'run',
+        { 'php', 'index.php' })
     elseif info.php.public_dir then
       add('php:serve', 'PHP: servidor embutido (public/)', 'php', 'run',
         { 'php', '-S', 'localhost:8000', '-t', 'public' })
@@ -285,8 +336,15 @@ function M.tasks(root)
         { 'bundle', 'exec', 'rspec' })
     end
     if info.ruby.rake then
-      add('ruby:rake-test', 'Ruby: rake test', 'ruby', 'test',
-        { 'bundle', 'exec', 'rake', 'test' })
+      local lock = read_file(root .. '/Gemfile.lock') or ''
+      local cmd = lock:find('rake %(', 1, false)
+        and { 'bundle', 'exec', 'rake', 'test' }
+        or { 'rake', 'test' }
+      add('ruby:rake-test', 'Ruby: rake test', 'ruby', 'test', cmd)
+    end
+    if exists(root .. '/main.rb') then
+      add('ruby:run', 'Ruby: main.rb', 'ruby', 'run',
+        { 'ruby', 'main.rb' })
     end
     if info.ruby.rails then
       add('ruby:rails-server', 'Rails: bin/rails server', 'ruby', 'run',
@@ -346,6 +404,132 @@ function M.tasks(root)
     add('terraform:plan', 'Terraform: plan', 'terraform', 'other',
       { 'terraform', 'plan' })
   end
+  if info.zig then
+    add('zig:build', 'Zig: build', 'zig', 'build', { 'zig', 'build' })
+    add('zig:test', 'Zig: build test', 'zig', 'test',
+      { 'zig', 'build', 'test' })
+    add('zig:run', 'Zig: build run', 'zig', 'run',
+      { 'zig', 'build', 'run' })
+    add('zig:fmt', 'Zig: fmt --check', 'zig', 'test',
+      { 'zig', 'fmt', '--check', '.' })
+  end
+  if info.nim then
+    add('nim:build', 'Nim: nimble build', 'nim', 'build',
+      { 'nimble', 'build' })
+    add('nim:test', 'Nim: nimble test', 'nim', 'test',
+      { 'nimble', 'test' })
+  end
+  if info.crystal then
+    add('crystal:build', 'Crystal: shards build', 'crystal', 'build',
+      { 'shards', 'build' })
+    add('crystal:test', 'Crystal: crystal spec', 'crystal', 'test',
+      { 'crystal', 'spec' })
+    if exists(root .. '/src/main.cr') then
+      add('crystal:run', 'Crystal: run src/main.cr', 'crystal', 'run',
+        { 'crystal', 'run', 'src/main.cr' })
+    end
+  end
+  if info.julia then
+    add('julia:test', 'Julia: Pkg.test', 'julia', 'test',
+      { 'julia', '--project=.', '-e', 'using Pkg; Pkg.test()' })
+    if exists(root .. '/src/main.jl') then
+      add('julia:run', 'Julia: src/main.jl', 'julia', 'run',
+        { 'julia', '--project=.', 'src/main.jl' })
+    end
+  end
+  if info.r then
+    add('r:check', 'R: R CMD check', 'r', 'test',
+      { 'R', 'CMD', 'check', '--no-manual', '.' })
+    add('r:test', 'R: testthat', 'r', 'test',
+      { 'Rscript', '-e', 'testthat::test_dir("tests/testthat")' })
+  end
+  if info.perl then
+    add('perl:test', 'Perl: prove -l t', 'perl', 'test',
+      { 'prove', '-l', 't' })
+    if info.perl.makefile_pl then
+      add('perl:make-test', 'Perl: Makefile.PL + make test', 'perl',
+        'test', { 'perl', 'Makefile.PL' })
+    end
+    if exists(root .. '/main.pl') then
+      add('perl:run', 'Perl: main.pl', 'perl', 'run',
+        { 'perl', 'main.pl' })
+    end
+  end
+  if info.ocaml then
+    add('ocaml:build', 'OCaml: dune build', 'ocaml', 'build',
+      { 'dune', 'build' })
+    add('ocaml:test', 'OCaml: dune runtest', 'ocaml', 'test',
+      { 'dune', 'runtest' })
+  end
+  if info.solidity and info.solidity.foundry then
+    add('solidity:build', 'Solidity: forge build', 'solidity', 'build',
+      { 'forge', 'build' })
+    add('solidity:test', 'Solidity: forge test', 'solidity', 'test',
+      { 'forge', 'test' })
+    add('solidity:fmt', 'Solidity: forge fmt --check', 'solidity',
+      'test', { 'forge', 'fmt', '--check' })
+  elseif info.solidity and info.solidity.hardhat then
+    add('solidity:test', 'Solidity: hardhat test', 'solidity', 'test',
+      { 'npx', 'hardhat', 'test' })
+    add('solidity:build', 'Solidity: hardhat compile', 'solidity',
+      'build', { 'npx', 'hardhat', 'compile' })
+  end
+  if info.prisma then
+    add('prisma:generate', 'Prisma: generate', 'prisma', 'build',
+      { 'npx', 'prisma', 'generate', '--schema', info.prisma.schema })
+    add('prisma:validate', 'Prisma: validate', 'prisma', 'test',
+      { 'npx', 'prisma', 'validate', '--schema', info.prisma.schema })
+    add('prisma:studio', 'Prisma: studio', 'prisma', 'run',
+      { 'npx', 'prisma', 'studio', '--schema', info.prisma.schema })
+  end
+  if info.proto then
+    add('proto:lint', 'Protobuf: buf lint', 'proto', 'test',
+      { 'buf', 'lint' })
+    add('proto:generate', 'Protobuf: buf generate', 'proto', 'build',
+      { 'buf', 'generate' })
+    add('proto:format', 'Protobuf: buf format --diff', 'proto', 'test',
+      { 'buf', 'format', '--diff' })
+  end
+  if info.helm then
+    add('helm:lint', 'Helm: lint', 'helm', 'test', { 'helm', 'lint', '.' })
+    add('helm:template', 'Helm: template', 'helm', 'other',
+      { 'helm', 'template', '.' })
+  end
+  if info.kubernetes then
+    add('k8s:kustomize', 'Kubernetes: kustomize build', 'kubernetes',
+      'test', { 'kubectl', 'kustomize', '.' })
+    add('k8s:dry-run', 'Kubernetes: apply --dry-run=client',
+      'kubernetes', 'test',
+      { 'kubectl', 'apply', '--dry-run=client', '-k', '.' })
+  end
+  if info.ansible then
+    add('ansible:syntax', 'Ansible: --syntax-check', 'ansible', 'test',
+      { 'ansible-playbook', info.ansible.playbook, '--syntax-check' })
+    add('ansible:lint', 'Ansible: ansible-lint', 'ansible', 'test',
+      { 'ansible-lint' })
+  end
+  if info.bazel then
+    add('bazel:build', 'Bazel: build //...', 'bazel', 'build',
+      { 'bazel', 'build', '//...' })
+    add('bazel:test', 'Bazel: test //...', 'bazel', 'test',
+      { 'bazel', 'test', '//...' })
+  end
+  if info.nix then
+    if info.nix.flake then
+      add('nix:check', 'Nix: flake check', 'nix', 'test',
+        { 'nix', 'flake', 'check' })
+      add('nix:build', 'Nix: build', 'nix', 'build', { 'nix', 'build' })
+    else
+      add('nix:build', 'Nix: nix-build', 'nix', 'build',
+        { 'nix-build' })
+    end
+  end
+  if info.cypress then
+    add('cypress:run', 'Cypress: run', 'cypress', 'test',
+      { 'npx', 'cypress', 'run' })
+    add('cypress:open', 'Cypress: open', 'cypress', 'run',
+      { 'npx', 'cypress', 'open' })
+  end
   return out
 end
 
@@ -364,6 +548,23 @@ local SERVERS = {
   dart = { 'dart', 'instale o Dart/Flutter SDK (dart language-server)' },
   swift = { 'sourcekit-lsp', 'instale o toolchain Swift (sourcekit-lsp)' },
   terraform = { 'terraform-ls', 'instale o terraform-ls e deixe-o no PATH' },
+  zig = { 'zls', 'instale o zls' }, nim = { 'nimlangserver', 'instale o nimlangserver' },
+  crystal = { 'crystalline', 'instale o crystalline' },
+  julia = { 'julia', 'instale Julia + LanguageServer.jl' },
+  r = { 'R', 'instale R + pacote languageserver' },
+  perl = { 'perlnavigator', 'instale o perlnavigator (npm)' },
+  ocaml = { 'ocamllsp', 'instale o ocaml-lsp-server (opam)' },
+  fsharp = { 'fsautocomplete', 'instale o FsAutoComplete' },
+  solidity = { 'solidity-language-server', 'instale o servidor Solidity (npm)' },
+  prisma = { 'prisma-language-server', 'instale @prisma/language-server' },
+  proto = { 'protols', 'instale o protols' },
+  helm = { 'helm_ls', 'instale o helm-ls' },
+  kubernetes = { 'yaml-language-server', 'instale o yaml-language-server' },
+  ansible = { 'ansible-language-server', 'instale o servidor Ansible' },
+  bazel = { 'starlark-language-server', 'instale um servidor Starlark' },
+  nix = { 'nil', 'instale o nil' },
+  cypress = { 'typescript-language-server', 'instale o servidor TypeScript' },
+  graphql = { 'graphql-ls', 'instale graphql-language-service-cli' },
 }
 
 --- Info do arquivo atual (filetype e servidor) + projeto.
@@ -414,10 +615,19 @@ function M.health_lines(root)
   local labels = { go = 'go', python = 'python', rust = 'rust', cpp = 'c/c++',
     csharp = 'c#', php = 'php', ruby = 'ruby', scala = 'scala',
     elixir = 'elixir', erlang = 'erlang', haskell = 'haskell',
-    dart = 'dart/flutter', swift = 'swift', terraform = 'terraform' }
+    dart = 'dart/flutter', swift = 'swift', terraform = 'terraform',
+    zig = 'zig', nim = 'nim', crystal = 'crystal', julia = 'julia',
+    r = 'r', perl = 'perl', ocaml = 'ocaml', fsharp = 'f#',
+    solidity = 'solidity', prisma = 'prisma', proto = 'protobuf',
+    helm = 'helm', kubernetes = 'kubernetes', ansible = 'ansible',
+    bazel = 'bazel', nix = 'nix', cypress = 'cypress',
+    graphql = 'graphql' }
   for _, lang in ipairs({ 'go', 'python', 'rust', 'cpp', 'csharp', 'php',
       'ruby', 'scala', 'elixir', 'erlang', 'haskell', 'dart', 'swift',
-      'terraform' }) do
+      'terraform', 'zig', 'nim', 'crystal', 'julia', 'r', 'perl',
+      'ocaml', 'fsharp', 'solidity', 'prisma', 'proto', 'helm',
+      'kubernetes', 'ansible', 'bazel', 'nix', 'cypress',
+      'graphql' }) do
     if info[lang] then
       local server = SERVERS[lang]
       local present = vim.fn.executable(server[1]) == 1
@@ -436,7 +646,8 @@ function M.health_lines(root)
     end
   end
   if #lines == 0 then
-    lines[1] = 'linguagens: nenhum projeto conhecido aqui (Go/Python/Rust/C/C++/C#/PHP/Ruby/Scala/Elixir/Erlang/Haskell/Dart/Swift/Terraform)'
+    lines[1] = 'linguagens: nenhum projeto conhecido aqui; '
+      .. 'qualquer linguagem com servidor LSP entra pelo caminho universal'
   end
   return lines
 end
@@ -517,6 +728,14 @@ local FORMATTERS = {
   java = { 'google-java-format', '-' }, kotlin = { 'ktlint', '--format', '--stdin' },
   scala = { 'scalafmt', '--stdin' }, ruby = { 'rubocop', '--auto-correct', '--stdin', 'arquivo.rb' },
   haskell = { 'ormolu' }, sql = { 'sqlformat', '-' },
+  zig = { 'zig', 'fmt', '--stdin' },
+  crystal = { 'crystal', 'tool', 'format', '-' },
+  perl = { 'perltidy', '-st' },
+  ocaml = { 'ocamlformat', '--name', 'arquivo.ml', '-' },
+  fsharp = { 'fantomas', '--stdin' },
+  nix = { 'nixfmt' }, bzl = { 'buildifier', '--type=build' },
+  proto = { 'buf', 'format', '-' },
+  solidity = { 'forge', 'fmt', '--stdin' },
 }
 local PRETTIER_FT = { html = true, htmlangular = true, css = true,
   scss = true, less = true, json = true, jsonc = true, yaml = true,
@@ -554,11 +773,18 @@ function M.format(bufnr)
     end
     label = 'prettier'
   end
+  if ft == 'helm' then
+    return nil, 'template Helm não é formatado automaticamente '
+      .. '(Go template pode quebrar); valide com helm template'
+  end
   if not cmd then
-    return nil, ('prettier ausente e nenhum formatador conhecido '
-      .. 'presente para %s; nenhum download é feito; Ctrl+Alt+L usa o '
-      .. 'servidor da linguagem quando presente')
-      :format(ft ~= '' and ft or 'este arquivo')
+    local known = FORMATTERS[ft] and FORMATTERS[ft][1]
+      or (PRETTIER_FT[ft] and 'prettier' or nil)
+    return nil, (known
+      and ('formatador %s ausente para %s; nenhum download é feito')
+        :format(known, ft)
+      or ('nenhum formatador conhecido para %s; Ctrl+Alt+L usa o '
+        .. 'servidor da linguagem quando presente'):format(ft))
   end
   local result = vim.system(cmd, { stdin = input, text = true }):wait()
   if result.code ~= 0 then

@@ -50,7 +50,7 @@ function M.classify_path(path)
       vim.uv.fs_close(fd)
       local first_line = chunk:match('^[^\n]*') or ''
       if #first_line > M.limits().long_line_bytes then
-        return ('linha de %d bytes (limite %d, provável minificado)'):format(
+        return ('linha de pelo menos %d bytes (limite %d, provável minificado)'):format(
           #first_line, M.limits().long_line_bytes)
       end
     end

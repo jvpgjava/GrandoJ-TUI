@@ -281,7 +281,8 @@ end
 
 local function short_detail(text, rel)
   -- valor de .env nunca aparece em resultado/preview de busca
-  if rel and require('grandoj.security').is_env_file(rel) then
+  if rel and (require('grandoj.security').is_env_file(rel)
+      or require('grandoj.ai_attach').is_secret_path(rel)) then
     text = require('grandoj.security').mask_env_line(vim.trim(text))
   end
   text = require('grandoj.security').display(vim.trim(text))
