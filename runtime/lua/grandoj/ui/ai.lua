@@ -1,12 +1,17 @@
 --- Chatzinho de IA lateral direito (abre/fecha no clique,
 --- Alt+7 ou comando; largura ajustável e persistida; em tela
---- estreita vira sobreposição): conversa com histórico, campo
---- de entrada dedicado embaixo, streaming na bolha da IA,
---- contexto e anexos (@ escolhe arquivo do projeto; caminho
---- digitado aceita qualquer lugar com confirmação; documento é
---- extraído localmente; imagem vai ao modelo de visão) e
---- preview antes de aplicar código. Ligada apontando
---- CreatingJ; sem login nenhuma chamada acontece.
+--- estreita vira sobreposição): conversa com histórico,
+--- compositor dedicado embaixo com borda arredondada,
+--- streaming com cursor, contexto e anexos (@ escolhe arquivo
+--- do projeto; caminho digitado aceita qualquer lugar com
+--- confirmação; documento é extraído localmente; imagem vai
+--- ao modelo de visão) e preview antes de aplicar código.
+--- Design system próprio do GrandoJ (verde da logo): mensagem
+--- do usuário em superfície sutil com barra, resposta da IA em
+--- fluxo de documento sem bolha pesada, chips legíveis e ações
+--- discretas — princípios de hierarquia de painéis de IA
+--- modernos, sem marca/ícone/texto de terceiros. Ligada
+--- apontando CreatingJ; sem login nenhuma chamada acontece.
 local M = {}
 
 local state = {
@@ -53,46 +58,76 @@ local function capture_input()
   local input = {}
   for i, line in ipairs(lines) do
     if i == 1 then
-      input[i] = line:gsub('^› ?', '')
+      input[i] = line:gsub('^│ › ?', ''):gsub('^› ?', '')
     else
-      input[i] = line:gsub('^  ', '')
+      input[i] = line:gsub('^│   ', ''):gsub('^  ', '')
     end
   end
   state.input = input
 end
 
+--- Cabeçalho enxuto: título forte, metadados discretos e, nos
+--- estados que pedem ação (login/desligada/Lite), cartão com
+--- barra verde e botão clicável. Nada de manual no topo: as
+--- dicas vivem no estado vazio e no rodapé do compositor.
+---@return table[] linhas { text, hl, spans? }
 local function header_lines()
   local st = ai().status()
   local lines = {}
+  local function title(suffix)
+    lines[#lines + 1] = {
+      text = '✦ IA' .. (suffix or ''), hl = 'GrandoJChatTitle',
+      spans = { { 0, #'✦', 'GrandoJChatAssistantLabel' } },
+    }
+  end
+  local function note(text, hl)
+    lines[#lines + 1] = { text = '▎ ' .. text,
+      hl = hl or 'GrandoJChatMuted',
+      spans = { { 0, #'▎', 'GrandoJChatAssistantLabel' } } }
+  end
   if st.lite then
-    lines[#lines + 1] = 'IA — indisponível no modo Lite'
-    lines[#lines + 1] = 'O Lite não carrega IA: edição, busca e explorador seguem leves.'
+    title(' · modo Lite')
+    note('IA indisponível no modo Lite: o Lite não carrega IA.')
+    note('Edição, busca e explorador seguem leves.')
   elseif not st.enabled then
-    lines[#lines + 1] = 'IA — desligada nesta sessão'
-    lines[#lines + 1] = 'Nada é enviado ao digitar. Aperte l para religar.'
+    title(' · desligada')
+    note('IA desligada nesta sessão; nada é enviado ao digitar.')
+    lines[#lines + 1] = { text = '▎ [Ligar]  ou aperte l',
+      hl = 'GrandoJChatMuted',
+      spans = { { 0, #'▎', 'GrandoJChatAssistantLabel' },
+        { #'▎ ', #'▎ [Ligar]', 'GrandoJChatSend' } } }
   elseif st.provider == 'creatingj' and not st.logged_in then
-    lines[#lines + 1] = 'IA CreatingJ — faça login para conversar'
-    lines[#lines + 1] = 'Conta criada pelo dono da instância (sem auto-registro).'
-    lines[#lines + 1] = 'Sem login nenhuma chamada de IA acontece.'
-    lines[#lines + 1] = 'Anexos: @ do projeto ou caminho de '
-      .. 'qualquer lugar (confirma fora do projeto): texto, '
-      .. 'documento (PDF/Office/…) e imagem png/jpeg/webp/gif.'
+    title(' · CreatingJ')
+    note('Para conversar, faça login na sua conta CreatingJ.',
+      'GrandoJChatTitle')
+    note('Conta criada pelo dono da instância (sem auto-registro).')
+    note('Sem login nenhuma chamada de IA acontece.')
+    note('Anexos: @ do projeto ou caminho qualquer — texto, '
+      .. 'documento e imagem png/jpeg/webp/gif.')
+    lines[#lines + 1] = { text = '▎ [Entrar]  ou aperte L',
+      hl = 'GrandoJChatMuted',
+      spans = { { 0, #'▎', 'GrandoJChatAssistantLabel' },
+        { #'▎ ', #'▎ [Entrar]', 'GrandoJChatSend' } } }
   else
-    lines[#lines + 1] = ('IA · %s%s · %s%s'):format(
-      st.provider == 'creatingj' and 'CreatingJ ' or '',
-      st.host or '?', st.model or 'modelo padrão',
-      st.logged_in and (' · ' .. tostring(st.email)) or '')
-    if st.provider == 'creatingj' then
-      lines[#lines + 1] = 'Anexos: @ do projeto ou caminho de '
-        .. 'qualquer lugar: texto/documento extraído localmente '
-        .. 'e imagem png/jpeg/webp/gif (máx. 4, 5 MiB; bmp não).'
-    else
-      lines[#lines + 1] = 'Anexos: @ do projeto ou caminho de '
-        .. 'qualquer lugar: texto/documento extraído localmente '
-        .. 'e imagem inclusive bmp (exige modelo com visão).'
+    title(st.provider == 'creatingj' and ' · CreatingJ' or '')
+    local meta = {}
+    if st.provider ~= 'creatingj' and st.host then
+      meta[#meta + 1] = st.host
     end
+    meta[#meta + 1] = st.model or 'modelo padrão'
+    if st.logged_in and st.email then
+      meta[#meta + 1] = tostring(st.email)
+    end
+    lines[#lines + 1] = { text = table.concat(meta, ' · '),
+      hl = 'GrandoJChatMuted' }
   end
   return lines
+end
+
+local spinner_frames = { '●○○', '○●○', '○○●' }
+local function spinner()
+  local tick = math.floor(vim.uv.now() / 240)
+  return spinner_frames[tick % #spinner_frames + 1]
 end
 
 function M.refresh()
@@ -106,7 +141,19 @@ function M.refresh()
     local cur = vim.api.nvim_win_get_cursor(0)
     if cur[1] >= state.input_start
         and (not state.footer_start or cur[1] < state.footer_start) then
-      saved_cursor = { cur[1] - state.input_start, cur[2] }
+      -- prefixo do compositor pode mudar de largura no redesenho
+      -- (linha antiga '› ' -> '│ › '): cursor acompanha o texto
+      local old_line = vim.api.nvim_buf_get_lines(
+        buf, cur[1] - 1, cur[1], false)[1] or ''
+      local function prefix_len(line)
+        if line:sub(1, #'│ › ') == '│ › ' then return 8 end
+        if line:sub(1, #'│   ') == '│   ' then return 6 end
+        if line:sub(1, #'› ') == '› ' then return 4 end
+        return 2
+      end
+      local new_len = cur[1] == state.input_start and 8 or 6
+      saved_cursor = { cur[1] - state.input_start,
+        cur[2] + new_len - prefix_len(old_line) }
     end
   end
   state.cursor_to_end = false
@@ -116,10 +163,17 @@ function M.refresh()
     capture_input()
   end
   local lines, marks = {}, {}
-  local function add(line, hl)
+  -- marks: { line, hl, s?, e?, eol?, virt?, virt_col? } em bytes
+  local function add(line, hl, opts)
     lines[#lines + 1] = line
-    if hl then marks[#marks + 1] = { #lines, hl } end
+    if hl then
+      marks[#marks + 1] = vim.tbl_extend('force',
+        { line = #lines, hl = hl }, opts or {})
+    end
     return #lines
+  end
+  local function span(lnum, s, e, hl)
+    marks[#marks + 1] = { line = lnum, hl = hl, s = s, e = e }
   end
   local chat_width = 60
   local chat_wins = vim.fn.win_findbuf(buf)
@@ -127,64 +181,125 @@ function M.refresh()
     chat_width = math.max(28,
       vim.api.nvim_win_get_width(chat_wins[1]) - 2)
   end
-  for _, line in ipairs(header_lines()) do add(line, 'GrandoJMuted') end
-  add(string.rep('─', chat_width), 'GrandoJMuted')
-  if #state.messages == 0 then
-    add('Conversa vazia. Escreva embaixo e aperte Enter para enviar.',
-      'GrandoJMuted')
-    add('Ações: e explicar · t gerar teste · r refatorar · c completar',
-      'GrandoJMuted')
+  for _, line in ipairs(header_lines()) do
+    local lnum = add(line.text, line.hl)
+    for _, sp in ipairs(line.spans or {}) do
+      span(lnum, sp[1], sp[2], sp[3])
+    end
+  end
+  add(string.rep('─', chat_width), 'GrandoJChatBorder')
+  local st = ai().status()
+  if #state.messages == 0 and st.enabled and not st.lite
+      and not M.needs_login() then
+    add('')
+    add('Como posso ajudar?', 'GrandoJChatTitle')
+    add('Escreva embaixo e aperte Enter para enviar.',
+      'GrandoJChatMuted')
+    add('@ anexa arquivo do projeto; [Anexar por caminho] aceita '
+      .. 'qualquer lugar: texto, documento e imagem '
+      .. 'png/jpeg/webp/gif.',
+      'GrandoJChatMuted')
+    add('e explicar · t gerar teste · r refatorar · c completar',
+      'GrandoJChatMuted')
   end
   for _, msg in ipairs(state.messages) do
     add('')
     if msg.role == 'user' then
-      add('Você', 'GrandoJAccent')
+      -- superfície sutil com barra verde: destaca sem bolha pesada
+      local lnum = add('▎ Você', 'GrandoJChatUserLabel', { eol = true })
+      span(lnum, 0, #'▎', 'GrandoJChatAssistantLabel')
+      if msg.context and msg.context ~= 'none' then
+        local chip = '[contexto anexado: '
+          .. (context_labels[msg.context] or msg.context) .. ']'
+        local cl = add('▎ ' .. chip, 'GrandoJChatUser', { eol = true })
+        span(cl, #'▎ ', #'▎ ' + #chip, 'GrandoJChatChip')
+      end
+      if msg.attachments and #msg.attachments > 0 then
+        local chip = '[anexos: '
+          .. table.concat(msg.attachments, '; ') .. ']'
+        local cl = add('▎ ' .. chip, 'GrandoJChatUser', { eol = true })
+        span(cl, #'▎ ', #'▎ ' + #chip, 'GrandoJChatChip')
+      end
+      for _, line in ipairs(vim.split(msg.text, '\n', { plain = true })) do
+        add('▎ ' .. line, 'GrandoJChatUser', { eol = true })
+      end
     elseif msg.role == 'assistant' then
-      add(msg.streaming and 'IA · respondendo…' or 'IA', 'GrandoJAccent')
+      -- fluxo de documento: rótulo pequeno, texto na largura toda
+      if msg.streaming then
+        local label = '✦ IA · respondendo ' .. spinner()
+        local lnum = add(label, 'GrandoJChatMuted')
+        span(lnum, 0, #'✦ IA', 'GrandoJChatAssistantLabel')
+        span(lnum, #label - #spinner(), #label, 'GrandoJChatStream')
+      else
+        add('✦ IA', 'GrandoJChatAssistantLabel')
+      end
+      local thinking = msg.streaming and msg.text == ''
+      local text = thinking and ('pensando ' .. spinner()) or msg.text
+      local last_lnum = nil
+      for _, line in ipairs(vim.split(text, '\n', { plain = true })) do
+        last_lnum = add(line,
+          thinking and 'GrandoJChatSystem' or nil)
+      end
+      if msg.streaming and not thinking and last_lnum then
+        marks[#marks + 1] = { line = last_lnum,
+          hl = 'GrandoJChatStream', virt = ' ▍',
+          virt_col = #lines[last_lnum] }
+      end
+      if msg.error_text then
+        local kind = msg.cancelled and 'cancelado' or 'erro'
+        local lnum = add('▎ [' .. kind .. '] ' .. msg.error_text,
+          msg.cancelled and 'GrandoJChatSystem' or 'GrandoJChatError',
+          { eol = not msg.cancelled })
+        span(lnum, 0, #'▎', msg.cancelled
+          and 'GrandoJChatMuted' or 'GrandoJChatErrorLabel')
+      end
+      if msg.usage then
+        add('[' .. msg.usage .. ']', 'GrandoJChatMuted')
+      end
     else
-      add('Sistema', 'GrandoJMuted')
+      for _, line in ipairs(vim.split(msg.text, '\n', { plain = true })) do
+        local lnum = add('▎ ' .. line,
+          msg.error and 'GrandoJChatError' or 'GrandoJChatSystem',
+          { eol = msg.error or false })
+        span(lnum, 0, #'▎', msg.error
+          and 'GrandoJChatErrorLabel' or 'GrandoJChatMuted')
+      end
     end
-    if msg.context and msg.context ~= 'none' then
-      add('  [contexto anexado: ' .. (context_labels[msg.context]
-        or msg.context) .. ']', 'GrandoJMuted')
-    end
-    if msg.attachments and #msg.attachments > 0 then
-      add('  [anexos: ' .. table.concat(msg.attachments, '; ') .. ']',
-        'GrandoJMuted')
-    end
-    local text = msg.text ~= '' and msg.text
-      or (msg.streaming and 'pensando…' or '')
-    for _, line in ipairs(vim.split(text, '\n', { plain = true })) do
-      add('  ' .. line)
-    end
-    if msg.usage then add('  [' .. msg.usage .. ']', 'GrandoJMuted') end
   end
   add('')
   state.click_map = {}
-  local ctx_line = add(('Contexto: [%s]  [Nova conversa]  [Limpar]%s')
+  local ctx_text = ('Contexto: [%s]  [Nova conversa]%s')
     :format(context_labels[state.context],
-      state.busy and '  [Cancelar]' or ''), 'GrandoJMuted')
+      state.busy and '  [Cancelar]' or '')
+  local ctx_line = add(ctx_text, 'GrandoJChatMuted')
   state.click_map[ctx_line] = 'context'
+  for _, label in ipairs({ '[' .. context_labels[state.context] .. ']',
+      '[Nova conversa]', '[Cancelar]' }) do
+    local s = ctx_text:find(label, 1, true)
+    if s then
+      span(ctx_line, s - 1, s - 1 + #label,
+        label == '[Cancelar]' and 'GrandoJChatErrorLabel'
+          or 'GrandoJChatChip')
+    end
+  end
   -- chips de anexo: visíveis antes de enviar, × remove (clique)
   state.chip_spans = {}
   if #state.attachments > 0 then
-    local width = 80
-    local wins = vim.fn.win_findbuf(buf)
-    if wins[1] and vim.api.nvim_win_is_valid(wins[1]) then
-      width = math.max(40, vim.api.nvim_win_get_width(wins[1]) - 2)
-    end
     local line_text, spans = 'Anexos: ', {}
     local function flush_chips()
-      local lnum = add(line_text, 'GrandoJAccent')
-      for _, span in ipairs(spans) do
-        span.line = lnum
-        state.chip_spans[#state.chip_spans + 1] = span
+      local lnum = add(line_text, 'GrandoJChatMuted')
+      for _, sp in ipairs(spans) do
+        sp.line = lnum
+        state.chip_spans[#state.chip_spans + 1] = sp
+        span(lnum, sp.byte_s, sp.byte_e, 'GrandoJChatChip')
+        span(lnum, sp.byte_e - #'×]', sp.byte_e - #']',
+          'GrandoJChatChipRemove')
       end
-      line_text, spans = '        ', {}
+      line_text, spans = '', {}
     end
     for index, att in ipairs(state.attachments) do
       local chip = '[' .. attach_mod().chip_label(att) .. ' ×]'
-      if vim.fn.strdisplaywidth(line_text .. chip) > width
+      if vim.fn.strdisplaywidth(line_text .. chip) > chat_width
           and #spans > 0 then
         flush_chips()
       end
@@ -195,20 +310,22 @@ function M.refresh()
         s = vim.fn.strdisplaywidth(before .. '['
           .. attach_mod().chip_label(att) .. ' ') + 1,
         e = vim.fn.strdisplaywidth(before .. chip),
+        byte_s = #before, byte_e = #before + #chip,
       }
     end
     flush_chips()
   end
-  -- seletor @ aberto: resultados fuzzy acima do campo
+  -- seletor @ aberto: resultados fuzzy acima do compositor
   state.picker_lines = {}
   if state.picker then
     local picker = state.picker
-    add(('@ anexar arquivo do projeto: "%s"  '
-      .. '(↑↓ escolhe · Enter/Tab anexa · Esc fecha · clique anexa)')
-      :format(picker.query), 'GrandoJAccent')
+    add(('@ anexar arquivo do projeto: "%s"'):format(picker.query),
+      'GrandoJChatAssistantLabel')
+    add('↑↓ escolhe · Enter/Tab anexa · Esc fecha · clique anexa',
+      'GrandoJChatMuted')
     if #picker.items == 0 then
-      add('  nenhum arquivo do projeto casa com "' .. picker.query
-        .. '" (respeita .gitignore)', 'GrandoJMuted')
+      add('nenhum arquivo do projeto casa com "' .. picker.query
+        .. '" (respeita .gitignore)', 'GrandoJChatMuted')
     else
       local first = math.max(1, math.min(picker.selected - 3,
         #picker.items - 7))
@@ -216,32 +333,76 @@ function M.refresh()
         local rel = picker.items[i]
         local tag = attach_mod().path_tag(rel)
         local lnum = add(('  %s %s%s'):format(
-          i == picker.selected and '>' or ' ', rel,
+          i == picker.selected and '›' or ' ', rel,
           tag and ('  [' .. tag .. ']') or ''),
-          i == picker.selected and 'GrandoJAccent' or nil)
+          i == picker.selected and 'GrandoJChatPickerSel' or nil,
+          { eol = i == picker.selected })
         state.picker_lines[lnum] = i
       end
-      add(('  %d arquivo(s) · respeita .gitignore · fora do '
+      add(('%d arquivo(s) · respeita .gitignore · fora do '
         .. 'projeto pelo [Anexar por caminho], com confirmação · '
         .. 'segredo pede confirmação forte')
-        :format(#picker.items), 'GrandoJMuted')
+        :format(#picker.items), 'GrandoJChatMuted')
     end
   end
-  add(string.rep('─', chat_width), 'GrandoJMuted')
+  -- compositor: caixa de borda arredondada, placeholder como
+  -- texto virtual (não entra no buffer nem no envio)
+  local focused = state.focus_input and chat_wins[1]
+    and vim.api.nvim_get_current_win() == chat_wins[1]
+  local border_hl = focused and 'GrandoJChatBorderFocus'
+    or 'GrandoJChatBorder'
+  add('╭' .. string.rep('─', math.max(0, chat_width - 2)) .. '╮',
+    border_hl)
   state.input_start = #lines + 1
   for i, line in ipairs(state.input) do
-    add((i == 1 and '› ' or '  ') .. line)
+    local prefix = i == 1 and '│ › ' or '│   '
+    local lnum = add(prefix .. line, 'GrandoJChatInput', { eol = true })
+    span(lnum, 0, #'│', border_hl)
+    if i == 1 then
+      span(lnum, #'│ ', #'│ ›', 'GrandoJChatAssistantLabel')
+    end
+  end
+  state.placeholder_shown = #state.input == 1 and state.input[1] == ''
+  if state.placeholder_shown then
+    local placeholder = st.lite and 'modo Lite sem IA'
+      or (not st.enabled and 'IA desligada — aperte l para religar')
+      or (M.needs_login() and 'faça login para conversar…')
+      or 'Pergunte algo…  (@ anexa arquivo)'
+    marks[#marks + 1] = { line = state.input_start,
+      hl = 'GrandoJChatPlaceholder', virt = placeholder,
+      virt_col = #'│ › ' }
   end
   state.footer_start = #lines + 1
-  local foot = add('[Enviar] [Anexar @] [Anexar por caminho] '
-    .. 'Enter envia · @ escolhe arquivo · Ctrl+J quebra linha',
-    'GrandoJMuted')
+  add('╰' .. string.rep('─', math.max(0, chat_width - 2)) .. '╯',
+    border_hl)
+  local foot_text = '[Enviar] [Anexar @] [Anexar por caminho]'
+  local foot = add(foot_text, 'GrandoJChatMuted')
   state.click_map[foot] = 'send'
-  add('Ctrl+T contexto · N nova conversa · X remove último anexo'
-    .. ' · e explicar · t teste · r refatorar · c completar',
-    'GrandoJMuted')
-  add('a aplicar · d descartar · x cancelar · O logout · q fechar',
-    'GrandoJMuted')
+  local send_s = foot_text:find('[Enviar]', 1, true)
+  span(foot, send_s - 1, send_s - 1 + #'[Enviar]', 'GrandoJChatSend')
+  for _, label in ipairs({ '[Anexar @]', '[Anexar por caminho]' }) do
+    local s = foot_text:find(label, 1, true)
+    span(foot, s - 1, s - 1 + #label, 'GrandoJChatAction')
+  end
+  local hints = {
+    'Enter envia', '@ arquivo', 'Ctrl+J linha', 'Ctrl+T contexto',
+    'N nova', 'X remove anexo', 'e explicar', 't teste',
+    'r refatorar', 'c completar', 'a aplicar', 'd descartar',
+    'x cancelar', 'O logout', 'q fechar',
+  }
+  local hint_line = ''
+  for _, hint in ipairs(hints) do
+    local candidate = hint_line == '' and hint
+      or (hint_line .. ' · ' .. hint)
+    if vim.fn.strdisplaywidth(candidate) > chat_width
+        and hint_line ~= '' then
+      add(hint_line, 'GrandoJChatMuted')
+      hint_line = hint
+    else
+      hint_line = candidate
+    end
+  end
+  if hint_line ~= '' then add(hint_line, 'GrandoJChatMuted') end
   vim.bo[buf].modifiable = true
   state.rendering = true
   vim.api.nvim_buf_set_lines(buf, 0, -1, false,
@@ -249,14 +410,26 @@ function M.refresh()
   state.rendering = false
   vim.api.nvim_buf_clear_namespace(buf, ns, 0, -1)
   for _, mark in ipairs(marks) do
-    pcall(vim.api.nvim_buf_set_extmark, buf, ns, mark[1] - 1, 0, {
-      end_row = mark[1] - 1, end_col = #lines[mark[1]],
-      hl_group = mark[2],
-    })
+    if mark.virt then
+      pcall(vim.api.nvim_buf_set_extmark, buf, ns, mark.line - 1,
+        mark.virt_col or 0, {
+          virt_text = { { mark.virt, mark.hl } },
+          virt_text_pos = 'overlay',
+        })
+    else
+      pcall(vim.api.nvim_buf_set_extmark, buf, ns, mark.line - 1,
+        mark.s or 0, {
+          end_row = mark.line - 1,
+          end_col = mark.e or #lines[mark.line],
+          hl_group = mark.hl, hl_eol = mark.eol or false,
+          priority = mark.s and 200 or 100,
+        })
+    end
   end
   for _, win in ipairs(vim.fn.win_findbuf(buf)) do
     vim.wo[win].wrap = true
     vim.wo[win].linebreak = true
+    vim.wo[win].breakindent = true
     if state.focus_input and vim.api.nvim_get_current_win() == win then
       local last = state.input_start + #state.input - 1
       -- rola até o rodapé para entrada e [Enviar] caberem juntos
@@ -279,6 +452,27 @@ function M.refresh()
     end
   end
   require('grandoj.ui.layout').update_winbar()
+end
+
+local spinner_timer = nil
+local function stop_spinner()
+  if spinner_timer then
+    spinner_timer:stop()
+    spinner_timer:close()
+    spinner_timer = nil
+  end
+end
+local function start_spinner()
+  stop_spinner()
+  spinner_timer = vim.uv.new_timer()
+  spinner_timer:start(240, 240, vim.schedule_wrap(function()
+    if state.busy and state.buf
+        and vim.api.nvim_buf_is_valid(state.buf) then
+      M.refresh()
+    else
+      stop_spinner()
+    end
+  end))
 end
 
 local function push(role, text, extra)
@@ -393,8 +587,12 @@ local function current_token()
   local at = before:match('.*()@')
   if not at then return nil end
   local prev = at > 1 and before:sub(at - 1, at - 1) or ''
-  -- início do campo (após o prefixo › ) ou após espaço
-  local prefix = cur[1] == state.input_start and 5 or 3
+  -- início do campo (após o prefixo do compositor) ou após espaço
+  local prefix
+  if line:sub(1, #'│ › ') == '│ › ' then prefix = 9
+  elseif line:sub(1, #'│   ') == '│   ' then prefix = 7
+  elseif line:sub(1, #'› ') == '› ' then prefix = 5
+  else prefix = 3 end
   if at ~= prefix and prev ~= ' ' and prev ~= '\t' then
     return nil
   end
@@ -418,6 +616,12 @@ local function on_input_changed()
   elseif state.picker then
     state.picker = nil
     M.refresh()
+  else
+    -- placeholder virtual some ao digitar e volta ao apagar tudo
+    local empty = #state.input == 1 and state.input[1] == ''
+    if empty ~= (state.placeholder_shown or false) then
+      M.refresh()
+    end
   end
 end
 
@@ -453,7 +657,12 @@ function M.picker_choose(index)
   state.picker = nil
   local ok = M.attach_path(rel)
   if field_line and at then
-    local prefix_len = field_line == 1 and 4 or 2
+    local raw = vim.api.nvim_buf_get_lines(state.buf,
+      state.input_start + field_line - 2,
+      state.input_start + field_line - 1, false)[1] or ''
+    local prefix_len = raw:sub(1, #'│ › ') == '│ › ' and 8
+      or raw:sub(1, #'│   ') == '│   ' and 6
+      or raw:sub(1, #'› ') == '› ' and 4 or 2
     local text = state.input[field_line] or ''
     local start = at - prefix_len
     local rest = text:sub(start)
@@ -564,6 +773,7 @@ function M.run(kind, opts)
     on_done = function(result)
       vim.schedule(function()
         state.busy = false
+        stop_spinner()
         if assistant then
           assistant.streaming = false
           if assistant.text == '' then assistant.text = result.text end
@@ -586,12 +796,11 @@ function M.run(kind, opts)
     on_error = function(message, err_kind)
       vim.schedule(function()
         state.busy = false
+        stop_spinner()
         if assistant then
           assistant.streaming = false
-          assistant.text = assistant.text
-            .. (assistant.text ~= '' and '\n' or '')
-            .. '[' .. (err_kind == 'cancelled' and 'cancelado' or 'erro')
-            .. '] ' .. message
+          assistant.cancelled = err_kind == 'cancelled'
+          assistant.error_text = message
         end
         M.refresh()
       end)
@@ -628,7 +837,7 @@ function M.run(kind, opts)
   if not handle then
     push('user', user_text,
       { context = context, attachments = attach_labels })
-    push('system', tostring(err))
+    push('system', tostring(err), { error = true })
     M.refresh()
     return false
   end
@@ -636,6 +845,7 @@ function M.run(kind, opts)
     { context = context, attachments = attach_labels })
   assistant = push('assistant', '', { streaming = true })
   state.busy = true
+  start_spinner()
   M.refresh()
   return true
 end
@@ -697,6 +907,7 @@ end
 function M.new_conversation()
   if state.busy then ai().cancel() end
   state.busy = false
+  stop_spinner()
   state.messages = {}
   state.history = {}
   M.clear_attachments()
@@ -856,6 +1067,10 @@ function M.click(pos)
     M.focus_input()
   elseif state.picker_lines[line] then
     M.picker_choose(state.picker_lines[line])
+  elseif hit('[Entrar]') then
+    M.login_prompt()
+  elseif hit('[Ligar]') then
+    M.toggle()
   elseif hit('[Anexar @]') then
     M.open_picker()
   elseif hit('[Anexar por caminho]') then
@@ -890,6 +1105,15 @@ function M.attach(buf)
     { clear = true })
   vim.api.nvim_create_autocmd({ 'TextChangedI', 'TextChanged' }, {
     group = group, buffer = buf, callback = on_input_changed,
+  })
+  -- borda do compositor acende com o foco no chat
+  vim.api.nvim_create_autocmd({ 'WinEnter', 'WinLeave' }, {
+    group = group,
+    callback = function()
+      if state.buf and vim.api.nvim_buf_is_valid(state.buf) then
+        vim.schedule(M.refresh)
+      end
+    end,
   })
   -- entrada do chat (Enter com seletor @ aberto anexa, não envia)
   map('i', '<CR>', function()
@@ -1012,6 +1236,8 @@ function M.state()
     history = state.history, busy = state.busy,
     input = state.input, context = state.context,
     input_start = state.input_start,
+    footer_start = state.footer_start,
+    chip_spans = state.chip_spans,
     attachments = attachments,
     picker = state.picker and {
       query = state.picker.query, items = state.picker.items,
@@ -1024,6 +1250,7 @@ function M.state()
 end
 
 function M.teardown()
+  stop_spinner()
   state.buf = nil
   state.messages = {}
   state.history = {}

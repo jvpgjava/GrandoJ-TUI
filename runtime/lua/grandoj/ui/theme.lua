@@ -29,6 +29,12 @@ M.palettes = {
     type = '#7dd3fc',
     func = '#bef264',
     comment = '#8b919a',
+    chat_user_bg = '#212b24',
+    chat_chip_bg = '#1d3a27',
+    chat_chip_fg = '#bbf7d0',
+    chat_input_bg = '#1e1f22',
+    chat_border = '#757c87',
+    chat_error_bg = '#3a1d1d',
     cterm = { bg = 232, fg = 255, accent = 42, muted = 108, panel = 234, border = 238 },
   },
   light = {
@@ -55,6 +61,12 @@ M.palettes = {
     type = '#0369a1',
     func = '#3f6212',
     comment = '#4b6653',
+    chat_user_bg = '#e7f6ec',
+    chat_chip_bg = '#dcfce7',
+    chat_chip_fg = '#14532d',
+    chat_input_bg = '#ffffff',
+    chat_border = '#6b7280',
+    chat_error_bg = '#fee2e2',
     cterm = { bg = 255, fg = 234, accent = 28, muted = 65, panel = 194, border = 151 },
   },
 }
@@ -182,6 +194,28 @@ function M.apply(variant, opts)
   hl('GrandoJTabModified', { fg = p.accent_strong, bg = p.bg_panel, bold = true })
   hl('GrandoJDiagError', { fg = p.error, bg = p.bg_panel, bold = true })
   hl('GrandoJDiagWarn', { fg = p.warning, bg = p.bg_panel, bold = true })
+  -- Chat lateral de IA: usuário em superfície sutil com barra
+  -- verde, resposta da IA em fluxo de documento (sem bolha),
+  -- chips de anexo/contexto, compositor com borda arredondada.
+  -- Pares texto/fundo medidos >= 4.5 (WCAG AA) nos dois temas.
+  hl('GrandoJChatTitle', { fg = p.fg, bg = p.bg_panel, bold = true })
+  hl('GrandoJChatUser', { fg = p.fg, bg = p.chat_user_bg })
+  hl('GrandoJChatUserLabel', { fg = p.accent_strong, bg = p.chat_user_bg, bold = true })
+  hl('GrandoJChatAssistantLabel', { fg = p.accent_strong, bg = p.bg_panel, bold = true })
+  hl('GrandoJChatMuted', { fg = p.fg_muted, bg = p.bg_panel })
+  hl('GrandoJChatSystem', { fg = p.fg_muted, bg = p.bg_panel, italic = true })
+  hl('GrandoJChatChip', { fg = p.chat_chip_fg, bg = p.chat_chip_bg })
+  hl('GrandoJChatChipRemove', { fg = p.chat_chip_fg, bg = p.chat_chip_bg, bold = true, underline = true })
+  hl('GrandoJChatInput', { fg = p.fg, bg = p.chat_input_bg })
+  hl('GrandoJChatPlaceholder', { fg = p.fg_muted, bg = p.chat_input_bg, italic = true })
+  hl('GrandoJChatBorder', { fg = p.chat_border, bg = p.bg_panel })
+  hl('GrandoJChatBorderFocus', { fg = p.accent, bg = p.bg_panel, bold = true })
+  hl('GrandoJChatSend', { fg = p.accent_fg, bg = p.accent_bg, bold = true })
+  hl('GrandoJChatAction', { fg = p.fg_muted, bg = p.bg_panel, underline = true })
+  hl('GrandoJChatError', { fg = p.error, bg = p.chat_error_bg })
+  hl('GrandoJChatErrorLabel', { fg = p.error, bg = p.bg_panel, bold = true })
+  hl('GrandoJChatPickerSel', { fg = p.accent_fg, bg = p.accent_bg, bold = true })
+  hl('GrandoJChatStream', { fg = p.accent_strong, bg = p.bg_panel, bold = true })
 
   if M.transparent then
     -- fundo segue o terminal: superfícies sem bg próprio, só
@@ -197,6 +231,17 @@ function M.apply(variant, opts)
       'GrandoJBreadcrumbFile', 'GrandoJTabInactive', 'GrandoJTabClose',
       'GrandoJTabModified', 'GrandoJDiagError', 'GrandoJDiagWarn',
       'GrandoJStatusAccent', 'CursorLine',
+      -- chat transparente: superfícies seguem o terminal, barra
+      -- verde/chips pelo texto e borda mantêm a hierarquia;
+      -- só enviar/seleção do seletor conservam fundo de acento
+      'GrandoJChatTitle', 'GrandoJChatUser', 'GrandoJChatUserLabel',
+      'GrandoJChatAssistantLabel', 'GrandoJChatMuted',
+      'GrandoJChatSystem', 'GrandoJChatChip',
+      'GrandoJChatChipRemove', 'GrandoJChatInput',
+      'GrandoJChatPlaceholder', 'GrandoJChatBorder',
+      'GrandoJChatBorderFocus', 'GrandoJChatAction',
+      'GrandoJChatError', 'GrandoJChatErrorLabel',
+      'GrandoJChatStream',
     }) do
       local current = vim.api.nvim_get_hl(0, { name = group })
       current.bg = nil

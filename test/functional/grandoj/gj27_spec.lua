@@ -473,6 +473,9 @@ describe('grandoj anexos universais e chat lateral', function()
     local out = lua([[
       local server = start_fake()
       local root = project()
+      -- isolamento: largura salva de execuções anteriores não
+      -- pode empurrar o resize para o teto e quebrar o teste
+      os.remove(vim.fn.stdpath('state') .. '/grandoj-layout.json')
       local ai = setup_creatingj(server, { layout_restore = true })
       local layout = require('grandoj.ui.layout')
       local ui = require('grandoj.ui.ai')
