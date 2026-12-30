@@ -77,7 +77,7 @@ describe('grandoj ia creatingj', function()
         provider = ai.status().provider,
         logged_in = ai.status().logged_in,
         count = read_state(server).count,
-        panel_login = lines:find('faça login', 1, true) ~= nil,
+        panel_login = lines:find('Faça login', 1, true) ~= nil,
       }
     ]])
     eq(nil, out.handle)
