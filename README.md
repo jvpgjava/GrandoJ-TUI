@@ -389,6 +389,7 @@ Tudo carrega sob demanda (lazy), usa só ferramenta já instalada na máquina �
 - **GitHub** (**GH** ou `:GrandoJGitHub`): PRs e issues pelo `gh` já autenticado por você — listar, detalhe com comentários, checks, comentar e checkout de PR confirmados, sem token próprio da IDE.
 - **Preview** (`:GrandoJPreview`): imagem desenhada no terminal quando ele suporta graphics (kitty/iTerm2/sixel), com fallback honesto de metadados; diagrama Mermaid renderizado em texto ou via `mmdc` detectado.
 - **REPL** (`:GrandoJREPL`): interpretador da linguagem detectado no PATH em painel próprio, enviar linha, seleção ou arquivo; iniciar exige workspace confiável ou confirmação.
+- **E2E de browser com evidência** (`:GrandoJE2E <url> [texto esperado]` ou cenário `.grandoj/e2e.json` em workspace confiável): usa o Chromium/Chrome/Edge já instalado — nada é baixado —, abre a página, confere texto presente/ausente, tira print PNG de cada página e gera relatório em `.grandoj/evidence/<data-hora>/` com `report.pdf`, `report.html`, `results.json` e os prints. Clique/digitar continua pela CLI local `creatingj`, quando instalada.
 - **Aviso de release nova** (`:GrandoJUpdate`): opt-in na configuração (`update.enabled`), checagem manual ou automática em intervalo configurável, sem telemetria e sem conta; Lite nunca checa sozinho.
 
 ---

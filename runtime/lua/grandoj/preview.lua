@@ -549,7 +549,7 @@ function M.render_mermaid_text(block_lines)
           '^participant%s+([%w_%-]+)%s+as%s+(.+)$')
         local solo = line:match('^participant%s+([%w_%-]+)$')
         local from, arrow, to, text = line:match(
-          '^([%w_%-]+)%s*(%-%->>?)%s*([%w_%-]+)%s*:%s*(.*)$')
+          '^([%w_%-]+)%s*(%-+>>?)%s*([%w_%-]+)%s*:%s*(.*)$')
         if who then
           node(who, alias)
         elseif solo then
