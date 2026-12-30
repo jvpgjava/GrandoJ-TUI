@@ -683,6 +683,28 @@ function M.export_collection(dir)
   return count, errors
 end
 
+---@param path string destino .json
+---@return boolean ok, string|nil err
+function M.export_openapi(path)
+  if not state.collection then
+    return false, 'painel de API ainda não aberto'
+  end
+  local requests = {}
+  for _, entry in ipairs(state.collection.requests) do
+    local req = http().read_request_file(entry.path, entry.index)
+    if req then
+      requests[#requests + 1] = sanitize_secrets(req)
+    end
+  end
+  local target = vim.fn.expand(path)
+  local ok = vim.fn.writefile(vim.split(http().to_openapi(requests,
+    { title = state.collection.name }), '\n'), target) == 0
+  state.message = ok and ('OpenAPI exportado: ' .. target)
+    or ('não consegui escrever ' .. target)
+  M.render()
+  return ok, ok and nil or state.message
+end
+
 ---@param opts table|nil { confirm: fun(msg): boolean }
 ---@return boolean ok, string|nil err
 function M.delete_selected(opts)

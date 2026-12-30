@@ -158,6 +158,32 @@ function M.mask_text(text, vars)
   return security().display(out)
 end
 
+--- Percent-encoding de componente (query/form), preservando {{vars}}.
+---@param text string
+---@return string
+function M.url_encode(text)
+  local parts, i = {}, 1
+  text = tostring(text or '')
+  while i <= #text do
+    local var = text:match('^{{[%w_.-]+}}', i)
+    if var then
+      parts[#parts + 1] = var
+      i = i + #var
+    else
+      local c = text:sub(i, i)
+      if c:match('[%w%-%._~]') then
+        parts[#parts + 1] = c
+      elseif c == ' ' then
+        parts[#parts + 1] = '+'
+      else
+        parts[#parts + 1] = ('%%%02X'):format(c:byte())
+      end
+      i = i + 1
+    end
+  end
+  return table.concat(parts)
+end
+
 local function is_secret_header(name)
   local lower = name:lower()
   return lower == 'authorization' or lower == 'cookie'
@@ -234,7 +260,7 @@ function M.resolve(req, vars)
   end
   out.auth = vim.deepcopy(req.auth or { type = 'none' })
   for _, field in ipairs({ 'token', 'username', 'password', 'value',
-      'header' }) do
+      'header', 'placement' }) do
     if out.auth[field] then
       out.auth[field] = sub(out.auth[field])
     end
@@ -282,7 +308,7 @@ function M.display_request(req, vars)
     lines[#lines + 1] = 'Authorization: Basic ••• ('
       .. M.mask_text(M.substitute(auth.username or '', merged,
         { masked = true }), merged) .. ')'
-  elseif auth.type == 'apikey' then
+  elseif auth.type == 'apikey' and auth.placement ~= 'query' then
     lines[#lines + 1] = (auth.header or 'X-API-Key') .. ': •••'
   end
   if req.body and req.body ~= '' then
@@ -525,7 +551,7 @@ function M.to_http(req, opts)
   local auth = req.auth or {}
   if auth.type == 'bearer' then
     lines[#lines + 1] = 'Authorization: Bearer ' .. show(auth.token, true)
-  elseif auth.type == 'apikey' then
+  elseif auth.type == 'apikey' and auth.placement ~= 'query' then
     lines[#lines + 1] = (auth.header or 'X-API-Key') .. ': '
       .. show(auth.value, true)
   end
@@ -664,11 +690,18 @@ function M.parse_bru(text)
       end
       req.body_type = name:sub(6)
       if name == 'body:multipart-form' then
+        for _, field in ipairs(fields) do
+          local file = field.value:match('^@file%((.+)%)$')
+          if file then
+            field.value = '@' .. file
+          end
+        end
         req.form = fields
       else
         local parts = {}
         for _, field in ipairs(fields) do
-          parts[#parts + 1] = field.name .. '=' .. field.value
+          parts[#parts + 1] = M.url_encode(field.name) .. '='
+            .. M.url_encode(field.value)
         end
         req.body = table.concat(parts, '&')
         if not M.header_get(req, 'Content-Type') then
@@ -687,9 +720,12 @@ function M.parse_bru(text)
         password = dict_get(entries, 'password') or '' }
     elseif name == 'auth:apikey' then
       local entries = parse_bru_dict(block.content)
+      local placement = dict_get(entries, 'placement') or 'header'
       req.auth = { type = 'apikey',
         header = dict_get(entries, 'key') or 'X-API-Key',
-        value = dict_get(entries, 'value') or '' }
+        value = dict_get(entries, 'value') or '',
+        placement = placement == 'queryparams' and 'query'
+          or placement }
     elseif name == 'vars:pre-request' or name == 'vars' then
       for _, entry in ipairs(parse_bru_dict(block.content)) do
         if entry.enabled then
@@ -714,7 +750,8 @@ function M.parse_bru(text)
   local query = {}
   for _, param in ipairs(query_params) do
     if param.enabled then
-      query[#query + 1] = param.key .. '=' .. param.value
+      query[#query + 1] = M.url_encode(param.key) .. '='
+        .. M.url_encode(param.value)
     end
   end
   if #query > 0 then
@@ -787,13 +824,18 @@ function M.to_bru(req)
     blocks[#blocks + 1] = bru_dict_block('auth:apikey', {
       { key = 'key', value = auth.header or 'X-API-Key' },
       { key = 'value', value = auth.value or '{{apiKey}}' },
-      { key = 'placement', value = 'header' },
+      { key = 'placement', value = auth.placement == 'query'
+        and 'queryparams' or 'header' },
     })
   end
   if body_type == 'multipart-form' and req.form then
     local entries = {}
     for _, field in ipairs(req.form) do
-      entries[#entries + 1] = { key = field.name, value = field.value }
+      local value = field.value
+      if value:sub(1, 1) == '@' then
+        value = '@file(' .. value:sub(2) .. ')'
+      end
+      entries[#entries + 1] = { key = field.name, value = value }
     end
     blocks[#blocks + 1] = bru_dict_block('body:multipart-form', entries)
   elseif body_type == 'form-urlencoded' and req.body ~= '' then
@@ -971,9 +1013,17 @@ function M.parse_curl(text)
         errors[#errors + 1] = 'header ignorado: '
           .. M.mask_text(header):sub(1, 60)
       end
+    elseif flag == '--data-urlencode' then
+      local data = value()
+      local name, field_value = data:match('^([^=]+)=(.*)$')
+      if name then
+        data = M.url_encode(name) .. '=' .. M.url_encode(field_value)
+      else
+        data = M.url_encode(data)
+      end
+      data_parts[#data_parts + 1] = data
     elseif flag == '-d' or flag == '--data' or flag == '--data-raw'
-        or flag == '--data-binary' or flag == '--data-ascii'
-        or flag == '--data-urlencode' then
+        or flag == '--data-binary' or flag == '--data-ascii' then
       data_parts[#data_parts + 1] = value()
     elseif flag == '--json' then
       data_parts[#data_parts + 1] = value()
@@ -1067,7 +1117,16 @@ function M.to_curl(req, opts)
   if method ~= 'GET' or (req.body and req.body ~= '') then
     parts[#parts + 1] = '-X ' .. method
   end
-  parts[#parts + 1] = shell_quote(show(req.url))
+  local export_url = show(req.url)
+  local export_auth = req.auth or {}
+  if export_auth.type == 'apikey'
+      and export_auth.placement == 'query' then
+    export_url = export_url
+      .. (export_url:find('?', 1, true) and '&' or '?')
+      .. M.url_encode(export_auth.header or 'api_key') .. '='
+      .. show(export_auth.value, true)
+  end
+  parts[#parts + 1] = shell_quote(export_url)
   for _, header in ipairs(req.headers or {}) do
     if header.enabled ~= false then
       parts[#parts + 1] = '-H ' .. shell_quote(header.name .. ': '
@@ -1081,7 +1140,7 @@ function M.to_curl(req, opts)
   elseif auth.type == 'basic' then
     parts[#parts + 1] = '-u ' .. shell_quote(show(auth.username)
       .. ':' .. show(auth.password, true))
-  elseif auth.type == 'apikey' then
+  elseif auth.type == 'apikey' and auth.placement ~= 'query' then
     parts[#parts + 1] = '-H ' .. shell_quote(
       (auth.header or 'X-API-Key') .. ': ' .. show(auth.value, true))
   end
@@ -1263,7 +1322,9 @@ function M.parse_openapi(input)
                 elseif scheme.type == 'apiKey' then
                   req.auth = { type = 'apikey',
                     header = scheme.name or 'X-API-Key',
-                    value = '{{apiKey}}' }
+                    value = '{{apiKey}}',
+                    placement = scheme['in'] == 'query' and 'query'
+                      or 'header' }
                 end
               end
             end
@@ -1277,6 +1338,106 @@ function M.parse_openapi(input)
     errors[#errors + 1] = 'nenhuma operação encontrada nos paths'
   end
   return requests, errors
+end
+
+--- Exporta requisições como OpenAPI 3 JSON. Segredo nunca vai:
+--- auth vira securityScheme e variável {{...}} some da URL/corpo
+--- mascarado.
+---@param requests table[]
+---@param opts table|nil { title: string, server: string }
+---@return string JSON
+function M.to_openapi(requests, opts)
+  opts = opts or {}
+  local paths, schemes = {}, {}
+  local server = opts.server
+  for _, req in ipairs(requests or {}) do
+    local parsed = M.parse_url(req.url or '')
+    local path = parsed and parsed.path or '/'
+    path = path:gsub('%?.*$', ''):gsub('{{%s*([%w_.-]+)%s*}}', '{%1}')
+    if not server and parsed then
+      server = parsed.scheme .. '://' .. parsed.host
+        .. (parsed.port and (':' .. parsed.port) or '')
+    end
+    local operation = { summary = req.name or ((req.method or 'GET')
+      .. ' ' .. path), responses = { ['200'] = {
+      description = 'Resposta' } } }
+    local parameters = {}
+    for name in path:gmatch('{([%w_.-]+)}') do
+      parameters[#parameters + 1] = { name = name, ['in'] = 'path',
+        required = true, schema = { type = 'string' } }
+    end
+    local query = (req.url or ''):match('%?(.*)$')
+    if query then
+      for pair in (query .. '&'):gmatch('([^&]*)&') do
+        local name = pair:match('^([^=]+)')
+        if name and name ~= '' then
+          parameters[#parameters + 1] = { name = name,
+            ['in'] = 'query', schema = { type = 'string' } }
+        end
+      end
+    end
+    for _, header in ipairs(req.headers or {}) do
+      if header.enabled ~= false
+          and not is_secret_header(header.name)
+          and header.name:lower() ~= 'content-type' then
+        parameters[#parameters + 1] = { name = header.name,
+          ['in'] = 'header', schema = { type = 'string' } }
+      end
+    end
+    if #parameters > 0 then
+      operation.parameters = parameters
+    end
+    local auth = req.auth or {}
+    if auth.type == 'bearer' then
+      schemes.bearerAuth = { type = 'http', scheme = 'bearer' }
+      operation.security = { { bearerAuth = {} } }
+    elseif auth.type == 'basic' then
+      schemes.basicAuth = { type = 'http', scheme = 'basic' }
+      operation.security = { { basicAuth = {} } }
+    elseif auth.type == 'apikey' then
+      schemes.apiKeyAuth = { type = 'apiKey',
+        name = auth.header or 'X-API-Key',
+        ['in'] = auth.placement == 'query' and 'query' or 'header' }
+      operation.security = { { apiKeyAuth = {} } }
+    end
+    if req.form and #req.form > 0 then
+      local properties = {}
+      for _, field in ipairs(req.form) do
+        properties[field.name] = { type = 'string' }
+      end
+      operation.requestBody = { content = {
+        ['multipart/form-data'] = { schema = { type = 'object',
+          properties = properties } } } }
+    elseif req.body and req.body ~= '' then
+      local content_type = M.header_get(req, 'Content-Type')
+        or 'application/json'
+      local example = M.mask_text(M.substitute(req.body, req.vars,
+        { masked = true }), req.vars)
+      example = example:gsub(
+        '("[%w_-]*[Tt]oken[%w_-]*"%s*:%s*")[^"]*(")', '%1•••%2')
+        :gsub('("[%w_-]*[Pp]assword[%w_-]*"%s*:%s*")[^"]*(")',
+          '%1•••%2')
+        :gsub('("[%w_-]*[Ss]ecret[%w_-]*"%s*:%s*")[^"]*(")', '%1•••%2')
+        :gsub('("[%w_-]*[Aa]pi[_-]?[Kk]ey[%w_-]*"%s*:%s*")[^"]*(")',
+          '%1•••%2')
+      local ok, decoded = pcall(vim.json.decode, example)
+      operation.requestBody = { content = { [content_type] = {
+        example = ok and decoded or example } } }
+    end
+    paths[path] = paths[path] or {}
+    paths[path][(req.method or 'GET'):lower()] = operation
+  end
+  local spec = { openapi = '3.0.3',
+    info = { title = opts.title or 'Coleção GrandoJ',
+      version = '1.0.0' },
+    paths = paths }
+  if server then
+    spec.servers = { { url = server } }
+  end
+  if next(schemes) then
+    spec.components = { securitySchemes = schemes }
+  end
+  return pretty_json(spec) .. '\n'
 end
 
 -- Coleção no projeto ----------------------------------------------------------
@@ -1569,15 +1730,25 @@ end
 local function build_curl(resolved, opts)
   local cfg_file, head_file, body_file =
     vim.fn.tempname(), vim.fn.tempname(), vim.fn.tempname()
+  local send_url = resolved.url
+  local send_auth = resolved.auth or {}
+  if send_auth.type == 'apikey' and send_auth.placement == 'query'
+      and send_auth.value and send_auth.value ~= '' then
+    send_url = send_url
+      .. (send_url:find('?', 1, true) and '&' or '?')
+      .. M.url_encode(send_auth.header or 'api_key') .. '='
+      .. M.url_encode(send_auth.value)
+  end
   local lines = { 'silent', 'show-error',
-    'url = ' .. cfg_escape(resolved.url) }
+    'url = ' .. cfg_escape(send_url) }
   local headers = vim.deepcopy(resolved.headers)
   local auth = resolved.auth or {}
   if auth.type == 'bearer' and auth.token and auth.token ~= ''
       and not M.header_get(resolved, 'Authorization') then
     headers[#headers + 1] = { name = 'Authorization',
       value = 'Bearer ' .. auth.token }
-  elseif auth.type == 'apikey' and auth.value and auth.value ~= '' then
+  elseif auth.type == 'apikey' and auth.placement ~= 'query'
+      and auth.value and auth.value ~= '' then
     headers[#headers + 1] = { name = auth.header or 'X-API-Key',
       value = auth.value }
   end
@@ -1675,6 +1846,9 @@ local function finish(resolved, built, result, started, opts)
   local write_status, time_total, size_download =
     stdout:match('^(%d+) ([%d.]+) (%d+)')
   status = status or tonumber(write_status)
+  if status == 0 then
+    status = nil
+  end
   if not result or (result.code ~= 0 and not status) then
     local code = result and result.code or -1
     local detail = curl_errors[code]
