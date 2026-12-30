@@ -1692,6 +1692,14 @@ function M.conversation_id()
   return conversation_id
 end
 
+--- Retoma conversa anterior da conta: próximas mensagens
+--- continuam nela no servidor.
+---@param id string|nil
+function M.set_conversation_id(id)
+  conversation_id = (type(id) == 'string' and id ~= '') and id or nil
+  return conversation_id
+end
+
 function M.teardown()
   M.cancel()
   preview = nil

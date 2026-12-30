@@ -327,6 +327,12 @@ local function create_commands()
       require('grandoj.ui.ai').run('refactor')
     elseif sub == 'complete' then
       require('grandoj.ui.ai').run('complete')
+    elseif sub == 'history' then
+      require('grandoj.ui.layout').open_ai()
+      require('grandoj.ui.ai').open_history()
+    elseif sub == 'new' then
+      require('grandoj.ui.ai').new_conversation()
+      require('grandoj.ui.ai').open()
     elseif sub == 'chat' then
       local _, login_pedido = require('grandoj.ui.ai').open()
       if not login_pedido then
@@ -395,6 +401,7 @@ local function create_commands()
       return { 'panel', 'toggle', 'enable', 'disable', 'status', 'explain',
         'explain-error', 'test', 'refactor', 'complete', 'chat',
         'attach', 'login', 'logout', 'cancel', 'apply', 'discard',
+        'history', 'new',
         'mode', 'usage', 'projects', 'agent', 'agent-cancel' }
     end })
   vim.api.nvim_create_user_command('GrandoJPlugins', function(cmd)

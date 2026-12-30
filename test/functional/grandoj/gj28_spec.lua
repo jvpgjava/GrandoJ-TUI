@@ -117,9 +117,9 @@ describe('grandoj chat design system', function()
           and empty_text:find('╰', 1, true) ~= nil
           and empty_text:find('│ › ', 1, true) ~= nil,
         -- placeholder é texto virtual: não está no buffer
-        placeholder_virt = hls['virt:Pergunte algo…  (@ anexa arquivo)']
+        placeholder_virt = hls['virt:Peça uma edição ou faça uma pergunta…']
           == 'GrandoJChatPlaceholder',
-        placeholder_not_in_buffer = empty_text:find('Pergunte algo', 1, true)
+        placeholder_not_in_buffer = empty_text:find('pergunta…', 1, true)
           == nil,
         input_inside_box = st.footer_start == st.input_start + 1,
       }

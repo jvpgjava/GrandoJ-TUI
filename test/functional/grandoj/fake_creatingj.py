@@ -54,6 +54,27 @@ class Handler(BaseHTTPRequestHandler):
                 "recentRecords": [{}, {}],
             })
             return
+        if self.path.startswith("/api/v1/conversations?"):
+            self.reply(200, {"items": [{
+                "id": "conv-1", "title": "Conversa de teste",
+                "modelId": "modelo-padrao",
+                "createdAt": "2026-12-29T10:00:00Z",
+                "updatedAt": "2026-12-29T10:05:00Z"}],
+                "page": 0, "size": 30, "totalElements": 1})
+            return
+        if self.path == "/api/v1/conversations/conv-1":
+            self.reply(200, {
+                "conversation": {"id": "conv-1",
+                    "title": "Conversa de teste"},
+                "messages": [
+                    {"id": "m1", "role": "USER",
+                     "content": "pergunta anterior",
+                     "sequenceNum": 1},
+                    {"id": "m2", "role": "ASSISTANT",
+                     "content": "resposta anterior",
+                     "sequenceNum": 2}],
+                "generations": []})
+            return
         if self.path == "/api/v1/projects":
             self.reply(200, {"items": state["projects"]})
             return
