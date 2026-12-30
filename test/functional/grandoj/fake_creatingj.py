@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """CreatingJ falso no contrato real: login, conversa/SSE
-(projectId/assistantMode), cota (usedTokens/remainingTokens/
+(projectId/assistantMode/routingPreference AUTO|FAST|QUALITY|
+PRIVATE; modelId/providerId no COMPLETED só quando o
+conteúdo pede "com-modelo", para o caminho sem campo seguir
+testado nos outros specs), cota (usedTokens/remainingTokens/
 usedRequests/remainingRequests/recentRecords), projetos e
 agente (goal/workspaceFiles/includeProjectRag/ragTopK,
 propostas toolName/targetPath/commandText/rationale/
@@ -105,6 +108,13 @@ class Handler(BaseHTTPRequestHandler):
             })
             return
         if self.path == "/api/v1/conversations/conv-1/messages/stream":
+            if "modelPreference" in body:
+                self.reply(400, {"title": "modelPreference fora do contrato"})
+                return
+            if body.get("routingPreference") not in (
+                    None, "AUTO", "FAST", "QUALITY", "PRIVATE"):
+                self.reply(400, {"title": "routingPreference fora do contrato"})
+                return
             state["last_chat_body"] = body
             save()
             events = [
@@ -117,6 +127,9 @@ class Handler(BaseHTTPRequestHandler):
                  "promptTokens": 10, "completionTokens": 2,
                  "totalTokens": 12},
             ]
+            if "com-modelo" in str(body.get("content", "")):
+                events[-1]["modelId"] = "modelo-falso-1"
+                events[-1]["providerId"] = "provedor-falso"
             if "demora" in str(body.get("content", "")):
                 time.sleep(3)
             data = "".join(

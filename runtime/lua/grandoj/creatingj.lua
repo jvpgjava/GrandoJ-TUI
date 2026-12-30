@@ -16,6 +16,16 @@ M.modes = {
   { id = 'ARCHITECT', label = 'Arquiteto' },
 }
 
+-- Preferência de roteamento do harness: quem escolhe provedor
+-- e modelo é o servidor (chaves só no ambiente dele); aqui vai
+-- só o campo routingPreference no envio da mensagem.
+M.routing_preferences = {
+  { id = 'AUTO', label = 'Auto' },
+  { id = 'FAST', label = 'Rápido' },
+  { id = 'QUALITY', label = 'Qualidade' },
+  { id = 'PRIVATE', label = 'Privado' },
+}
+
 local function ai()
   return require('grandoj.ai')
 end
@@ -111,6 +121,81 @@ function M.cycle_mode()
   end
   M.set_mode('DEFAULT')
   return 'DEFAULT'
+end
+
+---@param id string
+---@return boolean
+function M.valid_routing_preference(id)
+  for _, pref in ipairs(M.routing_preferences) do
+    if pref.id == id then return true end
+  end
+  return false
+end
+
+---@param id string
+---@return string rótulo em português
+function M.routing_preference_label(id)
+  for _, pref in ipairs(M.routing_preferences) do
+    if pref.id == id then return pref.label end
+  end
+  return 'Auto'
+end
+
+---@return string AUTO|FAST|QUALITY|PRIVATE (persistido)
+function M.routing_preference()
+  local state = read_state()
+  -- chave antiga lida só para não perder a preferência salva
+  local pref = state.routing_preference or state.model_preference
+  return M.valid_routing_preference(pref) and pref or 'AUTO'
+end
+
+---@param id string
+---@return boolean ok, string|nil err
+function M.set_routing_preference(id)
+  if not M.valid_routing_preference(id) then
+    return false, 'preferência de roteamento desconhecida: '
+      .. tostring(id) .. ' (use Auto, Rápido, Qualidade '
+      .. 'ou Privado)'
+  end
+  local state = read_state()
+  state.routing_preference = id
+  if not write_state(state) then
+    return false, 'não consegui gravar a preferência de roteamento'
+  end
+  return true, nil
+end
+
+---@return string próxima preferência (Auto → Rápido → …)
+function M.cycle_routing_preference()
+  local current = M.routing_preference()
+  for i, pref in ipairs(M.routing_preferences) do
+    if pref.id == current then
+      local next_pref = M.routing_preferences[i % #M.routing_preferences + 1].id
+      M.set_routing_preference(next_pref)
+      return next_pref
+    end
+  end
+  M.set_routing_preference('AUTO')
+  return 'AUTO'
+end
+
+--- Linha com o modelo que o servidor diz ter usado; sem
+--- modelId/providerId (backend sem harness) devolve nil
+--- e nada é exibido nem inventado.
+---@param model_id string|nil
+---@param provider_id string|nil
+---@return string|nil
+function M.model_line(model_id, provider_id)
+  local model = type(model_id) == 'string'
+    and vim.trim(display(model_id)) or ''
+  local provider = type(provider_id) == 'string'
+    and vim.trim(display(provider_id)) or ''
+  if model ~= '' and provider ~= '' then
+    return 'modelo: ' .. model .. ' · ' .. provider
+  end
+  if model ~= '' then return 'modelo: ' .. model end
+  if provider ~= '' then return 'provedor: ' .. provider end
+  return nil
 end
 
 local function canonical(root)

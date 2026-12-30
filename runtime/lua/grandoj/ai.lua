@@ -627,7 +627,7 @@ local function truncate_utf8_bytes(text, limit)
 end
 
 --- Pedido em streaming ao provedor OpenAI-compatible.
---- callbacks: on_delta(texto), on_done({text, usage, model}),
+--- callbacks: on_delta(texto), on_done({text, usage, model, provider}),
 --- on_error(mensagem, tipo) com tipo cancelled|timeout|http|network.
 --- Recusa síncrona (desligado, sem consentimento...) retorna nil+erro
 --- sem chamar callback e sem tocar a rede.
@@ -742,7 +742,8 @@ function M.request(messages, opts, callbacks)
       .. conversation_id .. '/messages/stream'
     local cj = require('grandoj.creatingj')
     local payload = { content = content,
-      assistantMode = cj.mode() }
+      assistantMode = cj.mode(),
+      routingPreference = cj.routing_preference() }
     -- projeto associado ao workspace vai junto (projectId):
     -- é ele que liga RAG e regras do projeto no servidor.
     -- Sem associação, o campo simplesmente não vai.
@@ -775,6 +776,7 @@ function M.request(messages, opts, callbacks)
   local state = {
     job = nil, cancelled = false, timed_out = false, done = false,
     text = {}, raw = {}, raw_bytes = 0, usage = nil, model = nil,
+    provider = nil,
     stderr = {}, partial = '', generation_id = nil, provider_error = nil,
   }
   running = state
@@ -810,6 +812,11 @@ function M.request(messages, opts, callbacks)
         text = table.concat(state.text),
         usage = state.usage,
         model = state.model or cfg.model,
+        provider = state.provider,
+        -- só o que o servidor informou (nil sem harness)
+        model_id = cfg.provider == 'creatingj'
+          and state.model or nil,
+        provider_id = state.provider,
       })
     end
   end
@@ -820,6 +827,15 @@ function M.request(messages, opts, callbacks)
     end
     if cfg.provider == 'creatingj' then
       state.generation_id = chunk.generationId or state.generation_id
+      -- opcionais: backend sem harness não manda e nada muda
+      if type(chunk.modelId) == 'string'
+          and chunk.modelId ~= '' then
+        state.model = chunk.modelId
+      end
+      if type(chunk.providerId) == 'string'
+          and chunk.providerId ~= '' then
+        state.provider = chunk.providerId
+      end
       if chunk.totalTokens or chunk.promptTokens then
         state.usage = {
           prompt_tokens = tonumber(chunk.promptTokens),
