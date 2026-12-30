@@ -333,28 +333,35 @@ local function create_commands()
       end
       name, steps = scenario.name, scenario.steps
     end
-    echo('e2e rodando no browser…')
-    local result, err = e2e.run({ steps = steps, root = root,
-      config = config, name = name })
-    if not result then
-      echo(tostring(err), 'WarningMsg')
-      return
-    end
-    local lines = { ('%d/%d passos passaram'):format(
-      result.passed, result.total), '' }
-    for _, entry in ipairs(result.steps) do
-      lines[#lines + 1] = ('%s %d. %s — %s (%d ms)%s'):format(
-        entry.ok and '✓' or '✗', entry.step, entry.action,
-        entry.detail, entry.ms,
-        entry.screenshot and (' · ' .. entry.screenshot) or '')
-    end
-    lines[#lines + 1] = ''
-    lines[#lines + 1] = 'Evidência: ' .. result.dir
-    lines[#lines + 1] = '  report.html · results.json'
-      .. (result.pdf and ' · report.pdf' or ' · PDF falhou')
-    show_float('E2E browser', lines)
+    e2e.choose_output({ root = root }, function(output, choose_err)
+      if not output then
+        echo(choose_err or 'e2e cancelado; nenhuma evidência '
+          .. 'foi gerada', 'WarningMsg')
+        return
+      end
+      echo('e2e rodando no browser…')
+      local result, err = e2e.run({ steps = steps, root = root,
+        config = config, name = name, output_dir = output })
+      if not result then
+        echo(tostring(err), 'WarningMsg')
+        return
+      end
+      local lines = { ('%d/%d passos passaram'):format(
+        result.passed, result.total), '' }
+      for _, entry in ipairs(result.steps) do
+        lines[#lines + 1] = ('%s %d. %s — %s (%d ms)%s'):format(
+          entry.ok and '✓' or '✗', entry.step, entry.action,
+          entry.detail, entry.ms,
+          entry.screenshot and (' · ' .. entry.screenshot) or '')
+      end
+      lines[#lines + 1] = ''
+      lines[#lines + 1] = 'Evidência nesta máquina: ' .. result.dir
+      lines[#lines + 1] = '  report.html · results.json'
+        .. (result.pdf and ' · report.pdf' or ' · PDF falhou')
+      show_float('E2E browser', lines)
+    end)
   end, { nargs = '*',
-    desc = 'E2E no browser com print e evidência PDF/HTML' })
+    desc = 'E2E no browser com print e evidência local PDF/HTML' })
   vim.api.nvim_create_user_command('GrandoJAI', function(cmd)
     local ai = require('grandoj.ai')
     local sub = cmd.fargs[1] or 'panel'
@@ -742,6 +749,8 @@ function M.setup(opts)
     'Banco: query da seleção ou buffer')
   lazy_command('GrandoJDBSchema', 'grandoj.db', 'Banco: schema')
   lazy_command('GrandoJDBExport', 'grandoj.db', 'Banco: exportar')
+  lazy_command('GrandoJDBVisual', 'grandoj.db_visual',
+    'Banco visual: tabelas e grade editável')
   lazy_command('GrandoJHttp', 'grandoj.http_client', 'Cliente HTTP / API')
   lazy_command('GrandoJHttpSend', 'grandoj.http_client',
     'API: enviar requisição do buffer')

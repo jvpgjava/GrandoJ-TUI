@@ -9,7 +9,8 @@ local M = {}
 local state = {
   buf = nil, win = nil, dir = nil, home = nil, project = nil,
   entries = {}, visible = {}, selected = 1, filter = '',
-  show_hidden = false, on_pick = nil, line_map = {},
+  show_hidden = false, on_pick = nil, on_cancel = nil,
+  directories_only = false, title = nil, line_map = {},
   truncated = false,
 }
 local MAX_ENTRIES = 2000
@@ -41,8 +42,10 @@ local function scan()
       local path = join(state.dir, name)
       local dir = kind == 'directory'
         or (kind == 'link' and is_dir(path))
-      state.entries[#state.entries + 1] =
-        { name = name, path = path, dir = dir }
+      if not state.directories_only or dir then
+        state.entries[#state.entries + 1] =
+          { name = name, path = path, dir = dir }
+      end
       if #state.entries >= MAX_ENTRIES then
         state.truncated = true
         break
@@ -74,14 +77,18 @@ local function render()
   end
   local attach = require('grandoj.ai_attach')
   local lines = {
-    'Anexar arquivo do computador',
+    state.title or 'Anexar arquivo do computador',
     state.dir,
-    ('[↑ acima] [Home] [Projeto] [ocultos: %s] [fechar]')
-      :format(state.show_hidden and 'sim' or 'não'),
+    ('[↑ acima] [Home] [Projeto] [ocultos: %s]%s [fechar]')
+      :format(state.show_hidden and 'sim' or 'não',
+        state.directories_only and ' [Usar esta pasta]' or ''),
     ('Filtro: %s%s'):format(state.filter,
       state.filter == '' and ' (digite para filtrar)' or ''),
-    '↑↓ escolhe · Enter abre pasta/anexa · ←/Backspace volta · '
-      .. '. ocultos · clique abre/anexa · Esc fecha',
+    state.directories_only
+      and '↑↓ escolhe · Enter abre · u usa esta pasta · '
+        .. '← volta · . ocultos · Esc cancela'
+      or '↑↓ escolhe · Enter abre pasta/anexa · ←/Backspace volta · '
+        .. '. ocultos · clique abre/anexa · Esc fecha',
     '',
   }
   state.line_map = {}
@@ -182,11 +189,25 @@ function M.goto_dir(dir)
   return true
 end
 
-function M.close()
+function M.close(cancelled)
+  local on_cancel = state.on_cancel
   if state.win and vim.api.nvim_win_is_valid(state.win) then
     vim.api.nvim_win_close(state.win, true)
   end
-  state.win, state.buf, state.on_pick = nil, nil, nil
+  state.win, state.buf, state.on_pick, state.on_cancel =
+    nil, nil, nil, nil
+  state.directories_only, state.title = false, nil
+  if cancelled and on_cancel then on_cancel() end
+end
+
+--- Modo pasta: confirma a pasta atualmente aberta.
+---@return boolean
+function M.pick_current()
+  if not state.directories_only then return false end
+  local on_pick, dir = state.on_pick, state.dir
+  M.close()
+  if on_pick then on_pick(dir) end
+  return true
 end
 
 --- Enter/clique no item: pasta entra, arquivo anexa (callback).
@@ -229,14 +250,16 @@ function M.click(pos)
   elseif hit('[ocultos:') then
     M.toggle_hidden()
     return true
+  elseif hit('[Usar esta pasta]') then
+    return M.pick_current()
   elseif hit('[fechar]') then
-    M.close()
+    M.close(true)
     return true
   end
   return false
 end
 
----@param opts table { start_dir?, project?, on_pick: fun(path) }
+---@param opts table { start_dir?, project?, title?, directories_only?, on_pick: fun(path), on_cancel?: fun() }
 ---@return boolean abriu
 function M.open(opts)
   opts = opts or {}
@@ -251,8 +274,12 @@ function M.open(opts)
   state.filter, state.selected = '', 1
   state.show_hidden = opts.show_hidden or false
   state.on_pick = opts.on_pick
+  state.on_cancel = opts.on_cancel
+  state.directories_only = opts.directories_only or false
+  state.title = opts.title
   local float = require('grandoj.ui.float')
-  local win, buf = float.open('Anexar arquivo', { '…' })
+  local win, buf = float.open(opts.title or 'Anexar arquivo',
+    { '…' })
   state.win, state.buf = win, buf
   vim.bo[buf].filetype = 'grandoj-file-picker'
   local map_opts = { buffer = buf, silent = true, nowait = true }
@@ -278,8 +305,16 @@ function M.open(opts)
   end, 'GrandoJ anexar: apagar filtro / pasta acima')
   map('.', M.toggle_hidden, 'GrandoJ anexar: mostrar/ocultar ocultos')
   map('<Esc>', function()
-    if state.filter ~= '' then M.set_filter('') else M.close() end
+    if state.filter ~= '' then
+      M.set_filter('')
+    else
+      M.close(true)
+    end
   end, 'GrandoJ anexar: limpar filtro / fechar')
+  if state.directories_only then
+    map('u', M.pick_current,
+      'GrandoJ pasta: usar esta pasta')
+  end
   map('q', function() M.set_filter(state.filter .. 'q') end,
     'GrandoJ anexar: filtrar')
   vim.keymap.set('n', '<LeftMouse>', function()
@@ -289,7 +324,8 @@ function M.open(opts)
   -- digitar filtra (letras, números e sinais de nome de arquivo)
   for ch in ('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ'
       .. '0123456789-_ '):gmatch('.') do
-    if ch ~= 'q' then
+    if ch ~= 'q'
+        and not (state.directories_only and ch == 'u') then
       map(ch, function() M.set_filter(state.filter .. ch) end,
         'GrandoJ anexar: filtrar digitando')
     end
@@ -310,6 +346,7 @@ function M.state()
     buf = state.buf, win = state.win, dir = state.dir,
     filter = state.filter, show_hidden = state.show_hidden,
     selected = state.selected, visible = visible,
+    directories_only = state.directories_only,
     lines = state.buf and vim.api.nvim_buf_is_valid(state.buf)
       and vim.api.nvim_buf_get_lines(state.buf, 0, -1, false) or {},
   }
