@@ -1411,26 +1411,55 @@ function M.current_preview()
   return preview
 end
 
----@return string[] linhas do preview (diff na refatoração)
+--- Hunks da refatoração (índices old/new), decisão por hunk.
+---@return table[] { old_start, old_count, new_start, new_count, state }
+function M.preview_hunks()
+  if not preview or preview.kind ~= 'refactor' then return {} end
+  if preview.hunks then return preview.hunks end
+  local old = table.concat(preview.old_lines, '\n') .. '\n'
+  local new = preview.text .. '\n'
+  local idx = vim.diff(old, new, { result_type = 'indices' }) or {}
+  local hunks = {}
+  for _, h in ipairs(idx) do
+    hunks[#hunks + 1] = { old_start = h[1], old_count = h[2],
+      new_start = h[3], new_count = h[4], state = 'pending' }
+  end
+  preview.hunks = hunks
+  return hunks
+end
+
+---@return string[] linhas do preview (diff por hunk na refatoração)
 function M.preview_lines()
   if not preview then
     return {}
   end
   if preview.kind == 'refactor' then
-    local old = table.concat(preview.old_lines, '\n') .. '\n'
-    local new = preview.text .. '\n'
-    local diff = vim.diff(old, new, { result_type = 'unified', ctxlen = 3 })
-    local lines = { ('— Preview da refatoração (linhas %d-%d) —')
-      :format(preview.srow + 1, preview.erow + 1) }
-    for _, line in ipairs(vim.split(diff or '', '\n', { plain = true })) do
-      if line ~= '' then
-        lines[#lines + 1] = line
-      end
-    end
-    if #lines == 1 then
+    local name = vim.api.nvim_buf_is_valid(preview.buf)
+      and vim.fn.fnamemodify(vim.api.nvim_buf_get_name(preview.buf), ':t')
+      or 'arquivo'
+    local lines = { ('Alterações propostas em %s (linhas %d-%d) — nada aplicado ainda')
+      :format(name, preview.srow + 1, preview.erow + 1) }
+    local hunks = M.preview_hunks()
+    if #hunks == 0 then
       lines[#lines + 1] = '(sem diferença para o trecho atual)'
     end
-    lines[#lines + 1] = 'a aplica · d descarta — nada foi alterado ainda'
+    local new_lines = vim.split(preview.text, '\n', { plain = true })
+    for i, h in ipairs(hunks) do
+      lines[#lines + 1] = ('Hunk %d/%d · %s'):format(i, #hunks,
+        h.state == 'pending' and 'aguardando decisão'
+          or h.state == 'accepted' and 'aceito' or 'rejeitado')
+      for j = h.old_start, h.old_start + h.old_count - 1 do
+        lines[#lines + 1] = '-' .. (preview.old_lines[j] or '')
+      end
+      for j = h.new_start, h.new_start + h.new_count - 1 do
+        lines[#lines + 1] = '+' .. (new_lines[j] or '')
+      end
+      if h.state == 'pending' then
+        lines[#lines + 1] = ('[Aceitar hunk %d]  [Rejeitar hunk %d]')
+          :format(i, i)
+      end
+    end
+    lines[#lines + 1] = '[Aceitar tudo]  [Rejeitar tudo]  (a/d no teclado)'
     return lines
   end
   local title = preview.kind == 'complete'
@@ -1438,12 +1467,84 @@ function M.preview_lines()
     or '— Preview do teste gerado (abre em buffer novo) —'
   local lines = { title }
   vim.list_extend(lines, vim.split(preview.text, '\n', { plain = true }))
-  lines[#lines + 1] = 'a aplica · d descarta — nada foi alterado ainda'
+  lines[#lines + 1] = '[Aceitar tudo]  [Rejeitar tudo]  (a/d no teclado)'
   return lines
 end
 
---- Aplica o preview confirmado. Se o buffer mudou desde o pedido,
---- recusa: proposta velha não sobrescreve edição nova.
+local function preview_decided_all()
+  for _, h in ipairs(M.preview_hunks()) do
+    if h.state == 'pending' then return false end
+  end
+  return true
+end
+
+--- Aceita um hunk da refatoração no buffer; os demais seguem
+--- pendentes com índices ajustados. Buffer alterado por fora
+--- desde o pedido recusa (proposta velha não sobrescreve).
+---@param index integer
+---@return boolean ok, string message
+function M.apply_preview_hunk(index)
+  if not preview or preview.kind ~= 'refactor' then
+    return false, 'nenhum preview de refatoração aguardando'
+  end
+  local hunk = M.preview_hunks()[index]
+  if not hunk then return false, 'hunk inexistente: ' .. tostring(index) end
+  if hunk.state ~= 'pending' then
+    return false, ('hunk %d já foi %s'):format(index,
+      hunk.state == 'accepted' and 'aceito' or 'rejeitado')
+  end
+  if not vim.api.nvim_buf_is_valid(preview.buf) then
+    preview = nil
+    return false, 'buffer do preview não existe mais'
+  end
+  if vim.api.nvim_buf_get_changedtick(preview.buf)
+      ~= preview.changedtick then
+    return false, 'o buffer mudou desde o pedido; peça de novo para não sobrescrever edição nova'
+  end
+  local new_lines = vim.split(preview.text, '\n', { plain = true })
+  local replacement = {}
+  for j = hunk.new_start, hunk.new_start + hunk.new_count - 1 do
+    replacement[#replacement + 1] = new_lines[j] or ''
+  end
+  local first = preview.srow + hunk.old_start - 1
+  vim.api.nvim_buf_set_lines(preview.buf, first,
+    first + hunk.old_count, false, replacement)
+  local delta = hunk.new_count - hunk.old_count
+  for _, other in ipairs(preview.hunks) do
+    if other.state == 'pending' and other.old_start > hunk.old_start then
+      other.old_start = other.old_start + delta
+    end
+  end
+  preview.erow = preview.erow + delta
+  hunk.state = 'accepted'
+  preview.changedtick = vim.api.nvim_buf_get_changedtick(preview.buf)
+  local done = preview_decided_all()
+  if done then preview = nil end
+  return true, ('hunk %d aceito%s'):format(index,
+    done and ' — preview concluído' or '')
+end
+
+---@param index integer
+---@return boolean ok, string message
+function M.reject_preview_hunk(index)
+  if not preview or preview.kind ~= 'refactor' then
+    return false, 'nenhum preview de refatoração aguardando'
+  end
+  local hunk = M.preview_hunks()[index]
+  if not hunk then return false, 'hunk inexistente: ' .. tostring(index) end
+  if hunk.state ~= 'pending' then
+    return false, ('hunk %d já foi %s'):format(index,
+      hunk.state == 'accepted' and 'aceito' or 'rejeitado')
+  end
+  hunk.state = 'rejected'
+  local done = preview_decided_all()
+  if done then preview = nil end
+  return true, ('hunk %d rejeitado%s'):format(index,
+    done and ' — preview concluído' or '')
+end
+
+--- Aplica o preview confirmado (refatoração: todos os hunks
+--- pendentes). Se o buffer mudou desde o pedido, recusa.
 ---@return boolean ok, string|nil err_ou_descricao
 function M.apply_preview()
   if not preview then
@@ -1458,9 +1559,17 @@ function M.apply_preview()
     return false, 'o buffer mudou desde o pedido; peça de novo para não sobrescrever edição nova'
   end
   if p.kind == 'refactor' then
-    vim.api.nvim_buf_set_lines(p.buf, p.srow, p.erow + 1, false,
-      vim.split(p.text, '\n', { plain = true }))
-    preview = nil
+    local hunks = M.preview_hunks()
+    if #hunks == 0 then
+      preview = nil
+      return true, 'sem diferença para aplicar'
+    end
+    for i, h in ipairs(hunks) do
+      if h.state == 'pending' then
+        local ok, message = M.apply_preview_hunk(i)
+        if not ok then return false, message end
+      end
+    end
     return true, ('refatoração aplicada nas linhas %d-%d')
       :format(p.srow + 1, p.erow + 1)
   elseif p.kind == 'complete' then

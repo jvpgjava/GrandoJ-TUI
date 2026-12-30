@@ -167,19 +167,26 @@ function M.show_diff(path, staged)
   state.line_target = {}
   local out = {
     ('Diff %s de %s'):format(staged and '(staged)' or '(worktree)', path),
-    's stage/unstage do hunk sob o cursor · Enter abre o arquivo · q volta ao status',
+    'clique em [Stage hunk] ou s alterna o hunk · Enter abre o arquivo · q volta',
   }
   if err then
     out[#out + 1] = tostring(err)
   elseif #lines == 0 then
     out[#out + 1] = 'sem diferença'
   end
-  local offset = #out
   for i, line in ipairs(lines) do
+    for h, hunk in ipairs(hunks) do
+      if i == hunk.first then
+        out[#out + 1] = ('  [%s hunk %d/%d]  (clique ou s)')
+          :format(staged and 'Retirar do stage' or 'Stage', h, #hunks)
+        state.line_target[#out] =
+          { kind = 'hunk_action', hunk = hunk, index = h }
+      end
+    end
     out[#out + 1] = line
     for h, hunk in ipairs(hunks) do
       if i >= hunk.first and i <= hunk.last then
-        state.line_target[offset + i] = { kind = 'hunk', hunk = hunk, index = h }
+        state.line_target[#out] = { kind = 'hunk', hunk = hunk, index = h }
       end
     end
   end
@@ -261,7 +268,8 @@ function M.toggle_stage()
   if not root then return false end
   if state.view == 'diff' and state.diff then
     local target = current_target()
-    if not target or target.kind ~= 'hunk' then
+    if not target or (target.kind ~= 'hunk'
+        and target.kind ~= 'hunk_action') then
       notify('posicione o cursor num hunk do diff', vim.log.levels.WARN)
       return false
     end
@@ -475,7 +483,13 @@ function M.click(pos)
       vim.api.nvim_set_current_win(pos.winid)
       vim.api.nvim_win_set_cursor(pos.winid, { pos.line, 0 })
     end
-    M.activate()
+    local target = state.line_target[pos.line]
+    if state.view == 'diff' and target
+        and target.kind == 'hunk_action' then
+      M.toggle_stage()
+    else
+      M.activate()
+    end
   end
 end
 

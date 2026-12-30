@@ -59,7 +59,7 @@ describe('grandoj CreatingJ preferência de roteamento', function()
     clear()
   end)
 
-  it('seletor Auto/Rápido/Qualidade/Privado envia e mostra modelo usado',
+  it('seletor Auto/Rápido/Qualidade/Privado envia sem mostrar modelo usado',
     function()
       local out = lua([==[
         local server = start_fake()
@@ -105,7 +105,7 @@ describe('grandoj CreatingJ preferência de roteamento', function()
       eq('QUALITY', out.persisted)
       eq(true, out.selector_after)
       eq('QUALITY', out.sent)
-      eq(true, out.shown)
+      eq(false, out.shown)
       eq('PRIVATE', out.cycle)
       eq(nil, out.line_none)
       eq('modelo: m1', out.line_model)
