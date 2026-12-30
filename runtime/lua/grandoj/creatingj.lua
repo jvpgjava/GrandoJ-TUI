@@ -314,6 +314,58 @@ local function as_list(parsed, keys)
   return {}
 end
 
+--- Conversas anteriores da conta (sem modelo: a IDE não
+--- mostra modelo/provedor em uso).
+---@return table[]|nil conversas { id, title, updated_at }, string|nil err
+function M.list_conversations()
+  local status, parsed, err = api('GET',
+    '/api/v1/conversations?page=0&size=30')
+  if err or not status or status >= 400 then
+    return nil, api_error(status, parsed, err,
+      'listagem de conversas')
+  end
+  local conversations = {}
+  for _, item in ipairs(as_list(parsed,
+      { 'items', 'content', 'conversations', 'data' })) do
+    if type(item) == 'table' and item.id then
+      conversations[#conversations + 1] = {
+        id = tostring(item.id),
+        title = display(item.title or 'Conversa sem título'),
+        updated_at = display(item.updatedAt or item.createdAt or ''),
+      }
+    end
+  end
+  return conversations, nil
+end
+
+--- Histórico de uma conversa para abrir e continuar.
+---@param id string
+---@return table|nil { id, title, messages }, string|nil err
+function M.conversation_history(id)
+  local status, parsed, err = api('GET',
+    '/api/v1/conversations/' .. tostring(id))
+  if err or not status or status >= 400
+      or type(parsed) ~= 'table' then
+    return nil, api_error(status, parsed, err,
+      'histórico da conversa')
+  end
+  local messages = {}
+  for _, item in ipairs(as_list(parsed, { 'messages' })) do
+    if type(item) == 'table' and item.content then
+      messages[#messages + 1] = {
+        role = tostring(item.role or ''):lower() == 'user'
+          and 'user' or 'assistant',
+        text = tostring(item.content),
+      }
+    end
+  end
+  local conv = type(parsed.conversation) == 'table'
+    and parsed.conversation or {}
+  return { id = tostring(conv.id or id),
+    title = display(conv.title or 'Conversa'),
+    messages = messages }, nil
+end
+
 ---@return table[]|nil projetos { id, name }, string|nil err
 function M.list_projects()
   local status, parsed, err = api('GET', '/api/v1/projects')

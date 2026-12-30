@@ -23,7 +23,11 @@ local state = {
   cursor_to_end = false,
   cj = { usage_line = nil, usage_error = nil, run = nil,
     proposals = {}, evidence = nil, clicks = {} },
+  view = 'chat', conversations = {}, local_chats = {},
+  buttons = {}, tool_open = {}, always_edit = false,
+  always_execute = false, conversation_title = nil,
 }
+local refactor_prompt, apply
 local ns = vim.api.nvim_create_namespace('grandoj-ai-chat')
 local contexts = { 'none', 'selection', 'file', 'error' }
 local context_labels = {
@@ -77,13 +81,31 @@ end
 --- barra verde e botão clicável. Nada de manual no topo: as
 --- dicas vivem no estado vazio e no rodapé do compositor.
 ---@return table[] linhas { text, hl, spans? }
-local function header_lines()
+local function header_lines(chat_width)
   local st = ai().status()
   local lines = {}
   local function title(suffix)
+    local left = '✦ IA' .. (suffix or '')
+      .. (state.conversation_title
+        and (' · ' .. state.conversation_title) or '')
+    local actions = '[◷] [+] [×]'
+    local pad = math.max(1, (chat_width or 60)
+      - vim.fn.strdisplaywidth(left)
+      - vim.fn.strdisplaywidth(actions))
+    local text = left .. string.rep(' ', pad) .. actions
+    local base = #left + pad
     lines[#lines + 1] = {
-      text = '✦ IA' .. (suffix or ''), hl = 'GrandoJChatTitle',
-      spans = { { 0, #'✦', 'GrandoJChatAssistantLabel' } },
+      text = text, hl = 'GrandoJChatTitle',
+      spans = { { 0, #'✦', 'GrandoJChatAssistantLabel' },
+        { base, base + #actions, 'GrandoJChatAction' } },
+      buttons = {
+        { s = base + 1, e = base + 1 + #'[◷]',
+          action = 'history' },
+        { s = base + 1 + #'[◷] ', e = base + 1 + #'[◷] [+]',
+          action = 'new_chat' },
+        { s = base + 1 + #'[◷] [+] ',
+          e = base + 1 + #actions, action = 'close_panel' },
+      },
     }
   end
   local function note(text, hl)
@@ -177,22 +199,69 @@ function M.refresh()
     chat_width = math.max(28,
       vim.api.nvim_win_get_width(chat_wins[1]) - 2)
   end
-  for _, line in ipairs(header_lines()) do
+  state.buttons = {}
+  for _, line in ipairs(header_lines(chat_width)) do
     local lnum = add(line.text, line.hl)
     for _, sp in ipairs(line.spans or {}) do
       span(lnum, sp[1], sp[2], sp[3])
     end
+    if line.buttons then state.buttons[lnum] = line.buttons end
   end
   add(string.rep('─', chat_width), 'GrandoJChatBorder')
   local st = ai().status()
-  if #state.messages == 0 and st.enabled and not st.lite
+  local function centered(text, hl)
+    local pad = math.max(0, math.floor((chat_width
+      - vim.fn.strdisplaywidth(text)) / 2))
+    local lnum = add(string.rep(' ', pad) .. text, hl)
+    return lnum, pad
+  end
+  if state.view == 'history' then
+    add('')
+    local back = add('[← Voltar]   [+ Nova conversa]',
+      'GrandoJChatAction')
+    state.buttons[back] = {
+      { s = 1, e = 1 + #'[← Voltar]', action = 'back_chat' },
+      { s = #'[← Voltar]   ' + 1,
+        e = #'[← Voltar]   [+ Nova conversa]' + 1,
+        action = 'new_chat' },
+    }
+    add('')
+    add('Conversas anteriores', 'GrandoJChatTitle')
+    if #state.conversations == 0 and #state.local_chats == 0 then
+      add('Nenhuma conversa ainda. Comece uma nova com [+].',
+        'GrandoJChatMuted')
+    end
+    for index, conv in ipairs(state.conversations) do
+      local label = '◷ ' .. conv.title
+      local lnum = add(label, 'GrandoJChatTool')
+      span(lnum, 0, #'◷', 'GrandoJChatAssistantLabel')
+      state.buttons[lnum] = { { s = 1, e = #label + 1,
+        action = 'open_conversation', arg = index } }
+      if conv.updated_at and conv.updated_at ~= '' then
+        add('   ' .. conv.updated_at:sub(1, 10),
+          'GrandoJChatMuted')
+      end
+    end
+    for index, chat in ipairs(state.local_chats) do
+      local label = '◷ ' .. chat.title .. ' (nesta sessão)'
+      local lnum = add(label, 'GrandoJChatTool')
+      span(lnum, 0, #'◷', 'GrandoJChatAssistantLabel')
+      state.buttons[lnum] = { { s = 1, e = #label + 1,
+        action = 'open_local_chat', arg = index } }
+    end
+  elseif #state.messages == 0 and st.enabled and not st.lite
       and not M.needs_login() then
     add('')
-    add('Como posso ajudar?', 'GrandoJChatTitle')
-    add('Enter envia · @ anexa do projeto · [Anexar] do PC',
+    add('')
+    centered('GJ_', 'GrandoJChatAssistantLabel')
+    add('')
+    centered('Como posso ajudar?', 'GrandoJChatTitle')
+    centered('Peça uma edição ou faça uma pergunta.',
       'GrandoJChatMuted')
+    add('')
   end
-  for _, msg in ipairs(state.messages) do
+  for msg_index, msg in ipairs(state.view == 'history'
+      and {} or state.messages) do
     add('')
     if msg.role == 'user' then
       -- superfície sutil com barra verde: destaca sem bolha pesada
@@ -246,11 +315,86 @@ function M.refresh()
       if msg.usage then
         add('[' .. msg.usage .. ']', 'GrandoJChatMuted')
       end
+    elseif msg.role == 'approval' then
+      -- ferramenta recolhível + diff inline + cartão de aprovação
+      local open = state.tool_open[msg_index] ~= false
+      local head = ('● %s %s'):format(msg.tool or 'Editar',
+        open and '▾' or '▸')
+      local hnum = add(head, 'GrandoJChatToolName')
+      span(hnum, 0, #'●', 'GrandoJChatAssistantLabel')
+      state.buttons[hnum] = { { s = 1, e = #head + 1,
+        action = 'toggle_tool', arg = msg_index } }
+      if open then
+        for _, line in ipairs(vim.split(msg.text, '\n',
+            { plain = true })) do
+          if line:find('[Aceitar', 1, true)
+              or line:find('[Rejeitar', 1, true) then
+            local lnum = add('  ' .. line, 'GrandoJChatMuted')
+            for _, label in ipairs({ '[Aceitar tudo]',
+                '[Rejeitar tudo]' }) do
+              local bs = line:find(label, 1, true)
+              if bs then
+                span(lnum, bs + 1, bs + 1 + #label,
+                  label == '[Aceitar tudo]'
+                    and 'GrandoJChatSend'
+                    or 'GrandoJChatErrorLabel')
+              end
+            end
+            local acc = line:match('%[Aceitar hunk %d+%]')
+            local rej = line:match('%[Rejeitar hunk %d+%]')
+            for _, label in ipairs({ acc, rej }) do
+              if label then
+                local bs = line:find(label, 1, true)
+                span(lnum, bs + 1, bs + 1 + #label,
+                  label:sub(2, 8) == 'Aceitar'
+                    and 'GrandoJChatSend'
+                    or 'GrandoJChatErrorLabel')
+              end
+            end
+          elseif line:sub(1, 1) == '+'
+              and line:sub(1, 3) ~= '+++' then
+            add(line, 'GrandoJChatDiffAdd', { eol = true })
+          elseif line:sub(1, 1) == '-'
+              and line:sub(1, 3) ~= '---' then
+            add(line, 'GrandoJChatDiffDel', { eol = true })
+          else
+            add('  ' .. line, 'GrandoJChatMuted')
+          end
+        end
+      end
+      if msg.pending then
+        local w = math.max(24, chat_width - 2)
+        add('╭' .. string.rep('─', w) .. '╮',
+          'GrandoJChatCardBorder')
+        local function card(text, hl, action)
+          local lnum = add('│ ' .. text, hl or 'GrandoJChatCard',
+            { eol = true })
+          span(lnum, 0, #'│', 'GrandoJChatCardBorder')
+          if action then
+            state.buttons[lnum] = { { s = 1,
+              e = #'│ ' + #text + 1, action = action,
+              arg = msg_index } }
+          end
+          return lnum
+        end
+        card(msg.question or 'Fazer esta edição?',
+          'GrandoJChatTitle')
+        card('[1 Sim]', 'GrandoJChatCardSel', 'approval_yes')
+        card('[2 Sim, e não perguntar nesta sessão]',
+          'GrandoJChatCard', 'approval_always')
+        card('[3 Não]', 'GrandoJChatCard', 'approval_no')
+        card('[Dizer o que fazer…]', 'GrandoJChatMuted',
+          'approval_instruct')
+        add('╰' .. string.rep('─', w) .. '╯',
+          'GrandoJChatCardBorder')
+      elseif msg.decision then
+        add('  ' .. msg.decision, 'GrandoJChatMuted')
+      end
     else
       for _, line in ipairs(vim.split(msg.text, '\n', { plain = true })) do
         local diff_hl = line:sub(1, 1) == '+' and line:sub(1, 3) ~= '+++'
-            and 'GrandoJChatAssistantLabel'
-          or line:sub(1, 1) == '-' and line:sub(1, 3) ~= '---' and 'GrandoJChatErrorLabel'
+            and 'GrandoJChatDiffAdd'
+          or line:sub(1, 1) == '-' and line:sub(1, 3) ~= '---' and 'GrandoJChatDiffDel'
           or nil
         local lnum = add('▎ ' .. line,
           msg.error and 'GrandoJChatError' or 'GrandoJChatSystem',
@@ -281,21 +425,6 @@ function M.refresh()
   end
   add('')
   state.click_map = {}
-  local ctx_text = ('Contexto: [%s]  [Nova conversa]%s')
-    :format(context_labels[state.context],
-      state.busy and '  [Cancelar]' or '')
-  local ctx_line = add(ctx_text, 'GrandoJChatMuted')
-  state.click_map[ctx_line] = 'context'
-  for _, label in ipairs({ '[' .. context_labels[state.context] .. ']',
-      '[Nova conversa]', '[Cancelar]' }) do
-    local s = ctx_text:find(label, 1, true)
-    if s then
-      span(ctx_line, s - 1, s - 1 + #label,
-        label == '[Cancelar]' and 'GrandoJChatErrorLabel'
-          or 'GrandoJChatChip')
-    end
-  end
-
   -- CreatingJ: modo, cota, projeto e agente. O servidor planeja;
   -- execução de proposta é nesta máquina, com confirmação.
   state.cj.clicks = {}
@@ -401,11 +530,24 @@ function M.refresh()
       end
       add('   política: ' .. cj().policy_line(proposal),
         'GrandoJChatMuted')
-      cj_line('   [Aprovar] [Rejeitar] [Executar aqui]', {
-        { '[Aprovar]', 'approve', nil, index },
-        { '[Rejeitar]', 'reject', 'GrandoJChatErrorLabel', index },
-        { '[Executar aqui]', 'execute', 'GrandoJChatSend', index },
+      local w = math.max(24, chat_width - 5)
+      add('   ╭' .. string.rep('─', w) .. '╮',
+        'GrandoJChatCardBorder')
+      cj_line('   │ Permitir esta ação?', {})
+      cj_line('   │ [1 Sim — Executar aqui]', {
+        { '[1 Sim — Executar aqui]', 'execute',
+          'GrandoJChatCardSel', index },
       })
+      cj_line('   │ [2 Sim, e não perguntar nesta sessão]', {
+        { '[2 Sim, e não perguntar nesta sessão]',
+          'execute_always', 'GrandoJChatCard', index },
+      })
+      cj_line('   │ [3 Não — Rejeitar]', {
+        { '[3 Não — Rejeitar]', 'reject',
+          'GrandoJChatErrorLabel', index },
+      })
+      add('   ╰' .. string.rep('─', w) .. '╯',
+        'GrandoJChatCardBorder')
     end
     if state.cj.evidence then
       add('Última evidência/plano local:', 'GrandoJChatAssistantLabel')
@@ -505,49 +647,68 @@ function M.refresh()
     local placeholder = st.lite and 'modo Lite sem IA'
       or (not st.enabled and 'IA desligada — aperte l para religar')
       or (M.needs_login() and 'faça login para conversar…')
-      or 'Pergunte algo…  (@ anexa arquivo)'
+      or 'Peça uma edição ou faça uma pergunta…'
     marks[#marks + 1] = { line = state.input_start,
       hl = 'GrandoJChatPlaceholder', virt = placeholder,
       virt_col = #'│ › ' }
   end
   state.footer_start = #lines + 1
-  add('╰' .. string.rep('─', math.max(0, chat_width - 2)) .. '╯',
-    border_hl)
-  local foot_lines = {
-    '[Enviar] [Anexar] [@ projeto]',
-    '[Anexar por caminho] [Colar imagem]',
-  }
-  for index, foot_text in ipairs(foot_lines) do
-    local foot = add(foot_text, 'GrandoJChatMuted')
-    if index == 1 then state.click_map[foot] = 'send' end
-    for _, label in ipairs({ '[Enviar]', '[Anexar]', '[@ projeto]',
-        '[Anexar por caminho]', '[Colar imagem]' }) do
-      local s = foot_text:find(label, 1, true)
-      if s then
-        span(foot, s - 1, s - 1 + #label,
-          label == '[Enviar]' and 'GrandoJChatSend'
-            or 'GrandoJChatAction')
+  -- menu de comandos / acima do compositor
+  local slash = state.input[1] and state.input[1]:match('^/(%S*)$')
+  if slash ~= nil and #state.input == 1 then
+    for _, cmd in ipairs(M.slash_commands()) do
+      if cmd.name:sub(1, #slash) == slash then
+        local label = '/' .. cmd.name .. '  ' .. cmd.desc
+        local lnum = add('  ' .. label, 'GrandoJChatTool')
+        span(lnum, 2, 2 + #cmd.name + 1,
+          'GrandoJChatAssistantLabel')
+        state.buttons[lnum] = { { s = 1, e = #label + 3,
+          action = 'slash', arg = cmd.name } }
       end
     end
   end
-  local hints = {
-    'Enter envia', 'Ctrl+J linha', '@ anexar',
-    'e explicar', 't teste', 'r refatorar',
-    'a aplicar', 'd descartar', 'q fechar',
-  }
-  local hint_line = ''
-  for _, hint in ipairs(hints) do
-    local candidate = hint_line == '' and hint
-      or (hint_line .. ' · ' .. hint)
-    if vim.fn.strdisplaywidth(candidate) > chat_width
-        and hint_line ~= '' then
-      add(hint_line, 'GrandoJChatMuted')
-      hint_line = hint
-    else
-      hint_line = candidate
+  local perm_label = state.always_edit
+    and '[Editar sem perguntar]' or '[Perguntar antes de editar]'
+  local ctx_label = '[Contexto: ' .. context_labels[state.context]
+    .. ']'
+  local foot1 = '│ ＋ [Anexar] [@ projeto] [/] [Enviar] ↑'
+    .. (state.busy and ' [Cancelar]' or '')
+  local f1 = add(foot1, 'GrandoJChatMuted', { eol = true })
+  span(f1, 0, #'│', border_hl)
+  state.click_map[f1] = 'send'
+  for _, label in ipairs({ '[Anexar]', '[@ projeto]', '[/]',
+      '[Enviar]', '[Cancelar]' }) do
+    local bs = foot1:find(label, 1, true)
+    if bs then
+      span(f1, bs - 1, bs - 1 + #label,
+        label == '[Enviar]' and 'GrandoJChatSend'
+          or label == '[Cancelar]' and 'GrandoJChatErrorLabel'
+          or 'GrandoJChatAction')
     end
   end
-  if hint_line ~= '' then add(hint_line, 'GrandoJChatMuted') end
+  local foot2 = '│ ' .. perm_label .. ' ' .. ctx_label
+  local f2 = add(foot2, 'GrandoJChatMuted', { eol = true })
+  span(f2, 0, #'│', border_hl)
+  for _, label in ipairs({ perm_label, ctx_label }) do
+    local bs = foot2:find(label, 1, true)
+    if bs then
+      span(f2, bs - 1, bs - 1 + #label, 'GrandoJChatChip')
+    end
+  end
+  local foot3 = '│ [Anexar por caminho] [Colar imagem]'
+  local f3 = add(foot3, 'GrandoJChatMuted', { eol = true })
+  span(f3, 0, #'│', border_hl)
+  for _, label in ipairs({ '[Anexar por caminho]',
+      '[Colar imagem]' }) do
+    local bs = foot3:find(label, 1, true)
+    if bs then
+      span(f3, bs - 1, bs - 1 + #label, 'GrandoJChatAction')
+    end
+  end
+  add('╰' .. string.rep('─', math.max(0, chat_width - 2)) .. '╯',
+    border_hl)
+  add('Enter envia · Ctrl+J linha · / comandos · q fechar',
+    'GrandoJChatMuted')
   vim.bo[buf].modifiable = true
   state.rendering = true
   vim.api.nvim_buf_set_lines(buf, 0, -1, false,
@@ -957,7 +1118,17 @@ function M.run(kind, opts)
           while #state.history > 20 do table.remove(state.history, 1) end
         end
         if ai().current_preview() then
-          push('system', table.concat(ai().preview_lines(), '\n'))
+          if state.always_edit then
+            local ok, message = ai().apply_preview()
+            push('system', ok and ('✓ edição aplicada '
+              .. '(sem perguntar nesta sessão)')
+              or tostring(message), { error = not ok })
+          else
+            push('approval',
+              table.concat(ai().preview_lines(), '\n'),
+              { pending = true, tool = 'Editar',
+                question = 'Fazer esta edição?' })
+          end
         end
         M.refresh()
       end)
@@ -1018,6 +1189,160 @@ function M.run(kind, opts)
   return true
 end
 
+---@return table[] comandos / do compositor
+function M.slash_commands()
+  return {
+    { name = 'nova', desc = 'nova conversa' },
+    { name = 'historico', desc = 'conversas anteriores' },
+    { name = 'explicar', desc = 'explicar seleção ou erro' },
+    { name = 'teste', desc = 'gerar teste' },
+    { name = 'refatorar', desc = 'refatorar seleção' },
+    { name = 'contexto', desc = 'trocar contexto anexado' },
+    { name = 'ajuda', desc = 'atalhos do chat' },
+  }
+end
+
+---@param name string
+---@return boolean executou
+function M.run_slash(name)
+  state.input = { '' }
+  state.skip_capture = true
+  if name == 'nova' then
+    M.new_conversation() M.focus_input()
+  elseif name == 'historico' then
+    M.open_history()
+  elseif name == 'explicar' then
+    M.run('explain')
+  elseif name == 'teste' then
+    M.run('test')
+  elseif name == 'refatorar' then
+    refactor_prompt()
+  elseif name == 'contexto' then
+    M.cycle_context() M.focus_input()
+  elseif name == 'ajuda' then
+    system_note('Enter envia · Ctrl+J linha · @ anexa arquivo · '
+      .. '/ comandos · H conversas · N nova · q fechar · '
+      .. '1/2/3 decidem aprovação')
+    M.focus_input()
+  else
+    system_note('comando desconhecido: /' .. name
+      .. ' (veja /ajuda)')
+    M.focus_input()
+    return false
+  end
+  return true
+end
+
+--- Histórico: conversas da conta (CreatingJ) + desta sessão.
+function M.open_history()
+  state.view = 'history'
+  if ai().status().provider == 'creatingj'
+      and ai().status().logged_in then
+    local conversations, err = cj().list_conversations()
+    if conversations then
+      state.conversations = conversations
+    else
+      system_note(tostring(err))
+      state.view = 'history'
+    end
+  end
+  M.refresh()
+end
+
+---@param index integer
+---@return boolean abriu
+function M.open_conversation(index)
+  local conv = state.conversations[index]
+  if not conv then return false end
+  local history, err = cj().conversation_history(conv.id)
+  if not history then
+    system_note(tostring(err))
+    return false
+  end
+  M.archive_current()
+  state.messages = {}
+  state.history = {}
+  for _, msg in ipairs(history.messages) do
+    push(msg.role, msg.text)
+    state.history[#state.history + 1] =
+      { role = msg.role, content = msg.text }
+  end
+  ai().set_conversation_id(history.id)
+  state.conversation_title = history.title
+  state.view = 'chat'
+  M.refresh()
+  M.focus_input()
+  return true
+end
+
+---@param index integer
+---@return boolean abriu
+function M.open_local_chat(index)
+  local chat = state.local_chats[index]
+  if not chat then return false end
+  M.archive_current()
+  state.messages = chat.messages
+  state.history = chat.history
+  ai().set_conversation_id(chat.conversation_id)
+  state.conversation_title = chat.title
+  state.view = 'chat'
+  M.refresh()
+  M.focus_input()
+  return true
+end
+
+--- Guarda a conversa atual na lista da sessão (trocar de chat
+--- não perde o que estava aberto).
+function M.archive_current()
+  if #state.messages == 0 then return end
+  local title = state.conversation_title
+  if not title then
+    for _, msg in ipairs(state.messages) do
+      if msg.role == 'user' then
+        title = msg.text:sub(1, 48)
+        break
+      end
+    end
+  end
+  state.local_chats[#state.local_chats + 1] = {
+    title = title or 'Conversa', messages = state.messages,
+    history = state.history,
+    conversation_id = ai().conversation_id(),
+  }
+end
+
+--- Decisão do cartão de aprovação da edição proposta.
+---@param choice string yes|always|no|instruct
+---@param msg_index integer|nil
+function M.approval_decide(choice, msg_index)
+  local msg = msg_index and state.messages[msg_index] or nil
+  if choice == 'yes' or choice == 'always' then
+    if choice == 'always' then state.always_edit = true end
+    if msg then msg.pending = false msg.decision = '✓ edição aceita' end
+    apply()
+  elseif choice == 'no' then
+    if msg then msg.pending = false msg.decision = '✗ edição recusada' end
+    system_note(ai().discard_preview() and 'edição recusada; '
+      .. 'nada foi aplicado' or 'nenhuma edição aguardando')
+  elseif choice == 'instruct' then
+    vim.ui.input({ prompt = 'Dizer o que fazer: ' },
+      function(text)
+        if not text or vim.trim(text) == '' then
+          M.focus_input()
+          return
+        end
+        if msg then
+          msg.pending = false
+          msg.decision = '↪ nova instrução: ' .. text
+        end
+        ai().discard_preview()
+        M.run('refactor', { instruction = text })
+      end)
+    return
+  end
+  M.refresh()
+end
+
 --- Envia o campo de entrada como mensagem do chat.
 function M.send()
   if state.picker then
@@ -1025,6 +1350,10 @@ function M.send()
   end
   capture_input()
   local message = vim.trim(table.concat(state.input, '\n'))
+  local slash_cmd = message:match('^/(%S+)$')
+  if slash_cmd then
+    return M.run_slash(slash_cmd)
+  end
   if message == '' and #state.attachments == 0 then
     notify('escreva uma mensagem ou anexe um arquivo com @')
     return false
@@ -1075,8 +1404,11 @@ end
 function M.new_conversation()
   if state.busy then ai().cancel() end
   state.busy = false
+  M.archive_current()
   state.messages = {}
   state.history = {}
+  state.conversation_title = nil
+  state.view = 'chat'
   M.clear_attachments()
   ai().new_conversation()
   ai().discard_preview()
@@ -1365,7 +1697,10 @@ function M.execute_proposal(index, opts)
   end
   local ok, evidence = cj().execute_local(proposal, {
     root = project_root(),
-    confirm = opts.confirm, runner = opts.runner,
+    confirm = opts.confirm
+      or (state.always_execute
+        and function() return true end or nil),
+    runner = opts.runner,
     executable = opts.executable,
     on_done = function(done_evidence)
       vim.schedule(function()
@@ -1454,7 +1789,7 @@ function M.chat_prompt()
   M.focus_input()
 end
 
-local function refactor_prompt()
+refactor_prompt = function()
   require('grandoj.ui.layout').focus_editor()
   local buf = vim.api.nvim_get_current_buf()
   local selection = ai().capture_selection(buf)
@@ -1484,7 +1819,7 @@ function M.toggle()
   M.refresh()
 end
 
-local function apply()
+apply = function()
   local ok, message = ai().apply_preview()
   system_note(tostring(message))
   if ok and message:find('buffer novo', 1, true) then
@@ -1522,7 +1857,39 @@ function M.click(pos)
   for _, button in ipairs(state.cj.clicks[line] or {}) do
     if col >= button.s and col < button.e then cj_hit = button end
   end
-  if cj_hit then
+  local btn_hit = nil
+  for _, button in ipairs(state.buttons[line] or {}) do
+    if col >= button.s and col < button.e then btn_hit = button end
+  end
+  if btn_hit then
+    local action = btn_hit.action
+    if action == 'history' then M.open_history()
+    elseif action == 'new_chat' then
+      M.new_conversation() M.focus_input()
+    elseif action == 'close_panel' then
+      require('grandoj.ui.layout').close_ai()
+    elseif action == 'back_chat' then
+      state.view = 'chat' M.refresh() M.focus_input()
+    elseif action == 'open_conversation' then
+      M.open_conversation(btn_hit.arg)
+    elseif action == 'open_local_chat' then
+      M.open_local_chat(btn_hit.arg)
+    elseif action == 'toggle_tool' then
+      state.tool_open[btn_hit.arg] =
+        state.tool_open[btn_hit.arg] == false
+      M.refresh()
+    elseif action == 'approval_yes' then
+      M.approval_decide('yes', btn_hit.arg)
+    elseif action == 'approval_always' then
+      M.approval_decide('always', btn_hit.arg)
+    elseif action == 'approval_no' then
+      M.approval_decide('no', btn_hit.arg)
+    elseif action == 'approval_instruct' then
+      M.approval_decide('instruct', btn_hit.arg)
+    elseif action == 'slash' then
+      M.run_slash(btn_hit.arg)
+    end
+  elseif cj_hit then
     if cj_hit.action == 'mode' then M.set_mode(cj_hit.arg)
     elseif cj_hit.action == 'routing_preference' then
       M.set_routing_preference(cj_hit.arg)
@@ -1539,6 +1906,10 @@ function M.click(pos)
       M.decide_proposal(cj_hit.arg, false)
     elseif cj_hit.action == 'execute' then
       M.execute_proposal(cj_hit.arg)
+    elseif cj_hit.action == 'execute_always' then
+      state.always_execute = true
+      M.execute_proposal(cj_hit.arg,
+        { confirm = function() return true end })
     end
   elseif chip_hit then
     M.remove_attachment(chip_hit.index)
@@ -1572,6 +1943,22 @@ function M.click(pos)
     M.login_prompt()
   elseif hit('[Ligar]') then
     M.toggle()
+  elseif hit('[Perguntar antes de editar]')
+      or hit('[Editar sem perguntar]') then
+    state.always_edit = not state.always_edit
+    system_note(state.always_edit
+      and 'edições da IA serão aplicadas sem perguntar '
+        .. 'nesta sessão'
+      or 'a IA vai perguntar antes de editar')
+    M.focus_input()
+  elseif hit('[Contexto:') then
+    M.cycle_context()
+    M.focus_input()
+  elseif hit('[/]') then
+    capture_input()
+    state.input = { '/' }
+    state.skip_capture = true
+    M.focus_input()
   elseif hit('[Anexar por caminho]') then
     M.attach_prompt()
   elseif hit('[Colar imagem]') then
@@ -1685,6 +2072,21 @@ function M.attach(buf)
     end
   end, 'GrandoJ IA: enviar / focar entrada')
   map('n', 'i', M.focus_input, 'GrandoJ IA: escrever mensagem')
+  map('n', 'H', M.open_history,
+    'GrandoJ IA: conversas anteriores')
+  for key, choice in pairs({ ['1'] = 'yes', ['2'] = 'always',
+      ['3'] = 'no' }) do
+    map('n', key, function()
+      for i = #state.messages, 1, -1 do
+        local msg = state.messages[i]
+        if msg.role == 'approval' and msg.pending then
+          M.approval_decide(choice, i)
+          return
+        end
+      end
+      notify('nenhuma aprovação aguardando')
+    end, 'GrandoJ IA: decidir aprovação (' .. key .. ')')
+  end
   map('n', 'N', function()
     M.new_conversation() M.focus_input()
   end, 'GrandoJ IA: nova conversa')
@@ -1778,6 +2180,10 @@ function M.state()
       proposals = state.cj.proposals,
       evidence = state.cj.evidence,
     },
+    view = state.view, always_edit = state.always_edit,
+    conversations = state.conversations,
+    local_chats = state.local_chats,
+    conversation_title = state.conversation_title,
     picker = state.picker and {
       query = state.picker.query, items = state.picker.items,
       selected = state.picker.selected,

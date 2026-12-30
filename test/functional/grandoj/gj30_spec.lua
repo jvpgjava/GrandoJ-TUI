@@ -252,7 +252,7 @@ describe('grandoj CreatingJ modos cota projeto agente', function()
           and panel:find('execução local confirmada', 1, true)
             ~= nil
           and panel:find('executa nesta máquina', 1, true) ~= nil
-          and panel:find('[Executar aqui]', 1, true) ~= nil
+          and panel:find('[1 Sim — Executar aqui]', 1, true) ~= nil
           and panel:lower():find('playwright', 1, true) == nil,
         payload = state.last_agent_body ~= nil
           and state.last_agent_body.goal == 'rode os testes'

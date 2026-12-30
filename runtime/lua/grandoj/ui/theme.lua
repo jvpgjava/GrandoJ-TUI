@@ -35,6 +35,9 @@ M.palettes = {
     chat_input_bg = '#1e1f22',
     chat_border = '#757c87',
     chat_error_bg = '#3a1d1d',
+    chat_diff_add_bg = '#14532d',
+    chat_diff_del_bg = '#5b2121',
+    chat_card_bg = '#232529',
     cterm = { bg = 232, fg = 255, accent = 42, muted = 108, panel = 234, border = 238 },
   },
   light = {
@@ -67,6 +70,9 @@ M.palettes = {
     chat_input_bg = '#ffffff',
     chat_border = '#6b7280',
     chat_error_bg = '#fee2e2',
+    chat_diff_add_bg = '#dcfce7',
+    chat_diff_del_bg = '#fee2e2',
+    chat_card_bg = '#ffffff',
     cterm = { bg = 255, fg = 234, accent = 28, muted = 65, panel = 194, border = 151 },
   },
 }
@@ -216,6 +222,13 @@ function M.apply(variant, opts)
   hl('GrandoJChatErrorLabel', { fg = p.error, bg = p.bg_panel, bold = true })
   hl('GrandoJChatPickerSel', { fg = p.accent_fg, bg = p.accent_bg, bold = true })
   hl('GrandoJChatStream', { fg = p.accent_strong, bg = p.bg_panel, bold = true })
+  hl('GrandoJChatDiffAdd', { fg = p.fg, bg = p.chat_diff_add_bg })
+  hl('GrandoJChatDiffDel', { fg = p.fg, bg = p.chat_diff_del_bg })
+  hl('GrandoJChatTool', { fg = p.fg_muted, bg = p.bg_panel })
+  hl('GrandoJChatToolName', { fg = p.fg, bg = p.bg_panel, bold = true })
+  hl('GrandoJChatCard', { fg = p.fg, bg = p.chat_card_bg })
+  hl('GrandoJChatCardBorder', { fg = p.chat_border, bg = p.chat_card_bg })
+  hl('GrandoJChatCardSel', { fg = p.accent_fg, bg = p.accent_bg, bold = true })
 
   if M.transparent then
     -- fundo segue o terminal: superfícies sem bg próprio, só
@@ -241,7 +254,9 @@ function M.apply(variant, opts)
       'GrandoJChatPlaceholder', 'GrandoJChatBorder',
       'GrandoJChatBorderFocus', 'GrandoJChatAction',
       'GrandoJChatError', 'GrandoJChatErrorLabel',
-      'GrandoJChatStream',
+      'GrandoJChatStream', 'GrandoJChatTool',
+      'GrandoJChatToolName', 'GrandoJChatCard',
+      'GrandoJChatCardBorder',
     }) do
       local current = vim.api.nvim_get_hl(0, { name = group })
       current.bg = nil
