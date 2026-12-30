@@ -263,6 +263,9 @@ function M.refresh()
       if msg.usage then
         add('[' .. msg.usage .. ']', 'GrandoJChatMuted')
       end
+      if msg.model_line then
+        add('[' .. msg.model_line .. ']', 'GrandoJChatMuted')
+      end
     else
       for _, line in ipairs(vim.split(msg.text, '\n', { plain = true })) do
         local lnum = add('▎ ' .. line,
@@ -323,6 +326,23 @@ function M.refresh()
     mode_text = mode_text .. '  [Uso/cota]'
     mode_buttons[#mode_buttons + 1] = { '[Uso/cota]', 'usage' }
     cj_line(mode_text, mode_buttons)
+    -- duas linhas: painel estreito não corta o Privado e o
+    -- clique de cada botão cai na linha certa
+    local pref = cj().routing_preference()
+    for row = 0, 1 do
+      local pref_text = row == 0 and 'Roteamento:' or '           '
+      local pref_buttons = {}
+      for i = row * 2 + 1, row * 2 + 2 do
+        local item = cj().routing_preferences[i]
+        local label = item.id == pref
+          and ('[● ' .. item.label .. ']')
+          or ('[○ ' .. item.label .. ']')
+        pref_text = pref_text .. ' ' .. label
+        pref_buttons[#pref_buttons + 1] =
+          { label, 'routing_preference', nil, item.id }
+      end
+      cj_line(pref_text, pref_buttons)
+    end
     if state.cj.usage_line then
       add(state.cj.usage_line, 'GrandoJChatMuted')
     elseif state.cj.usage_error then
@@ -518,7 +538,7 @@ function M.refresh()
     'Ctrl+J linha', 'Ctrl+T contexto',
     'N nova', 'X remove anexo', 'e explicar', 't teste',
     'r refatorar', 'c completar', 'a aplicar', 'd descartar',
-    'x cancelar', 'm modo', 'u cota', 'g agente',
+    'x cancelar', 'm modo', 'M modelo', 'u cota', 'g agente',
     'O logout', 'q fechar',
   }
   local hint_line = ''
@@ -934,6 +954,8 @@ function M.run(kind, opts)
           assistant.streaming = false
           if assistant.text == '' then assistant.text = result.text end
           assistant.usage = ai().usage_line(result.usage)
+          assistant.model_line = cj().model_line(
+            result.model_id, result.provider_id)
         end
         if kind == 'chat' then
           state.history[#state.history + 1] =
@@ -1165,6 +1187,22 @@ function M.cycle_mode()
   system_note('modo do assistente: ' .. cj().mode_label(mode)
     .. ' (vale para as próximas mensagens)')
   return mode
+end
+
+function M.set_routing_preference(id)
+  local ok, err = cj().set_routing_preference(id)
+  if not ok then system_note(tostring(err)) end
+  M.refresh()
+  return ok
+end
+
+function M.cycle_routing_preference()
+  local pref = cj().cycle_routing_preference()
+  system_note('preferência de roteamento: '
+    .. cj().routing_preference_label(pref)
+    .. ' (vale para as próximas mensagens)')
+  M.refresh()
+  return pref
 end
 
 --- Consulta GET /usage/me e mostra no painel; erro é honesto.
@@ -1495,6 +1533,8 @@ function M.click(pos)
   end
   if cj_hit then
     if cj_hit.action == 'mode' then M.set_mode(cj_hit.arg)
+    elseif cj_hit.action == 'routing_preference' then
+      M.set_routing_preference(cj_hit.arg)
     elseif cj_hit.action == 'usage' then M.refresh_usage()
     elseif cj_hit.action == 'projects' then M.projects_prompt()
     elseif cj_hit.action == 'create_project' then
@@ -1667,6 +1707,9 @@ function M.attach(buf)
   end, 'GrandoJ IA: cancelar pedido')
   map('n', 'm', M.cycle_mode,
     'GrandoJ IA: modo do assistente (Padrão/Edu/Arquiteto)')
+  map('n', 'M', M.cycle_routing_preference,
+    'GrandoJ IA: preferência de roteamento '
+      .. '(Auto/Rápido/Qualidade/Privado)')
   map('n', 'u', M.refresh_usage, 'GrandoJ IA: uso/cota da conta')
   map('n', 'g', function() M.agent_plan() end,
     'GrandoJ IA: pedir plano ao agente CreatingJ')
@@ -1713,6 +1756,7 @@ function M.state()
     attachments = attachments,
     creatingj = {
       mode = cj().mode(),
+      routing_preference = cj().routing_preference(),
       usage_line = state.cj.usage_line,
       usage_error = state.cj.usage_error,
       project = cj().project_for(project_root()),
