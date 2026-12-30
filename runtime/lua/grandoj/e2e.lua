@@ -1,6 +1,8 @@
 --- E2E de browser nativo: usa o Chromium/Chrome/Edge já instalado
 --- (nunca baixa nada), tira print PNG de cada página e gera
---- evidência em HTML, PDF e JSON na pasta do projeto.
+--- evidência em HTML, PDF e JSON na máquina da pessoa, na
+--- pasta que ela escolher (padrão: .grandoj/evidence do projeto).
+--- Nada é enviado para servidor.
 --- Cenário do projeto (.grandoj/e2e.json) só roda com workspace
 --- confiável; URL passada na mão pelo usuário roda direto.
 local M = {}
@@ -44,6 +46,152 @@ function M.browser(config)
   return nil
 end
 
+
+local function security()
+  return require('grandoj.security')
+end
+
+---@param root string
+---@return string pasta padrão local do projeto
+function M.default_output(root)
+  return security().normalize(root) .. '/.grandoj/evidence'
+end
+
+local function state_path(opts)
+  return (opts and opts.state_path)
+    or (vim.fn.stdpath('state') .. '/grandoj-e2e-output.json')
+end
+
+local function read_choices(opts)
+  local content = security().read_limited(state_path(opts))
+  if not content then return {} end
+  local ok, data = pcall(vim.json.decode, content)
+  return ok and type(data) == 'table' and data or {}
+end
+
+--- Última pasta escolhida para este projeto, nesta máquina.
+---@param root string
+---@param opts table|nil {state_path?}
+---@return string|nil
+function M.remembered_output(root, opts)
+  local value = read_choices(opts)[security().normalize(root)]
+  return type(value) == 'string' and value ~= '' and value or nil
+end
+
+---@param root string
+---@param output string
+---@param opts table|nil {state_path?}
+---@return boolean
+function M.remember_output(root, output, opts)
+  local choices = read_choices(opts)
+  choices[security().normalize(root)] = output
+  local ok, encoded = pcall(vim.json.encode, choices)
+  return ok and security().write_private(state_path(opts), encoded)
+    or false
+end
+
+--- Resolve caminho digitado: ~, relativo ao projeto ou absoluto.
+--- Devolve também o caminho com symlink do ancestral resolvido.
+---@param root string
+---@param input string
+---@return string|nil resolved, boolean inside, string|nil err
+function M.resolve_output(root, input)
+  if type(input) ~= 'string' or vim.trim(input) == '' then
+    return nil, false, 'caminho vazio'
+  end
+  local expanded = vim.fn.expand(vim.trim(input))
+  if expanded:sub(1, 1) ~= '/'
+      and not expanded:match('^%a:[/\\]') then
+    expanded = security().normalize(root) .. '/' .. expanded
+  end
+  local inside, resolved = security().inside_root(root, expanded)
+  local stat = vim.uv.fs_stat(resolved)
+  if stat and stat.type ~= 'directory' then
+    return nil, inside, 'já existe um arquivo neste caminho: '
+      .. resolved
+  end
+  return resolved, inside, nil
+end
+
+--- Pergunta onde salvar ANTES de gerar qualquer evidência.
+--- Cancelar chama callback(nil) e nada é criado. Pasta fora do
+--- projeto exige confirmação com o caminho resolvido. A escolha
+--- fica lembrada por projeto no estado local da IDE.
+---@param opts table {root, state_path?, select?, input?,
+--- confirm?, picker?}
+---@param callback fun(output: string|nil, err: string|nil)
+function M.choose_output(opts, callback)
+  local root = security().normalize(opts.root or vim.fn.getcwd())
+  local initial = M.remembered_output(root, opts)
+    or M.default_output(root)
+  local select = opts.select or vim.ui.select
+  local input = opts.input or vim.ui.input
+  local confirm = opts.confirm or function(message)
+    return vim.fn.confirm(message,
+      '&Salvar aqui\n&Cancelar', 2) == 1
+  end
+
+  local function finish(candidate)
+    local resolved, inside, err = M.resolve_output(root, candidate)
+    if not resolved then
+      callback(nil, err)
+      return
+    end
+    if not inside and not confirm(
+        'Salvar as evidências fora do projeto, nesta máquina?\n'
+        .. resolved .. '\n\n'
+        .. 'Será criada uma subpasta com data e hora. '
+        .. 'Nada é enviado para servidor.') then
+      callback(nil, nil)
+      return
+    end
+    M.remember_output(root, resolved, opts)
+    callback(resolved, nil)
+  end
+
+  local choices = {
+    { label = 'Salvar em ' .. initial, action = 'use' },
+    { label = 'Escolher outra pasta…', action = 'picker' },
+    { label = 'Digitar caminho…', action = 'input' },
+    { label = 'Cancelar', action = 'cancel' },
+  }
+  select(choices, {
+    prompt = 'Onde salvar as evidências do e2e nesta máquina?',
+    format_item = function(item) return item.label end,
+  }, function(choice)
+    if not choice or choice.action == 'cancel' then
+      callback(nil, nil)
+    elseif choice.action == 'use' then
+      finish(initial)
+    elseif choice.action == 'input' then
+      input({
+        prompt = 'Pasta para salvar as evidências: ',
+        default = initial,
+        completion = 'dir',
+      }, function(value)
+        if not value or vim.trim(value) == '' then
+          callback(nil, nil)
+        else
+          finish(value)
+        end
+      end)
+    else
+      local picker = opts.picker
+        or require('grandoj.ui.file_picker').open
+      local start = vim.uv.fs_stat(initial)
+          and initial or root
+      picker({
+        title = 'Onde salvar as evidências do e2e',
+        directories_only = true,
+        start_dir = start,
+        project = root,
+        on_pick = finish,
+        on_cancel = function() callback(nil, nil) end,
+      })
+    end
+  end)
+end
+
 local function run(argv, timeout_ms)
   local ok, result = pcall(function()
     return vim.system(argv, { text = true }):wait(timeout_ms or 30000)
@@ -75,7 +223,7 @@ end
 --- {action='assert_not_text',text=...}, {action='screenshot',name=...},
 --- {action='wait_ms',ms=...}. Clique/digitar exigem a CLI local
 --- creatingj; aqui o passo falha declarado, nunca finge.
----@param opts table {steps, root, config, name}
+---@param opts table {steps, root, config, name, output_dir?}
 ---@return table|nil result, string|nil err
 function M.run(opts)
   local browser = M.browser(opts.config)
@@ -85,8 +233,17 @@ function M.run(opts)
       .. 'configuração (nada é baixado automaticamente)'
   end
   local root = opts.root or vim.fn.getcwd()
+  local output = opts.output_dir or M.default_output(root)
+  local resolved, _, resolve_err = M.resolve_output(root, output)
+  if not resolved then return nil, resolve_err end
+  output = resolved
   local stamp = os.date('%Y%m%d-%H%M%S')
-  local dir = root .. '/.grandoj/evidence/' .. stamp
+  local dir = output .. '/' .. stamp
+  local suffix = 2
+  while vim.uv.fs_stat(dir) do
+    dir = output .. '/' .. stamp .. '-' .. suffix
+    suffix = suffix + 1
+  end
   vim.fn.mkdir(dir, 'p')
   local profile = dir .. '/.profile'
   local viewport = (opts.config and opts.config.e2e_viewport)
@@ -177,7 +334,8 @@ function M.run(opts)
   end
   local summary = { name = opts.name or 'e2e', browser = browser,
     at = os.date('%Y-%m-%dT%H:%M:%S'), passed = passed,
-    total = #results, steps = results, dir = dir }
+    total = #results, steps = results, dir = dir,
+    output_dir = output }
   vim.fn.writefile({ vim.json.encode(summary) },
     dir .. '/results.json')
 
