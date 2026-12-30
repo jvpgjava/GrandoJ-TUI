@@ -70,7 +70,7 @@ describe('grandoj ia chat', function()
       return {
         sent = sent, prompts = prompts,
         count = read_state(server).count,
-        login_shown = text:find('faça login', 1, true) ~= nil,
+        login_shown = text:find('Faça login', 1, true) ~= nil,
         input_kept = text:find('oi, tudo bem?', 1, true) ~= nil,
       }
     ]])
