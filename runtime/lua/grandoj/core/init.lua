@@ -301,6 +301,60 @@ local function create_commands()
   vim.api.nvim_create_user_command('GrandoJTests', function()
     require('grandoj.ui.layout').open_bottom('testes')
   end, { desc = 'Painel de testes do GrandoJ' })
+  vim.api.nvim_create_user_command('GrandoJE2E', function(cmd)
+    local e2e = require('grandoj.e2e')
+    local root = require('grandoj.workspace.project').root()
+      or vim.fn.getcwd()
+    local config = state and state.config or {}
+    local arg = cmd.fargs[1]
+    local steps, name
+    if arg and arg:match('^https?://') then
+      name = 'e2e'
+      steps = { { action = 'goto', url = arg, name = 'pagina' } }
+      if cmd.fargs[2] then
+        steps[#steps + 1] = { action = 'assert_text',
+          text = table.concat(cmd.fargs, ' ', 2) }
+      end
+    else
+      if not require('grandoj.workspace.trust').is_trusted(root) then
+        echo('cenário e2e do projeto exige workspace confiável '
+          .. '(:GrandoJTrust allow)', 'WarningMsg')
+        return
+      end
+      local scenario, err = e2e.scenario(root)
+      if err then
+        echo(err, 'WarningMsg')
+        return
+      end
+      if not scenario then
+        echo('sem cenário: crie .grandoj/e2e.json ou use '
+          .. ':GrandoJE2E <url> [texto esperado]', 'WarningMsg')
+        return
+      end
+      name, steps = scenario.name, scenario.steps
+    end
+    echo('e2e rodando no browser…')
+    local result, err = e2e.run({ steps = steps, root = root,
+      config = config, name = name })
+    if not result then
+      echo(tostring(err), 'WarningMsg')
+      return
+    end
+    local lines = { ('%d/%d passos passaram'):format(
+      result.passed, result.total), '' }
+    for _, entry in ipairs(result.steps) do
+      lines[#lines + 1] = ('%s %d. %s — %s (%d ms)%s'):format(
+        entry.ok and '✓' or '✗', entry.step, entry.action,
+        entry.detail, entry.ms,
+        entry.screenshot and (' · ' .. entry.screenshot) or '')
+    end
+    lines[#lines + 1] = ''
+    lines[#lines + 1] = 'Evidência: ' .. result.dir
+    lines[#lines + 1] = '  report.html · results.json'
+      .. (result.pdf and ' · report.pdf' or ' · PDF falhou')
+    show_float('E2E browser', lines)
+  end, { nargs = '*',
+    desc = 'E2E no browser com print e evidência PDF/HTML' })
   vim.api.nvim_create_user_command('GrandoJAI', function(cmd)
     local ai = require('grandoj.ai')
     local sub = cmd.fargs[1] or 'panel'
@@ -674,14 +728,25 @@ function M.setup(opts)
   })
   -- Ferramentas pesadas só carregam no primeiro uso: comando
   -- preguiçoso que faz setup do módulo e redireciona a chamada.
-  local function lazy_command(name, module, desc)
+  local function lazy_command(name, module, desc, target)
     vim.api.nvim_create_user_command(name, function(cmd)
       require(module).setup(config)
-      vim.cmd(name .. (cmd.args ~= '' and (' ' .. cmd.args) or ''))
-    end, { nargs = '*', desc = desc })
+      local range = cmd.range > 0
+        and (cmd.line1 .. ',' .. cmd.line2) or ''
+      vim.cmd(range .. (target or name)
+        .. (cmd.args ~= '' and (' ' .. cmd.args) or ''))
+    end, { nargs = '*', range = true, desc = desc })
   end
   lazy_command('GrandoJDB', 'grandoj.db', 'Banco de dados')
+  lazy_command('GrandoJDBQuery', 'grandoj.db',
+    'Banco: query da seleção ou buffer')
+  lazy_command('GrandoJDBSchema', 'grandoj.db', 'Banco: schema')
+  lazy_command('GrandoJDBExport', 'grandoj.db', 'Banco: exportar')
   lazy_command('GrandoJHttp', 'grandoj.http_client', 'Cliente HTTP / API')
+  lazy_command('GrandoJHttpSend', 'grandoj.http_client',
+    'API: enviar requisição do buffer')
+  lazy_command('GrandoJHttpHistory', 'grandoj.http_client',
+    'API: histórico de envios')
   lazy_command('GrandoJDocker', 'grandoj.docker', 'Docker')
   lazy_command('GrandoJGitHub', 'grandoj.github', 'GitHub PRs e issues')
   lazy_command('GrandoJPreview', 'grandoj.preview', 'Preview de imagem e Mermaid')

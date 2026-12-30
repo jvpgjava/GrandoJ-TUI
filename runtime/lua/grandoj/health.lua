@@ -85,6 +85,10 @@ function M.report()
   for _, line in ipairs(require('grandoj.ai').health_lines()) do
     lines[#lines + 1] = line
   end
+  for _, line in ipairs(require('grandoj.e2e').health_lines(
+      require('grandoj.core').state().config)) do
+    lines[#lines + 1] = line
+  end
   for _, line in ipairs(require('grandoj.perf').health_lines()) do
     lines[#lines + 1] = line
   end

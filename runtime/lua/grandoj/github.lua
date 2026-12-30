@@ -378,8 +378,12 @@ function M.open_panel(view, root)
   state.root = root or root_or_cwd()
   state.view = view or state.view or 'prs'
   local kind = state.view == 'issues' and 'issue' or 'pr'
-  local items, err = kind == 'pr'
-    and M.list_prs(state.root) or M.list_issues(state.root)
+  local items, err
+  if kind == 'pr' then
+    items, err = M.list_prs(state.root)
+  else
+    items, err = M.list_issues(state.root)
+  end
   local lines
   if not items then
     lines, state.line_target = { tostring(err) }, {}

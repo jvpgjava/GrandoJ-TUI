@@ -1837,6 +1837,12 @@ end
 function M.request_at_cursor(buf)
   buf = buf or vim.api.nvim_get_current_buf()
   local name = vim.api.nvim_buf_get_name(buf)
+  if vim.bo[buf].buftype ~= ''
+      or not name:match('%.http$') and not name:match('%.rest$')
+        and not name:match('%.bru$') then
+    return nil, { 'abra um arquivo .http, .rest ou .bru para '
+      .. 'enviar (o painel não é uma requisição)' }
+  end
   local text = table.concat(
     vim.api.nvim_buf_get_lines(buf, 0, -1, false), '\n')
   if name:match('%.bru$') then

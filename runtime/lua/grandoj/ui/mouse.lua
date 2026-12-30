@@ -67,6 +67,9 @@ function M.dispatch(pos)
   end
   local buf = vim.api.nvim_win_get_buf(pos.winid)
   local route = routes[vim.bo[buf].filetype]
+  if not route and vim.b[buf].grandoj_panel == 'git' then
+    route = routes['grandoj-git']
+  end
   if not route then
     return false
   end

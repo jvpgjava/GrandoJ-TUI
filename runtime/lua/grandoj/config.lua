@@ -58,6 +58,10 @@ M.defaults = {
   -- api_key_file, timeout_ms, max_context_bytes). A chave em si
   -- nunca entra aqui: só o nome da variável ou o arquivo privado.
   ai = {},
+  -- E2E browser nativo: caminho do Chromium/Chrome/Edge
+  -- (vazio: procura no PATH e instalações conhecidas)
+  e2e_browser = '',
+  e2e_viewport = '1280,800',
   -- Aviso de release nova: opt-in, sem telemetria (grandoj.update)
   update = {},
 }
@@ -100,6 +104,8 @@ local schema = {
   long_line_bytes = { type = 'number', integer = true, min = 500, max = 1000000 },
   explorer_limit = { type = 'number', integer = true, min = 100, max = 20000 },
   ai = { type = 'table' },
+  e2e_browser = { type = 'string' },
+  e2e_viewport = { type = 'string' },
   update = { type = 'table' },
 }
 

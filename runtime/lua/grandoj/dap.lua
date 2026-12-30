@@ -630,6 +630,7 @@ local function console(line)
 end
 
 local function on_event(msg)
+  if not session then return end
   local event, body = msg.event, msg.body or {}
   if event == 'initialized' then
     for _, bp in ipairs(M.list_breakpoints(session.root)) do

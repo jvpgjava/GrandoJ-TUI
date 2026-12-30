@@ -28,6 +28,7 @@ local function set_lines(lines)
     return
   end
   vim.bo[buf].filetype = state.view == 'diff' and 'diff' or 'grandoj-git'
+  vim.b[buf].grandoj_panel = 'git'
   vim.bo[buf].modifiable = true
   vim.api.nvim_buf_set_lines(buf, 0, -1, false,
     require('grandoj.security').lines(lines))
