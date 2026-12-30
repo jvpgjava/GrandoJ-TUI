@@ -103,30 +103,19 @@ local function header_lines()
       spans = { { 0, #'▎', 'GrandoJChatAssistantLabel' },
         { #'▎ ', #'▎ [Ligar]', 'GrandoJChatSend' } } }
   elseif st.provider == 'creatingj' and not st.logged_in then
-    title(' · CreatingJ')
-    note('Para conversar, faça login na sua conta CreatingJ.',
-      'GrandoJChatTitle')
-    note('Conta criada pelo dono da instância (sem auto-registro).')
+    title()
+    note('Faça login para conversar.', 'GrandoJChatTitle')
     note('Sem login nenhuma chamada de IA acontece.')
-    note('Anexos: [Anexar] seletor do PC, @ do projeto, caminho '
-      .. 'ou imagem colada — texto, documento e imagem '
-      .. 'png/jpeg/webp/gif.')
     lines[#lines + 1] = { text = '▎ [Entrar]  ou aperte L',
       hl = 'GrandoJChatMuted',
       spans = { { 0, #'▎', 'GrandoJChatAssistantLabel' },
         { #'▎ ', #'▎ [Entrar]', 'GrandoJChatSend' } } }
   else
-    title(st.provider == 'creatingj' and ' · CreatingJ' or '')
-    local meta = {}
-    if st.provider ~= 'creatingj' and st.host then
-      meta[#meta + 1] = st.host
-    end
-    meta[#meta + 1] = st.model or 'modelo padrão'
+    title()
     if st.logged_in and st.email then
-      meta[#meta + 1] = tostring(st.email)
+      lines[#lines + 1] = { text = tostring(st.email),
+        hl = 'GrandoJChatMuted' }
     end
-    lines[#lines + 1] = { text = table.concat(meta, ' · '),
-      hl = 'GrandoJChatMuted' }
   end
   return lines
 end
@@ -200,13 +189,7 @@ function M.refresh()
       and not M.needs_login() then
     add('')
     add('Como posso ajudar?', 'GrandoJChatTitle')
-    add('Escreva embaixo e aperte Enter para enviar.',
-      'GrandoJChatMuted')
-    add('[Anexar] abre o seletor do computador; @ anexa do '
-      .. 'projeto; caminho e imagem colada também: texto, '
-      .. 'documento e imagem png/jpeg/webp/gif.',
-      'GrandoJChatMuted')
-    add('e explicar · t gerar teste · r refatorar · c completar',
+    add('Enter envia · @ anexa do projeto · [Anexar] do PC',
       'GrandoJChatMuted')
   end
   for _, msg in ipairs(state.messages) do
@@ -263,16 +246,36 @@ function M.refresh()
       if msg.usage then
         add('[' .. msg.usage .. ']', 'GrandoJChatMuted')
       end
-      if msg.model_line then
-        add('[' .. msg.model_line .. ']', 'GrandoJChatMuted')
-      end
     else
       for _, line in ipairs(vim.split(msg.text, '\n', { plain = true })) do
+        local diff_hl = line:sub(1, 1) == '+' and line:sub(1, 3) ~= '+++'
+            and 'GrandoJChatAssistantLabel'
+          or line:sub(1, 1) == '-' and line:sub(1, 3) ~= '---' and 'GrandoJChatErrorLabel'
+          or nil
         local lnum = add('▎ ' .. line,
           msg.error and 'GrandoJChatError' or 'GrandoJChatSystem',
           { eol = msg.error or false })
         span(lnum, 0, #'▎', msg.error
           and 'GrandoJChatErrorLabel' or 'GrandoJChatMuted')
+        if diff_hl then span(lnum, #'▎ ', #'▎ ' + #line, diff_hl) end
+        for _, label in ipairs({ '[Aceitar tudo]', '[Rejeitar tudo]' }) do
+          local s = line:find(label, 1, true)
+          if s then
+            span(lnum, #'▎ ' + s - 1, #'▎ ' + s - 1 + #label,
+              label == '[Aceitar tudo]' and 'GrandoJChatSend'
+                or 'GrandoJChatErrorLabel')
+          end
+        end
+        local acc = line:match('%[Aceitar hunk %d+%]')
+        local rej = line:match('%[Rejeitar hunk %d+%]')
+        for _, label in ipairs({ acc, rej }) do
+          if label then
+            local s = line:find(label, 1, true)
+            span(lnum, #'▎ ' + s - 1, #'▎ ' + s - 1 + #label,
+              label:sub(2, 8) == 'Aceitar' and 'GrandoJChatSend'
+                or 'GrandoJChatErrorLabel')
+          end
+        end
       end
     end
   end
@@ -296,7 +299,8 @@ function M.refresh()
   -- CreatingJ: modo, cota, projeto e agente. O servidor planeja;
   -- execução de proposta é nesta máquina, com confirmação.
   state.cj.clicks = {}
-  if st.provider == 'creatingj' and st.enabled and not st.lite then
+  if st.provider == 'creatingj' and st.enabled and not st.lite
+      and st.logged_in then
     local function cj_line(text, buttons)
       local lnum = add(text, 'GrandoJChatMuted')
       state.cj.clicks[lnum] = {}
@@ -323,8 +327,6 @@ function M.refresh()
       mode_text = mode_text .. ' ' .. label
       mode_buttons[#mode_buttons + 1] = { label, 'mode', nil, item.id }
     end
-    mode_text = mode_text .. '  [Uso/cota]'
-    mode_buttons[#mode_buttons + 1] = { '[Uso/cota]', 'usage' }
     cj_line(mode_text, mode_buttons)
     -- duas linhas: painel estreito não corta o Privado e o
     -- clique de cada botão cai na linha certa
@@ -349,31 +351,26 @@ function M.refresh()
       add('cota indisponível: ' .. state.cj.usage_error,
         'GrandoJChatError')
     elseif st.logged_in then
-      add('cota: [Uso/cota] ou tecla u consulta a conta',
-        'GrandoJChatMuted')
     end
     local project = cj().project_for(project_root())
-    local project_text = 'Projeto CreatingJ: '
+    local project_text = 'Projeto: '
       .. (project and project.name or '(nenhum associado)')
       .. '  [Projetos] [Criar projeto]'
     cj_line(project_text, {
       { '[Projetos]', 'projects' },
       { '[Criar projeto]', 'create_project' },
     })
-    local agent_text = 'Agente: [Pedir plano]'
+    local agent_text = 'Agente: [Pedir plano] [Uso/cota]'
       .. (state.cj.run and ' [Cancelar run]' or '')
       .. (state.cj.evidence
         and ' [Anexar evidência ao chat]' or '')
     cj_line(agent_text, {
       { '[Pedir plano]', 'agent_plan' },
+      { '[Uso/cota]', 'usage' },
       { '[Cancelar run]', 'agent_cancel',
         'GrandoJChatErrorLabel' },
       { '[Anexar evidência ao chat]', 'attach_evidence' },
     })
-    add('Agente planeja no servidor; executar é nesta máquina, '
-      .. 'só com workspace confiável + sua confirmação. '
-      .. 'Contexto do plano: anexos escolhidos (@/[Anexar]).',
-      'GrandoJChatMuted')
     if state.cj.run then
       add(('Run do agente%s: %d proposta(s)')
         :format(state.cj.run.status ~= ''
@@ -534,12 +531,9 @@ function M.refresh()
     end
   end
   local hints = {
-    'Enter envia', 'A anexar', '@ projeto', 'P colar imagem',
-    'Ctrl+J linha', 'Ctrl+T contexto',
-    'N nova', 'X remove anexo', 'e explicar', 't teste',
-    'r refatorar', 'c completar', 'a aplicar', 'd descartar',
-    'x cancelar', 'm modo', 'M modelo', 'u cota', 'g agente',
-    'O logout', 'q fechar',
+    'Enter envia', 'Ctrl+J linha', '@ anexar',
+    'e explicar', 't teste', 'r refatorar',
+    'a aplicar', 'd descartar', 'q fechar',
   }
   local hint_line = ''
   for _, hint in ipairs(hints) do
@@ -954,8 +948,6 @@ function M.run(kind, opts)
           assistant.streaming = false
           if assistant.text == '' then assistant.text = result.text end
           assistant.usage = ai().usage_line(result.usage)
-          assistant.model_line = cj().model_line(
-            result.model_id, result.provider_id)
         end
         if kind == 'chat' then
           state.history[#state.history + 1] =
@@ -965,8 +957,7 @@ function M.run(kind, opts)
           while #state.history > 20 do table.remove(state.history, 1) end
         end
         if ai().current_preview() then
-          push('system', table.concat(ai().preview_lines(), '\n')
-            .. '\na aplica · d descarta')
+          push('system', table.concat(ai().preview_lines(), '\n'))
         end
         M.refresh()
       end)
@@ -1554,6 +1545,29 @@ function M.click(pos)
     M.focus_input()
   elseif state.picker_lines[line] then
     M.picker_choose(state.picker_lines[line])
+  elseif text:match('%[Aceitar hunk (%d+)%]') and hit(
+      text:match('%[Aceitar hunk %d+%]')) then
+    local ok, message = ai().apply_preview_hunk(
+      tonumber(text:match('%[Aceitar hunk (%d+)%]')))
+    system_note(tostring(message))
+    if ok and ai().current_preview() then
+      push('system', table.concat(ai().preview_lines(), '\n'))
+      M.refresh()
+    end
+  elseif text:match('%[Rejeitar hunk (%d+)%]') and hit(
+      text:match('%[Rejeitar hunk %d+%]')) then
+    local ok, message = ai().reject_preview_hunk(
+      tonumber(text:match('%[Rejeitar hunk (%d+)%]')))
+    system_note(tostring(message))
+    if ok and ai().current_preview() then
+      push('system', table.concat(ai().preview_lines(), '\n'))
+      M.refresh()
+    end
+  elseif hit('[Aceitar tudo]') then
+    apply()
+  elseif hit('[Rejeitar tudo]') then
+    system_note(ai().discard_preview() and 'preview descartado'
+      or 'nenhum preview aguardando')
   elseif hit('[Entrar]') then
     M.login_prompt()
   elseif hit('[Ligar]') then

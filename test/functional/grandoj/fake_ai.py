@@ -62,7 +62,10 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(payload)
             return
-        if "Refatore" in prompt:
+        if "multi-hunk" in prompt:
+            lines = ["L1"] + ["linha %d" % i for i in range(2, 10)] + ["L10"]
+            parts = ["\n".join(lines)]
+        elif "Refatore" in prompt:
             parts = ["local x = 2\n", "return x"]
         elif "Complete o código" in prompt:
             parts = [" + 1"]

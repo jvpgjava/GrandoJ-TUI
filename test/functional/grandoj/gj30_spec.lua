@@ -208,7 +208,7 @@ describe('grandoj CreatingJ modos cota projeto agente', function()
         created = created.name,
         assoc_id = assoc and assoc.id,
         assoc_name = assoc and assoc.name,
-        panel = panel:find('Projeto CreatingJ: Meu Projeto',
+        panel = panel:find('Projeto: Meu Projeto',
           1, true) ~= nil,
       }
     ]==])
