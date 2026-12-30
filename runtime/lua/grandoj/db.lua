@@ -1179,7 +1179,7 @@ local function panel_lines()
         or (info.cli .. ' AUSENTE — ' .. info.hint))
   end
   lines[#lines + 1] = ''
-  lines[#lines + 1] = 'Conexões (Enter ativa · s schema · a nova · x remove · q fecha)'
+  lines[#lines + 1] = 'Conexões (Enter ativa · v visual · s schema · a nova · x remove · q fecha)'
   local active = M.active()
   local connections = M.list_connections()
   state.line_connection = {}
@@ -1236,6 +1236,13 @@ function M.attach(buf, win)
       M.set_active(name)
       M.show_schema(name)
     end
+  end, opts)
+  vim.keymap.set('n', 'v', function()
+    local name = panel_connection_at_cursor()
+    if name then
+      M.set_active(name)
+    end
+    require('grandoj.db_visual').open(name)
   end, opts)
   vim.keymap.set('n', 'a', function() M.add_connection_prompt() end, opts)
   vim.keymap.set('n', 'x', function()
@@ -1466,6 +1473,8 @@ local function create_commands()
       M.toggle_panel()
     elseif sub == 'add' then
       M.add_connection_prompt()
+    elseif sub == 'visual' then
+      require('grandoj.db_visual').open(cmd.fargs[2])
     elseif sub == 'schema' then
       M.show_schema(cmd.fargs[2])
     elseif sub == 'query' then
@@ -1497,17 +1506,22 @@ local function create_commands()
       notify(table.concat(M.health_lines(), '\n'))
     else
       notify('Uso: :GrandoJDB [panel|add|connect NOME|remove NOME|'
-        .. 'schema [NOME]|query [NOME]|export csv|json [arquivo]|health]',
+        .. 'visual [NOME]|schema [NOME]|query [NOME]|export csv|json [arquivo]|health]',
         vim.log.levels.ERROR)
     end
   end, {
     nargs = '*', range = true,
     complete = function()
-      return { 'panel', 'add', 'connect', 'remove', 'schema', 'query',
+      return { 'panel', 'add', 'connect', 'remove', 'visual', 'schema', 'query',
         'export', 'health' }
     end,
     desc = 'Banco de dados do GrandoJ (PostgreSQL/MySQL/SQLite via CLI)',
   })
+  vim.api.nvim_create_user_command('GrandoJDBVisual', function(cmd)
+    require('grandoj.db_visual').open(
+      cmd.args ~= '' and cmd.args or nil)
+  end, { nargs = '?',
+    desc = 'Banco visual: tabelas, relacionamentos e grade editável' })
   vim.api.nvim_create_user_command('GrandoJDBAdd', function()
     M.add_connection_prompt()
   end, { desc = 'Nova conexão de banco (senha nunca é salva)' })
@@ -1578,7 +1592,7 @@ function M.teardown()
   M.close_panel()
   state.last_result = nil
   for _, cmd in ipairs({ 'GrandoJDB', 'GrandoJDBAdd', 'GrandoJDBConnect',
-      'GrandoJDBSchema', 'GrandoJDBQuery', 'GrandoJDBExport' }) do
+      'GrandoJDBSchema', 'GrandoJDBQuery', 'GrandoJDBExport', 'GrandoJDBVisual' }) do
     pcall(vim.api.nvim_del_user_command, cmd)
   end
 end

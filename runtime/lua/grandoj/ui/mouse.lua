@@ -45,6 +45,9 @@ local routes = {
   ['grandoj-db'] = function(pos)
     require('grandoj.db').click(pos)
   end,
+  ['grandoj-db-visual'] = function(pos)
+    require('grandoj.db_visual').click(pos)
+  end,
   ['grandoj-docker'] = function(pos)
     vim.api.nvim_win_set_cursor(pos.winid, { pos.line, 0 })
   end,
