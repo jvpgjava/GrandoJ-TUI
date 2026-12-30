@@ -843,7 +843,7 @@ function M.request(messages, opts, callbacks)
           total_tokens = tonumber(chunk.totalTokens),
         }
       end
-      if chunk.status == 'DELTA' and type(chunk.delta) == 'string'
+      if chunk.status ~= 'FAILED' and type(chunk.delta) == 'string'
           and chunk.delta ~= '' then
         state.text[#state.text + 1] = chunk.delta
         if callbacks.on_delta then callbacks.on_delta(chunk.delta) end
@@ -892,6 +892,7 @@ function M.request(messages, opts, callbacks)
     'show-error',
     'no-buffer',
     'header = "Content-Type: application/json"',
+    'header = "Accept: text/event-stream"',
     'header = "Authorization: Bearer '
       .. key:gsub('\\', '\\\\'):gsub('"', '\\"') .. '"',
     '',
