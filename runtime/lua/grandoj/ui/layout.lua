@@ -1526,7 +1526,9 @@ function M.statusline()
       hint, pos[1], pos[2] + 1)
   end
   local right_visible = right:gsub('%%#[^#]*#', ''):gsub('%%[*=]', '')
-  local fixed = #mode + 2 + vim.fn.strdisplaywidth(right_visible) + #flags + 2
+  local fixed = vim.fn.strdisplaywidth(mode .. ' · ' .. focus) + 4
+    + vim.fn.strdisplaywidth(right_visible)
+    + vim.fn.strdisplaywidth(flags) + 2
   local extras = {}
   if branch then
     local label = ' ' .. icons().branch
