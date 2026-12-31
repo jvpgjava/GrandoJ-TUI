@@ -31,6 +31,7 @@ M.marker_globs = { '*.sln', '*.slnx', '*.csproj', '*.fsproj', '*.vbproj',
   'cypress.config.*' }
 
 local manual_root = nil
+local manual_cwd = nil
 
 local function is_dir(path)
   local stat = vim.uv.fs_stat(path)
@@ -46,10 +47,16 @@ end
 ---@param start string|nil arquivo ou diretório de partida
 ---@return string root, boolean detected
 function M.find_root(start)
-  if manual_root then
-    return manual_root, true
-  end
   local dir = start and start ~= '' and start or vim.fn.getcwd()
+  if manual_root then
+    local probe = M.normalize(vim.fn.getcwd())
+    if probe == manual_root
+        or probe:sub(1, #manual_root + 1) == manual_root .. '/'
+        or probe == manual_cwd then
+      return manual_root, true
+    end
+    manual_root, manual_cwd = nil, nil
+  end
   if not is_dir(dir) then
     dir = vim.fn.fnamemodify(dir, ':h')
   end
@@ -78,6 +85,7 @@ end
 ---@param root string|nil nil volta à detecção automática
 function M.set_root(root)
   manual_root = root and M.normalize(root) or nil
+  manual_cwd = manual_root and M.normalize(vim.fn.getcwd()) or nil
   return M.find_root()
 end
 

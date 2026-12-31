@@ -1557,7 +1557,10 @@ function M.statusline()
   for _, extra in ipairs(extras) do
     extras_width = extras_width + vim.fn.strdisplaywidth(extra.text)
   end
-  local name_width = math.max(8, columns - fixed - extras_width)
+  if fixed + extras_width > columns - 8 then
+    extras, extras_width = {}, 0
+  end
+  local name_width = math.max(0, columns - fixed - extras_width)
   local parts = {
     '%#GrandoJStatusMode# ' .. mode .. ' · ' .. focus .. ' %*',
     ' ' .. truncate(require('grandoj.security').display(name),
