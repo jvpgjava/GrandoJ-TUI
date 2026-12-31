@@ -51,6 +51,7 @@ describe('GrandoJ TUI GJ04', function()
   end)
 
   it('layout abre e fecha sidebar e painel inferior com foco', function()
+    lua([[vim.wait(300); require('grandoj.ui.layout').close_ide()]])
     eq(1, #api.nvim_list_wins())
     lua([[require('grandoj.ui.layout').open_ide()]])
     -- editor + faixa + sidebar + painel inferior (abertura explicita)

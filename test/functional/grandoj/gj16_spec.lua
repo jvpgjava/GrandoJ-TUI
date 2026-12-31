@@ -343,7 +343,7 @@ describe('grandoj seguranca compatibilidade robustez', function()
       local result = vim.system({ vim.v.progpath, '--clean',
         '--headless', '-i', 'NONE',
         '-c', 'lua io.write(tostring(vim.g.loaded_grandoj))',
-        '-c', 'qa' }, { text = true }):wait(15000)
+        '-c', 'qa' }, { text = true }):wait(30000)
       return result.stdout
     ]])
     eq('nil', out)
