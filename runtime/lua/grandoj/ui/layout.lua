@@ -370,6 +370,9 @@ function M.open_sidebar()
   if state.fullscreen and not state.restoring then M.exit_fullscreen() end
   if valid_win(state.sidebar_win) then
     vim.api.nvim_set_current_win(state.sidebar_win)
+    -- já aberta pode estar vigiando outro projeto; ressincroniza
+    require('grandoj.ui.explorer').refresh()
+    require('grandoj.ui.explorer').watch()
     return state.sidebar_win
   end
   state.editor_win = vim.api.nvim_get_current_win()
