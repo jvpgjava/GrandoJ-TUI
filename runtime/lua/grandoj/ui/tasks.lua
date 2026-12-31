@@ -157,8 +157,7 @@ function M.refresh()
     return #lines
   end
   push(('Tarefas de %s (confiança: %s)'):format(root, trust))
-  push('Enter executa (em paralelo) ou pula para o erro · c cancela a execução · '
-    .. 'C cancela todas · r repete · R atualiza')
+  push('Clique executa · Enter executa/erro · c cancela · R atualiza · [×] fecha')
   for _, err in ipairs(errors) do
     push('  ! ' .. err)
   end
@@ -178,7 +177,7 @@ function M.refresh()
       .. ' · :GrandoJCoverage summary|import <arquivo>|clear')
   end
   if #list == 0 then
-    push('Nenhuma tarefa descoberta neste projeto.')
+    push('Nenhuma tarefa descoberta neste projeto. [Abrir pasta]')
     push('Crie .grandoj/tasks.json com cmd em lista de argumentos, ou abra um projeto')
     push('com pom.xml, build.gradle, package.json, Makefile, Cargo.toml, go.mod ou pyproject.toml.')
   end

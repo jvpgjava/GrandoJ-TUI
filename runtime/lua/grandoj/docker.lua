@@ -583,8 +583,9 @@ function M.open(root)
   local win = vim.api.nvim_open_win(buf, true, {
     relative = 'editor', width = width, height = height,
     row = row, col = col, style = 'minimal', border = 'rounded',
-    title = ' Docker ', title_pos = 'center',
+    title = ' Docker · [×] fecha ', title_pos = 'center',
   })
+  float.attach_close(win, 'Docker')
   vim.wo[win].wrap = false
   vim.wo[win].cursorline = true
   panel = { buf = buf, win = win, root = root, entries = entries,

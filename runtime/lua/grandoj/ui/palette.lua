@@ -20,12 +20,25 @@ local function render()
   local width = state.win and vim.api.nvim_win_is_valid(state.win)
     and vim.api.nvim_win_get_width(state.win) or 72
   local lines = { state.filter ~= '' and ('Filtro: ' .. state.filter)
-    or 'Digite para filtrar · Enter executa · Esc fecha' }
+    or 'Digite para filtrar · clique ou Enter executa · [×] fecha' }
   if #state.items == 0 then
-    lines[#lines + 1] = 'Nenhuma ação encontrada.'
+    lines[#lines + 1] = 'Nenhuma ação encontrada. Apague o filtro com Backspace.'
+  end
+  local registry = require('grandoj.keymaps.registry')
+  local shortcuts = {}
+  for _, binding in ipairs(registry.bindings(registry.current() or 'intellij') or {}) do
+    if binding.keys and binding.keys[1] and not shortcuts[binding.action] then
+      shortcuts[binding.action] = binding.keys[1]
+        :gsub('<C%-S%-', 'Ctrl+Shift+'):gsub('<C%-A%-', 'Ctrl+Alt+')
+        :gsub('<C%-', 'Ctrl+'):gsub('<A%-', 'Alt+')
+        :gsub('<S%-', 'Shift+'):gsub('[<>]', ''):gsub('(%+%a)$', function(x) return x:upper() end)
+    end
   end
   for _, action in ipairs(state.items) do
-    lines[#lines + 1] = ('%s  %s'):format(action.id, action.description)
+    local shortcut = shortcuts[action.id]
+    lines[#lines + 1] = shortcut
+      and ('%s  [%s]'):format(action.description, shortcut)
+      or action.description
   end
   vim.bo[state.buf].modifiable = true
   vim.api.nvim_buf_set_lines(state.buf, 0, -1, false,
@@ -104,9 +117,9 @@ function M.open()
     col = col,
     style = 'minimal',
     border = 'rounded',
-    title = ' Ações do GrandoJ ',
-    title_pos = 'center',
   })
+  require('grandoj.ui.float').attach_close(
+    state.win, 'O que você quer fazer?')
   vim.wo[state.win].wrap = false
   vim.wo[state.win].cursorline = true
   vim.wo[state.win].winhighlight = 'Normal:NormalFloat,CursorLine:GrandoJPaletteSel'
@@ -148,6 +161,11 @@ end
 
 ---@param pos table getmousepos()
 function M.click(pos)
+  if state.win and pos.winid == state.win and pos.line == 1
+      and (pos.column or 1) >= 38 then
+    close()
+    return
+  end
   if state.win and pos.winid == state.win and pos.line > 0
       and vim.api.nvim_win_is_valid(state.win) then
     local last = vim.api.nvim_buf_line_count(state.buf)

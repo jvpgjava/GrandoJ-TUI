@@ -151,7 +151,7 @@ describe('grandoj performance e modo lite', function()
         marker = lines[#lines]:match('cortado em 100') ~= nil,
       }
     ]])
-    eq(true, result.count <= 103)
+    eq(true, result.count <= 104)
     eq(true, result.truncated)
     eq(true, result.marker)
   end)

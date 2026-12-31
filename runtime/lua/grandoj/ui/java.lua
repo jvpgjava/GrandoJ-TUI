@@ -53,7 +53,7 @@ function M.refresh()
 
   if not info.is_java then
     push('Nenhum projeto Java detectado em ' .. root)
-    push('Abra um projeto com pom.xml, build.gradle ou src/main/java.')
+    push('[Abrir pasta] projeto com pom.xml, build.gradle ou src/main/java.')
     vim.bo[buf].modifiable = true
     vim.api.nvim_buf_set_lines(buf, 0, -1, false,
     require('grandoj.security').lines(lines))
@@ -63,7 +63,7 @@ function M.refresh()
 
   local trust = require('grandoj.workspace.trust').status(root)
   push(('Java/Spring de %s (confiança: %s)'):format(root, trust))
-  push('Enter navega · R atualiza · :GrandoJJava para ações (criar, perfil, teste)')
+  push('Clique navega · R atualiza · [×] fecha')
   local tool = info.build_tool == 'maven' and 'Maven'
     or info.build_tool == 'gradle' and ('Gradle' .. (info.gradle_dsl and (' ' .. info.gradle_dsl) or ''))
     or 'sem build conhecido'

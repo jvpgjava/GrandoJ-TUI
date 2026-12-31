@@ -62,6 +62,45 @@ local function register_actions()
     end,
   })
   register({
+    id = 'grandoj.project.open',
+    description = 'Abrir pasta do projeto',
+    optional = true,
+    callback = function(path)
+      if path and path ~= '' then
+        require('grandoj.ui.explorer').set_root(path)
+        pcall(vim.cmd, 'cd ' .. vim.fn.fnameescape(path))
+        layout.open_sidebar()
+        layout.focus_editor()
+        return path
+      end
+      return require('grandoj.ui.splash').open_folder()
+    end,
+  })
+  register({
+    id = 'grandoj.file.open',
+    description = 'Abrir arquivo do computador',
+    optional = true,
+    callback = function()
+      return require('grandoj.ui.splash').open_file()
+    end,
+  })
+  register({
+    id = 'grandoj.file.new',
+    description = 'Novo arquivo',
+    optional = true,
+    callback = function()
+      return require('grandoj.ui.splash').new_file()
+    end,
+  })
+  register({
+    id = 'grandoj.help.open',
+    description = 'Ajuda e atalhos',
+    optional = true,
+    callback = function()
+      return require('grandoj.keymaps.help').open()
+    end,
+  })
+  register({
     id = 'grandoj.theme.toggle',
     description = 'Alternar tema escuro e claro',
     callback = function()
@@ -152,6 +191,17 @@ local function register_actions()
 end
 
 local function create_commands(run)
+  vim.api.nvim_create_user_command('GrandoJOpen', function(cmd)
+    if cmd.args ~= '' then
+      run('grandoj.project.open', vim.fn.expand(cmd.args))
+    else
+      run('grandoj.project.open')
+    end
+  end, { nargs = '?', complete = 'dir',
+    desc = 'Abrir pasta do projeto (sem caminho abre o seletor)' })
+  vim.api.nvim_create_user_command('GrandoJHelp', function()
+    run('grandoj.help.open')
+  end, { desc = 'Ajuda e atalhos do GrandoJ' })
   vim.api.nvim_create_user_command('GrandoJLayout', function()
     run('grandoj.layout.toggle')
   end, { desc = 'Alternar layout IDE do GrandoJ' })
@@ -166,7 +216,7 @@ local function create_commands(run)
   end, {
     nargs = '?',
     complete = function()
-      return { 'terminal', 'problemas', 'tarefas', 'java', 'git', 'debug', 'testes', 'ia' }
+      return { 'terminal', 'problemas', 'tarefas', 'java', 'git', 'debug', 'testes' }
     end,
     desc = 'Alternar painel inferior',
   })
@@ -348,14 +398,20 @@ function M.setup(config)
   end
   _G.grandoj_statusline = layout.statusline
   _G.grandoj_toolbar_click = layout.toolbar_click
+  _G.grandoj_close_click = layout.close_click
+  _G.grandoj_terminal_click = function(code)
+    require('grandoj.ui.terminal').session_click(code)
+  end
   _G.grandoj_bottom_click = layout.bottom_click
   _G.grandoj_breadcrumb_click = layout.breadcrumb_click
   require('grandoj.ui.mouse').install()
   -- intro do Neovim upstream nunca aparece (Lite incluso)
   vim.opt.shortmess:append('I')
+  vim.opt.fillchars:append({ eob = ' ' })
   vim.o.showtabline = 2
   vim.o.tabline = '%!v:lua.grandoj_tabline()'
   vim.o.laststatus = 3
+  vim.o.showmode = false
   vim.o.statusline = '%!v:lua.grandoj_statusline()'
 
   register_actions()
@@ -400,6 +456,7 @@ function M.setup(config)
       local saved = layout.load_saved()
       if saved then
         vim.schedule(function()
+          if not started then return end
           if not require('grandoj.core').state().config.layout_restore then
             return
           end
@@ -408,21 +465,17 @@ function M.setup(config)
               vim.cmd('colorscheme ' .. saved.theme)
             end
           end
-          if saved.sidebar_open then
-            layout.open_sidebar()
-            layout.focus_editor()
-          end
-          if saved.bottom_panel then
-            layout.open_bottom(saved.bottom_panel)
-            layout.focus_editor()
-          end
-          if not saved.sidebar_open and not saved.bottom_panel then
-            require('grandoj.ui.splash').maybe_show()
-          end
+          -- Abertura limpa: só arquivos restauram. Painel
+          -- inferior e IA nunca reabrem sozinhos ocupando a tela.
+          layout.open_sidebar()
+          layout.focus_editor()
+          require('grandoj.ui.splash').maybe_show()
         end)
       else
         vim.schedule(function()
-          require('grandoj.ui.splash').maybe_show()
+          if started then
+            require('grandoj.ui.splash').maybe_show()
+          end
         end)
       end
     end
@@ -432,7 +485,7 @@ end
 function M.teardown()
   pcall(vim.api.nvim_del_augroup_by_name, 'grandoj_ui')
   for _, cmd in ipairs({
-    'GrandoJLayout', 'GrandoJSidebar', 'GrandoJBottom', 'GrandoJFullscreen',
+    'GrandoJOpen', 'GrandoJHelp', 'GrandoJLayout', 'GrandoJSidebar', 'GrandoJBottom', 'GrandoJFullscreen',
     'GrandoJPalette', 'GrandoJTheme', 'GrandoJSplash',
     'GrandoJExplorer', 'GrandoJRoot', 'GrandoJSession', 'GrandoJSearch',
     'GrandoJTasks', 'GrandoJTerminal',

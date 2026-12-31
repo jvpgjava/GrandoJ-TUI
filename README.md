@@ -33,7 +33,7 @@
   <img alt="GrandoJ TUI rodando um projeto Java: toolbar, explorador, editor com breadcrumbs, terminal integrado e status bar" src="assets/grandoj-ide.png" width="100%" />
 </p>
 
-<p align="center"><em>A IDE em uso, num projeto de exemplo: toolbar com Run/Debug/Buscar, tool windows à esquerda, abas e breadcrumbs no editor, painéis embaixo e status bar completa — tudo no terminal, com mouse e teclado.</em></p>
+<p align="center"><em>A IDE em uso, num projeto de exemplo: toolbar com Abrir/Salvar/Buscar/Rodar/Testes, tool windows à esquerda, abas e breadcrumbs no editor, painéis embaixo e status bar completa — tudo no terminal, com mouse e teclado.</em></p>
 
 | Pesquisa universal | Git integrado |
 |---|---|
@@ -93,7 +93,7 @@ O GrandoJ TUI é criado e mantido por **João Vitor Prestes Grando**, engenheiro
 ## Destaques por área
 
 - **Atalhos do IntelliJ, Vim e híbrido** — três perfis sobre um registro de ações independente da tecla: salvar, desfazer, copiar/colar, duplicar e excluir linha, comentar, buscar, paleta de ações, pesquisa universal, declaração, referências, renomear com preview e correções rápidas. Troca de perfil sem reiniciar (`:GrandoJKeymap`), ajuda de atalhos e conflitos, remapeamento sem editar internos, tela de atalhos configuráveis (`:GrandoJKeybindings`: busca, troca capturando a tecla, conflito avisado sem aplicar, reset por ação e geral, salvo em JSON privado nos dados e valendo sobre o perfil ativo — inclusive ação sem tecla padrão e o perfil Vim) e mapeamento do usuário nunca sobrescrito.
-- **Layout de IDE no terminal** — na linguagem visual das IDEs modernas, com identidade verde própria: toolbar superior com projeto, branch e botões Run/Debug/Buscar/Git/Terminal/IA clicáveis, faixa de tool windows à esquerda (Projeto, Buscar, Git, Run, Debug, Problemas, Terminal, Testes, IA), explorador, abas de editor com ícone, indicador de modificado e fechar, breadcrumbs de caminho/classe/método clicáveis, painéis inferiores com abas clicáveis — tudo respondendo no primeiro clique, sem clique só para focar —, status bar com branch, diagnósticos, indentação, fim de linha e posição, paleta flutuante de ações, temas escuro e claro originais e layout que se adapta de 80×24 a telas largas. Cada barra pode ser desligada na configuração.
+- **Layout de IDE no terminal** — na linguagem visual das IDEs modernas, com identidade verde própria: toolbar superior com projeto, branch e botões Abrir/Salvar/Buscar/Rodar/Testes/Git/Terminal/IA/Ajuda clicáveis, faixa de ferramentas à esquerda (Projeto, Buscar, Git, Rodar, Depurar, Problemas, Terminal, Testes, IA, API, Banco, Docker, GitHub), cada painel e aba com `[×]` visível para fechar no clique, explorador, abas de editor com ícone, indicador de modificado e fechar, breadcrumbs de caminho/classe/método clicáveis, painéis inferiores com abas clicáveis — tudo respondendo no primeiro clique, sem clique só para focar —, status bar com branch, diagnósticos, indentação, fim de linha e posição, paleta flutuante de ações, temas escuro e claro originais e layout que se adapta de 80×24 a telas largas. Cada barra pode ser desligada na configuração.
 - **Explorador com clique** — root do projeto por marcadores, gitignore respeitado, status Git por arquivo, clicar expande pastas e abre arquivos (teclado completo também), criar/renomear/mover/excluir com confirmação, atualização automática quando arquivos mudam, sessões e recentes salvos como dados.
 - **Pesquisa universal** — uma entrada só para arquivos por nome, conteúdo no projeto, ações, buffers abertos e recentes, agrupados e com preview; motor ripgrep quando presente e fallback interno quando não, substituir no projeto só com preview e confirmação por arquivo.
 - **LSP e Tree-sitter** — cliente sobre o `vim.lsp` upstream com registro extensível de servidores conhecidos por linguagem, ativação automática só quando o binário já existe na máquina, diagnóstico honesto com instrução de instalação quando falta e nenhum download automático. Declaração, referências, renomear multifile com preview, formatar, code actions, hover, assinatura, símbolos na pesquisa universal e diagnósticos no painel de problemas. Tree-sitter sob demanda quando há parser, sintaxe clássica como fallback declarado, pares automáticos e snippets do usuário.
@@ -185,6 +185,8 @@ grandoj caminho/do/arquivo  # abre um arquivo qualquer
 grandoj --version         # versão do GrandoJ e da base Neovim
 ```
 
+A tela inicial é guiada: clique em **Abrir pasta**, **Abrir arquivo**, **Novo arquivo**, **Buscar**, **Rodar**, **Testes**, **Git**, **Terminal**, **IA** ou **Ajuda** — ou aperte o número da ação. Painel inferior e IA nunca reabrem sozinhos ocupando a tela. A barra inferior diz onde você está (**EDITANDO**, **NAVEGAR**, Arquivos, Git, Terminal ou IA) e o próximo gesto útil; `Esc` volta ao editor nos painéis e `F1` abre ajuda clicável.
+
 Ao abrir um projeto novo, o workspace nasce **não confiável**: você navega, edita e busca normalmente, mas nada do projeto executa até você aprovar com `:GrandoJTrust`. Para conferir o que a sua máquina tem (JDK, servidores de linguagem, ferramentas) e o que falta, rode `:GrandoJHealth` — ele diz o que instalar, sem baixar nada sozinho.
 
 ### Atalhos essenciais
@@ -194,7 +196,10 @@ Perfil IntelliJ (padrão). As sequências com vírgula são alternativas de term
 | Ação | Atalho | Alternativa |
 |---|---|---|
 | Pesquisa universal | `F4` | `,s` |
-| Paleta de ações | `Ctrl+Shift+A` | `,a` |
+| Ajuda e atalhos | `F1` | `,?` |
+| Abrir pasta do projeto | `Ctrl+O` | clique em Abrir |
+| Novo arquivo | `Ctrl+N` | `,N` |
+| Paleta de ações | `Ctrl+Shift+P` ou `Ctrl+Shift+A` | `,a` |
 | Abrir arquivo por nome | `Ctrl+Shift+N` | `,f` |
 | Pesquisar texto no projeto | `Ctrl+Shift+F` | `,g` |
 | Substituir no projeto | `Ctrl+Shift+H` | `,h` |
@@ -228,7 +233,7 @@ Perfil IntelliJ (padrão). As sequências com vírgula são alternativas de term
 
 Além da tabela: desfazer `Ctrl+Z`, refazer `Ctrl+Shift+Z`, recortar/copiar/colar `Ctrl+X/C/V`, selecionar tudo `Ctrl+A`, mover linha `Alt+Shift+↑/↓`, buscar `Ctrl+F`, substituir `Ctrl+R`, ir para linha `Ctrl+G`, fechar buffer `Ctrl+F4`, navegar buffers `Ctrl+Tab`/`Alt+←/→`. `Ctrl+C` só copia no Visual; no terminal integrado as teclas do shell não são interceptadas.
 
-Nem toda combinação chega a todo terminal: terminais legados não distinguem várias combinações Ctrl/Shift, `Ctrl+S` pode sofrer controle de fluxo e tmux/SSH podem alterar sequências. Por isso toda ação importante tem alternativa, e a ajuda (`:GrandoJKeymap help`) mostra o que o seu terminal entrega. Depuração: `Shift+F9` inicia/continua, `Ctrl+F8` alterna breakpoint, `F8`/`F7`/`Shift+F8` fazem step over/into/out quando o adaptador da linguagem está instalado.
+Nem toda combinação chega a todo terminal: terminais legados não distinguem várias combinações Ctrl/Shift, `Ctrl+S` pode sofrer controle de fluxo e tmux/SSH podem alterar sequências. Por isso toda ação importante tem alternativa, e a ajuda (`F1`) mostra o que o seu terminal entrega. Depuração: `Shift+F9` inicia/continua, `Ctrl+F8` alterna breakpoint, `F8`/`F7`/`Shift+F8` fazem step over/into/out quando o adaptador da linguagem está instalado.
 
 ### Comandos
 
@@ -239,7 +244,8 @@ Nem toda combinação chega a todo terminal: terminais legados não distinguem v
 | `:GrandoJKeybindings [busca\|reset]` | Atalhos configuráveis do chat e da IDE: buscar digitando, `Enter` troca capturando a tecla, `Ctrl+R` padrão da ação, reset geral; conflito é avisado e nada é aplicado por cima; persiste em JSON privado na pasta de dados, valendo sobre o perfil ativo |
 | `:GrandoJTrust [status\|allow\|deny\|revoke]` | Confiança do workspace |
 | `:GrandoJSearch [everywhere\|files\|content\|actions\|recents\|symbols]` | Pesquisa universal (arquivos, conteúdo, ações, recentes e símbolos) |
-| `:GrandoJPalette` | Paleta de ações (digitar filtra) |
+| `:GrandoJOpen [pasta]`, `:GrandoJHelp` | Abrir pasta pelo seletor/caminho; ajuda clicável |
+| `:GrandoJPalette` | Paleta de ações em português (digitar filtra, clique executa) |
 | `:GrandoJLayout`, `:GrandoJSidebar`, `:GrandoJBottom [terminal\|problemas\|tarefas\|java\|git\|debug\|testes]`, `:GrandoJFullscreen` | Layout IDE, explorador, painel inferior e tela inteira do editor |
 | `:GrandoJExplorer`, `:GrandoJRoot` | Explorador e root do projeto |
 | `:GrandoJSession [save\|restore]` | Sessão do projeto (somente dados) |
@@ -283,7 +289,7 @@ return {
   large_file_bytes = 2097152, -- acima disso: sem destaque/LSP, edição normal
   explorer_limit = 2000,      -- entradas do explorador antes de declarar corte
   icons = 'unicode',          -- unicode | nerd (Nerd Font) | ascii
-  ui_toolbar = true,          -- toolbar superior (projeto, Run, Debug, Buscar)
+  ui_toolbar = true,          -- toolbar superior (Abrir, Salvar, Buscar, Rodar, Testes, Git, Terminal, IA, Ajuda)
   ui_toolwindow_bar = true,   -- faixa de tool windows à esquerda
   ui_breadcrumbs = true,      -- caminho/classe/método acima do editor
   transparent_background = false, -- true: fundo segue o terminal (transparência/blur dele)
@@ -318,7 +324,7 @@ Tarefas e servidores definidos **pelo projeto** (`.grandoj/tasks.json`, `.grando
 
 O GrandoJ funciona inteiro sem IA, mas o painel de IA já vem ligado apontando para o **CreatingJ** — e só usa quem logar. A conta é criada pelo dono da instância (não há auto-registro na IDE): ao clicar no botão da IA — toolbar, faixa de tool windows, `Alt+7`, `:GrandoJAI` ou paleta — sem sessão válida o login é pedido direto, email e senha em prompt mascarado, e pronto. Cancelar volta sem nenhuma chamada; `L` no chat ou `:GrandoJAI login` tenta de novo, e depois do logout entrar na IA volta a exigir login. Sem login, nenhuma chamada de IA acontece; nada é enviado ao digitar, ao abrir projeto ou ao salvar arquivo. A senha nunca é salva — só a sessão, em arquivo privado `0600`, com expiração honesta e `:GrandoJAI logout` (ou `O` no chat) para revogar e apagar. No primeiro uso, um consentimento mostra exatamente o que sai da máquina; no CreatingJ, a conversa fica salva na sua conta no servidor, com cotas e limites da sua conta. Fora do modo Lite, que não carrega IA.
 
-Com login feito, o chat de IA lateral direito (`Alt+7`, `:GrandoJAI`, toolbar, faixa de tool windows ou paleta de ações — o mesmo gesto abre e fecha, a largura é ajustável arrastando a borda ou com `<`/`>` e fica salva, o editor reflui ao lado e em tela estreita, como 80×24, o chat vira sobreposição à direita sem esconder o editor; fechar devolve o foco ao editor e a tela inteira do editor esconde e restaura o chat) oferece:
+Toda exibição da IA fica dentro do chatzinho lateral — nunca no painel inferior nem em mensagens soltas. Com login feito, o chat de IA lateral direito (`Alt+7`, `:GrandoJAI`, toolbar, faixa de tool windows ou paleta de ações — o mesmo gesto abre e fecha, a largura é ajustável arrastando a borda ou com `<`/`>` e fica salva, o editor reflui ao lado e em tela estreita, como 80×24, o chat vira sobreposição à direita sem esconder o editor; fechar devolve o foco ao editor e a tela inteira do editor esconde e restaura o chat) oferece:
 
 - **Explicar** a seleção ou o erro/diagnóstico atual (`Ctrl+Alt+I`);
 - **Gerar teste** a partir da seleção ou do arquivo — o resultado é preview e, ao aplicar, abre em buffer novo para você salvar onde quiser;
@@ -383,7 +389,7 @@ Quem preferir outro provedor pode usar qualquer serviço **OpenAI-compatible** c
 Tudo carrega sob demanda (lazy), usa só ferramenta já instalada na máquina — nada é baixado — e ação destrutiva ou de escrita pede confirmação.
 
 - **Cliente de API lateral** (faixa de tool windows **API** ou `:GrandoJHttp`): coleções em arquivos texto versionáveis no projeto (`.bru` compatível com o formato do Bruno e `.http`/`.rest`), pastas, ambientes com variáveis mascaradas, método/URL/headers/body/auth, botão enviar e resposta no próprio painel com status, tempo, tamanho, headers e corpo formatado. Histórico sem segredo, importar/exportar curl e importar OpenAPI. Escrita fora de localhost pede confirmação.
-- **Banco de dados** (**DB** ou `:GrandoJDB`): PostgreSQL, MySQL e SQLite pelo CLI do sistema (`psql`/`mysql`/`sqlite3` detectados), schema/tabelas/colunas, query do buffer ou seleção com confirmação para escrita, resultado em tabela e exportar CSV/JSON. Senha nunca é salva em texto: prompt mascarado ou variável de ambiente.
+- **Banco de dados** (**DB** ou `:GrandoJDB`): PostgreSQL, MySQL e SQLite pelo CLI do sistema (`psql`/`mysql`/`sqlite3` detectados), schema/tabelas/colunas, **banco visual** (`:GrandoJDBVisual` ou `v` no painel): desenho das tabelas com PK/FK e relacionamentos clicável, grade de dados paginada com filtro, busca, ordenação, editar célula, inserir e apagar com preview do SQL e confirmação, exportar CSV/JSON; query do buffer ou seleção com confirmação para escrita e resultado em tabela. Senha nunca é salva em texto: prompt mascarado ou variável de ambiente.
 - **Várias tarefas ao mesmo tempo**: o painel roda até `tasks_max_parallel` tarefas simultâneas (padrão 4, Lite 2), cada uma com saída, erros clicáveis e cancelar individual. **Cobertura** (`:GrandoJCoverage`) pinta linha coberta/não coberta na margem a partir de lcov, JaCoCo, Cobertura, coverage.py ou Go coverprofile.
 - **Docker** (**Dock** ou `:GrandoJDocker`): containers, imagens, volumes, redes e serviços compose, logs, start/stop/restart/remover e compose up/down — remoção e compose sempre confirmados, compose só em workspace confiável.
 - **GitHub** (**GH** ou `:GrandoJGitHub`): PRs e issues pelo `gh` já autenticado por você — listar, detalhe com comentários, checks, comentar e checkout de PR confirmados, sem token próprio da IDE.

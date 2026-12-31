@@ -237,15 +237,33 @@ function M.close_session(opts)
 end
 
 ---@return string trecho da winbar com as sessões
+function M.session_click(code)
+  local close = code >= 960000
+  local id = code - (close and 960000 or 950000)
+  for _, session in ipairs(state.sessions) do
+    if session.id == id then
+      if close then
+        M.close_session({ session = session })
+      else
+        show(session)
+      end
+      return true
+    end
+  end
+  return false
+end
+
 function M.winbar()
   local parts = {}
   for _, session in ipairs(M.list()) do
     local label = session.name .. (session.running and '' or ' (encerrado)')
-    if session.current then
-      parts[#parts + 1] = '%#GrandoJPanelTitle# ' .. label:gsub('%%', '%%%%') .. ' %*'
-    else
-      parts[#parts + 1] = '%#GrandoJMuted# ' .. label:gsub('%%', '%%%%') .. ' %*'
-    end
+    local hl = session.current and '%#GrandoJPanelTitle#'
+      or '%#GrandoJMuted#'
+    parts[#parts + 1] = '%' .. (950000 + session.id)
+      .. '@v:lua.grandoj_terminal_click@' .. hl .. ' '
+      .. label:gsub('%%', '%%%%') .. ' %*%X'
+      .. '%' .. (960000 + session.id)
+      .. '@v:lua.grandoj_terminal_click@%#GrandoJTabClose#×%*%X'
   end
   return table.concat(parts, ' ')
 end

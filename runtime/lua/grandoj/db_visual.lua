@@ -573,7 +573,7 @@ local function ensure_window()
   vim.wo[win].relativenumber = false
   vim.wo[win].signcolumn = 'no'
   vim.wo[win].wrap = false
-  vim.wo[win].winbar = '%#GrandoJPanelTitle# Banco visual %*'
+  vim.wo[win].winbar = '%#GrandoJPanelTitle# Banco visual %*%=%940007@v:lua.grandoj_close_click@%#GrandoJTabClose# [×] %*%X'
   vim.wo[win].winhighlight =
     'Normal:GrandoJPanel,NormalNC:GrandoJPanel,EndOfBuffer:GrandoJPanel'
   state.buf, state.win = buf, win

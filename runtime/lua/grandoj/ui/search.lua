@@ -316,6 +316,9 @@ function M.open_selected()
     pcall(vim.api.nvim_win_set_cursor, 0, { item.lnum, math.max(0, (item.col or 1) - 1) })
     vim.cmd('normal! zz')
   end
+  if config().keymap ~= 'vim' and vim.bo.buftype == '' then
+    vim.schedule(function() vim.cmd('startinsert') end)
+  end
   return item
 end
 
@@ -383,7 +386,7 @@ function M.open(scope, query)
     col = col,
     style = 'minimal',
     border = 'rounded',
-    title = ' ' .. scopes[state.scope] .. ' ',
+    title = ' ' .. scopes[state.scope] .. ' · digite · [×] fecha ',
     title_pos = 'center',
   })
   vim.wo[state.input_win].wrap = false
@@ -402,7 +405,7 @@ function M.open(scope, query)
     col = col,
     style = 'minimal',
     border = 'rounded',
-    title = ' Resultados (Enter abre · F2 escopo · Esc fecha) ',
+    title = ' Resultados · clique abre · [×] fecha ',
     title_pos = 'center',
   })
   vim.wo[state.results_win].cursorline = true
@@ -422,7 +425,7 @@ function M.open(scope, query)
       col = col + results_width + 2,
       style = 'minimal',
       border = 'rounded',
-      title = ' Preview ',
+      title = ' Prévia ',
       title_pos = 'center',
     })
     vim.wo[state.preview_win].winhighlight = 'Normal:NormalFloat'
@@ -467,6 +470,17 @@ function M.open(scope, query)
     run_search()
   end, opts)
   vim.keymap.set('n', 'q', M.close, opts)
+  vim.keymap.set({ 'i', 'n' }, '<LeftMouse>', function()
+    local pos = vim.fn.getmousepos()
+    if pos.winid == state.input_win and pos.line == 0 then
+      M.close()
+    elseif pos.winid == state.results_win then
+      M.click(pos)
+    else
+      vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes(
+        '<LeftMouse>', true, false, true), 'n', false)
+    end
+  end, opts)
 
   local ropts = { buffer = state.results_buf, silent = true, nowait = true }
   vim.keymap.set('n', '<CR>', function()

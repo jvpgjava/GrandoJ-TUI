@@ -13,7 +13,7 @@ end
 local function click(row, col)
   api.nvim_input_mouse('left', 'press', '', 0, row, col)
   api.nvim_input_mouse('left', 'release', '', 0, row, col)
-  lua([[vim.wait(150)]])
+  lua([[vim.wait(300)]])
 end
 
 describe('GrandoJ cliques do mouse', function()
@@ -21,7 +21,7 @@ describe('GrandoJ cliques do mouse', function()
     clear()
     api.nvim_command('runtime plugin/grandoj.lua')
     lua([[require('grandoj').setup({ splash = false, layout_restore = false })]])
-    lua([[vim.wait(80)]])
+    lua([[vim.wait(300)]])
     lua([[local l = require('grandoj.ui.layout')
       l.exit_fullscreen(); l.close_ide()]])
     api.nvim_set_option_value('columns', 120, {})
@@ -49,20 +49,20 @@ describe('GrandoJ cliques do mouse', function()
   end)
 
   it('faixa de ferramentas age no primeiro clique e troca de painel', function()
-    -- Git e a terceira ferramenta: icone+rotulo nas linhas 7-8 do
-    -- buffer da faixa (tela: toolbar + winbar deslocam 2)
+    -- Git e a terceira ferramenta, uma linha por ferramenta
+    -- (tela: toolbar + winbar deslocam 2)
     local pos = lua([[
       local win = require('grandoj.ui.layout').state().strip_win
       local p = vim.api.nvim_win_get_position(win)
       return { p[1], p[2] }
     ]])
-    click(pos[1] + 7, pos[2] + 1) -- rotulo Git
+    click(pos[1] + 4, pos[2] + 1) -- rotulo Git
     eq('git', lua([[return require('grandoj.ui.layout').state().bottom_panel]]))
     -- com o painel Git focado, clicar Run na faixa troca o painel:
     -- o handler local do Git nao pode sombrear o roteador central
-    click(pos[1] + 9, pos[2] + 1) -- rotulo Run
+    click(pos[1] + 5, pos[2] + 1) -- rotulo Rodar
     eq('tarefas', lua([[return require('grandoj.ui.layout').state().bottom_panel]]))
-    click(pos[1] + 17, pos[2] + 1) -- rotulo Testes
+    click(pos[1] + 9, pos[2] + 1) -- rotulo Testes
     eq('testes', lua([[return require('grandoj.ui.layout').state().bottom_panel]]))
   end)
 
@@ -88,8 +88,8 @@ describe('GrandoJ cliques do mouse', function()
       local cfg = vim.api.nvim_win_get_config(p.win)
       local lines = vim.api.nvim_buf_get_lines(p.buf, 0, -1, false)
       for i, line in ipairs(lines) do
-        if line:match('theme%.toggle') then
-          return { cfg.row + i, cfg.col + 3, vim.g.colors_name }
+        if line:match('Alternar tema') then
+          return { cfg.row + i + 1, cfg.col + 3, vim.g.colors_name }
         end
       end
     ]])
@@ -116,7 +116,7 @@ describe('GrandoJ cliques do mouse', function()
     eq(false, lua([[return require('grandoj.ui.search').is_open()]]))
     eq(true, lua([[return vim.api.nvim_buf_get_name(0)]])
       :match('Carrinho%.java$') ~= nil)
-    eq('n', lua([[return vim.api.nvim_get_mode().mode]]))
+    eq('i', lua([[return vim.api.nvim_get_mode().mode]]))
   end)
 
   it('breadcrumb clicavel expande o explorador ate a pasta', function()

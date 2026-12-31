@@ -1291,7 +1291,7 @@ function M.open_panel()
   pcall(vim.api.nvim_buf_set_name, buf, 'grandoj://banco-de-dados')
   local win = open_split(buf, 52)
   vim.wo[win].winfixwidth = true
-  vim.wo[win].winbar = '%#GrandoJPanelTitle# Banco de dados %*'
+  vim.wo[win].winbar = '%#GrandoJPanelTitle# Banco de dados %*%=%940006@v:lua.grandoj_close_click@%#GrandoJTabClose# [×] %*%X'
   M.attach(buf, win)
   return win
 end

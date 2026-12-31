@@ -12,7 +12,12 @@ local function runner(id)
   if not ok then
     local action = actions.get(id)
     local msg = (action and action.unavailable) or tostring(err)
-    vim.api.nvim_echo({ { msg, 'WarningMsg' } }, true, {})
+    if id:match('^grandoj%.ai%.') then
+      require('grandoj.ui.layout').open_ai()
+      require('grandoj.ui.ai').note(msg)
+    else
+      vim.api.nvim_echo({ { msg, 'WarningMsg' } }, true, {})
+    end
   end
   return ok
 end
@@ -30,6 +35,21 @@ function M.setup(config)
   local ok, err = registry.apply(config.keymap or 'intellij')
   if not ok then
     vim.api.nvim_echo({ { tostring(err), 'ErrorMsg' } }, true, {})
+  end
+  -- Esc consistente: em painel volta ao editor; no terminal
+  -- integrado sai do modo terminal sem fechar a sessão.
+  vim.keymap.set('n', '<Esc>', function()
+    local ft = vim.bo.filetype
+    if ft:match('^grandoj%-') and ft ~= 'grandoj-splash'
+        and ft ~= 'grandoj-ia' then
+      require('grandoj.ui.layout').focus_editor()
+    else
+      vim.cmd('nohlsearch')
+    end
+  end, { silent = true, desc = 'GrandoJ: Esc volta ao editor' })
+  if config.keymap ~= 'vim' then
+    vim.keymap.set('t', '<Esc>', '<C-\\><C-n>',
+      { silent = true, desc = 'GrandoJ: sair do modo terminal' })
   end
   vim.api.nvim_create_user_command('GrandoJKeymap', function(cmd)
     local arg = cmd.fargs[1]
@@ -82,6 +102,8 @@ function M.set_profile(name)
 end
 
 function M.teardown()
+  pcall(vim.keymap.del, 'n', '<Esc>')
+  pcall(vim.keymap.del, 't', '<Esc>')
   pcall(vim.api.nvim_del_user_command, 'GrandoJKeymap')
   pcall(vim.api.nvim_del_user_command, 'GrandoJKeybindings')
   require('grandoj.keymaps.registry').teardown()

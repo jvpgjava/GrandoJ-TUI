@@ -85,7 +85,7 @@ function M.refresh()
   if not root then
     push('Nenhum repositório Git a partir de '
       .. require('grandoj.workspace.project').root())
-    push('Abra um projeto versionado ou inicialize um com git init no terminal.')
+    push('[Abrir pasta] outro projeto · ou inicialize com git init no terminal.')
     return set_lines(lines)
   end
   local st, err = git().status(root)
@@ -99,8 +99,8 @@ function M.refresh()
     st.upstream and (' → ' .. st.upstream) or ' (sem upstream)',
     st.ahead > 0 and (' · ahead ' .. st.ahead) or '',
     st.behind > 0 and (' · behind ' .. st.behind) or ''))
-  push('Enter diff · s stage/unstage · d diff · x descartar · c commit · C amend')
-  push('b branch · n nova · f fetch · p pull · P push · z stash · Z pop · l log · R atualiza')
+  push('Clique abre diff · s stage · c commit · [×] fecha')
+  push('b branch · f buscar · p baixar · P enviar · l histórico · R atualiza')
   if state.message then
     push('— ' .. state.message)
     state.message = nil

@@ -33,8 +33,10 @@ local function icons()
 end
 
 function M.root()
-  if not state.root then
-    state.root = project().root()
+  local detected = project().root()
+  if state.root ~= detected then
+    state.root = detected
+    state.expanded = {}
   end
   return state.root
 end
@@ -131,8 +133,16 @@ function M.refresh()
   local rules = project().gitignore_rules(root)
   -- Lite não paga status Git síncrono a cada refresh do explorador
   local status = config().mode == 'lite' and {} or project().git_status(root)
-  local lines = { display(vim.fn.strcharpart(vim.fn.fnamemodify(root, ':~'), 0, config().sidebar_width)), '' }
-  local entries = { false, false }
+  local win_width = state.win and vim.api.nvim_win_is_valid(state.win)
+    and vim.api.nvim_win_get_width(state.win) or config().sidebar_width
+  local lines = {
+    display(vim.fn.fnamemodify(root, ':t')),
+    win_width >= 27 and '[Abrir] [Novo] [Atualizar]'
+      or '[Abrir] [Novo]',
+    win_width >= 24 and 'Clique abre · Esc editor'
+      or 'Clique abre',
+  }
+  local entries = { false, false, false }
   local budget = { left = config().explorer_limit or 2000, truncated = false }
   scan(root, 0, lines, entries, rules, status, budget)
   state.truncated = budget.truncated
@@ -141,8 +151,10 @@ function M.refresh()
       .. 'use a pesquisa para o resto'):format(config().explorer_limit or 2000)
     entries[#entries + 1] = false
   end
-  if #lines == 2 then
-    lines[#lines + 1] = '(diretório vazio)'
+  if #lines == 3 then
+    lines[#lines + 1] = 'Pasta vazia.'
+    entries[#entries + 1] = false
+    lines[#lines + 1] = '[Novo arquivo]  [Nova pasta]'
     entries[#entries + 1] = false
   end
   state.entries = entries
@@ -201,6 +213,9 @@ function M.open_at(line)
   require('grandoj.ui.layout').focus_editor()
   vim.cmd('edit ' .. vim.fn.fnameescape(entry.path))
   project().record_recent(entry.path, state.root)
+  if config().keymap ~= 'vim' then
+    vim.schedule(function() vim.cmd('startinsert') end)
+  end
   return true
 end
 
@@ -411,6 +426,60 @@ function M.delete(path, opts)
   return true
 end
 
+local function selected_dir()
+  local entry = M.selected()
+  if entry and entry.dir then return entry.path end
+  if entry then return vim.fn.fnamemodify(entry.path, ':h') end
+  return M.root()
+end
+
+function M.prompt_create(is_dir)
+  vim.ui.input({
+    prompt = is_dir and 'Nome da nova pasta: ' or 'Nome do novo arquivo: ',
+  }, function(name)
+    if not name or name == '' then return end
+    local path = selected_dir() .. '/' .. name
+    local ok, err = M.create(path, is_dir, { confirm = true })
+    if not ok then
+      require('grandoj.ui.layout').notify(tostring(err),
+        vim.log.levels.WARN)
+    elseif not is_dir then
+      require('grandoj.ui.layout').focus_editor()
+      vim.cmd('edit ' .. vim.fn.fnameescape(path))
+      vim.schedule(function() vim.cmd('startinsert') end)
+    end
+  end)
+  return true
+end
+
+function M.prompt_rename()
+  local entry = M.selected()
+  if not entry then return false end
+  vim.ui.input({ prompt = 'Novo nome: ',
+    default = vim.fn.fnamemodify(entry.path, ':t') }, function(name)
+    if not name or name == '' then return end
+    local ok, err = M.rename(entry.path,
+      vim.fn.fnamemodify(entry.path, ':h') .. '/' .. name,
+      { confirm = true })
+    if not ok then
+      require('grandoj.ui.layout').notify(tostring(err),
+        vim.log.levels.WARN)
+    end
+  end)
+  return true
+end
+
+function M.prompt_delete()
+  local entry = M.selected()
+  if not entry then return false end
+  local ok, err = M.delete(entry.path)
+  if not ok and err ~= 'cancelado' then
+    require('grandoj.ui.layout').notify(tostring(err),
+      vim.log.levels.WARN)
+  end
+  return ok
+end
+
 -- Ligação com a sidebar do layout -------------------------------------------
 
 ---@param buf integer
@@ -422,7 +491,9 @@ function M.attach(buf, win)
   end
   local opts = { buffer = buf, silent = true }
   vim.keymap.set('n', '<CR>', function()
-    M.open_at()
+    local cursor = vim.api.nvim_win_get_cursor(win)
+    M.click({ winid = win, line = cursor[1],
+      column = cursor[2] + 1 })
   end, opts)
   -- Roteador central: primeiro clique com foco no editor também
   -- expande/abre, sem clique só para focar (ver ui/mouse.lua).
@@ -430,7 +501,17 @@ function M.attach(buf, win)
   -- clique: roteador central em ui/mouse.lua (primeiro clique age)
   vim.keymap.set('n', 'r', M.refresh, opts)
   vim.keymap.set('n', '.', M.toggle_hidden, opts)
+  vim.keymap.set('n', 'a', function() M.prompt_create(false) end, opts)
+  vim.keymap.set('n', 'A', function() M.prompt_create(true) end, opts)
+  vim.keymap.set('n', '<F2>', M.prompt_rename, opts)
+  vim.keymap.set('n', '<Del>', M.prompt_delete, opts)
+  vim.keymap.set('n', '<Esc>', function()
+    require('grandoj.ui.layout').focus_editor()
+  end, opts)
   M.refresh()
+  if state.entries[4] then
+    pcall(vim.api.nvim_win_set_cursor, win, { 4, 0 })
+  end
   M.watch()
 end
 
@@ -441,7 +522,24 @@ function M.click(pos)
     vim.api.nvim_set_current_win(state.win)
     local last = vim.api.nvim_buf_line_count(state.buf)
     vim.api.nvim_win_set_cursor(state.win, { math.min(pos.line, last), 0 })
-    M.open_at(pos.line)
+    local text = vim.api.nvim_buf_get_lines(
+      state.buf, pos.line - 1, pos.line, false)[1] or ''
+    local col = pos.column or 1
+    local function hit(label)
+      local first = text:find(label, 1, true)
+      return first and col >= first and col < first + #label
+    end
+    if hit('[Abrir]') then
+      require('grandoj.ui.splash').open_folder()
+    elseif hit('[Novo arquivo]') or hit('[Novo]') then
+      M.prompt_create(false)
+    elseif hit('[Nova pasta]') then
+      M.prompt_create(true)
+    elseif hit('[Atualizar]') then
+      M.refresh()
+    else
+      M.open_at(pos.line)
+    end
   end
 end
 

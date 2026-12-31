@@ -3,6 +3,7 @@
 local M = {}
 
 local state = nil
+local torn_down = false
 
 local function default_actions()
   local actions = require('grandoj.core.actions')
@@ -364,20 +365,23 @@ local function create_commands()
     desc = 'E2E no browser com print e evidência local PDF/HTML' })
   vim.api.nvim_create_user_command('GrandoJAI', function(cmd)
     local ai = require('grandoj.ai')
+    local function ai_note(message)
+      -- IA só aparece dentro do chatzinho: nunca echo solto,
+      -- float ou painel inferior.
+      require('grandoj.ui.layout').open_ai()
+      require('grandoj.ui.ai').note(message)
+    end
     local sub = cmd.fargs[1] or 'panel'
     if sub == 'panel' or sub == 'toggle' then
       require('grandoj.ui.ai').toggle_panel()
     elseif sub == 'enable' then
       local ok, err = ai.set_enabled(true)
-      echo(ok and 'IA ligada nesta sessão'
-        or tostring(err), ok and nil or 'WarningMsg')
-      require('grandoj.ui.ai').open()
+      ai_note(ok and 'IA ligada nesta sessão' or tostring(err))
     elseif sub == 'disable' then
       local ok, err = ai.set_enabled(false)
-      echo(ok and 'IA desligada' or tostring(err),
-        ok and nil or 'WarningMsg')
+      ai_note(ok and 'IA desligada' or tostring(err))
     elseif sub == 'status' then
-      show_float('IA', ai.health_lines())
+      ai_note(table.concat(ai.health_lines(), '\n'))
     elseif sub == 'explain' then
       require('grandoj.ui.ai').run('explain')
     elseif sub == 'explain-error' then
@@ -415,14 +419,14 @@ local function create_commands()
       require('grandoj.ui.ai').logout()
       require('grandoj.ui.layout').open_ai()
     elseif sub == 'cancel' then
-      echo(ai.cancel() and 'pedido de IA cancelado'
+      ai_note(ai.cancel() and 'pedido de IA cancelado'
         or 'nenhum pedido de IA em andamento')
     elseif sub == 'apply' then
       local ok, message = ai.apply_preview()
-      echo(tostring(message), ok and nil or 'WarningMsg')
+      ai_note(tostring(message))
     elseif sub == 'discard' then
-      echo(ai.discard_preview() and 'preview descartado'
-        or 'nenhum preview aguardando')
+      ai_note(ai.discard_preview() and 'edição descartada'
+        or 'nenhuma edição aguardando')
     elseif sub == 'mode' then
       local cj = require('grandoj.creatingj')
       local wanted = (cmd.fargs[2] or ''):lower()
@@ -430,14 +434,11 @@ local function create_commands()
         edu = 'EDU', arquiteto = 'ARCHITECT',
         default = 'DEFAULT', architect = 'ARCHITECT' }
       if wanted == '' then
-        echo('modo do assistente: ' .. cj.mode_label(cj.mode())
-          .. ' (use :GrandoJAI mode padrao|edu|arquiteto)')
+        ai_note('modo do assistente: ' .. cj.mode_label(cj.mode()))
       elseif ids[wanted] and cj.set_mode(ids[wanted]) then
-        echo('modo do assistente: ' .. cj.mode_label(ids[wanted]))
-        require('grandoj.ui.ai').refresh()
+        ai_note('modo do assistente: ' .. cj.mode_label(ids[wanted]))
       else
-        echo('modo desconhecido: ' .. wanted
-          .. ' (padrao|edu|arquiteto)', 'WarningMsg')
+        ai_note('modo desconhecido: ' .. wanted)
       end
     elseif sub == 'usage' then
       require('grandoj.ui.layout').open_ai()
@@ -452,10 +453,7 @@ local function create_commands()
     elseif sub == 'agent-cancel' then
       require('grandoj.ui.ai').cancel_agent_run()
     else
-      echo('Uso: :GrandoJAI [panel|toggle|enable|disable|status|explain'
-        .. '|explain-error|test|refactor|complete|chat|attach [caminho]|login|logout|cancel|apply|discard'
-        .. '|mode [padrao|edu|arquiteto]|usage|projects|agent [instrução]|agent-cancel]',
-        'ErrorMsg')
+      ai_note('Comando de IA desconhecido. Use os botões do chat.')
     end
   end, { nargs = '*', desc = 'IA do GrandoJ (CreatingJ com login)',
     complete = function()
@@ -657,6 +655,7 @@ end
 ---@param opts table|nil configuração do usuário (ver grandoj.config)
 ---@return table state
 function M.setup(opts)
+  torn_down = false
   local config_mod = require('grandoj.config')
   local errors = {}
   if opts == nil and state == nil then
@@ -749,8 +748,6 @@ function M.setup(opts)
     'Banco: query da seleção ou buffer')
   lazy_command('GrandoJDBSchema', 'grandoj.db', 'Banco: schema')
   lazy_command('GrandoJDBExport', 'grandoj.db', 'Banco: exportar')
-  lazy_command('GrandoJDBVisual', 'grandoj.db_visual',
-    'Banco visual: tabelas e grade editável')
   lazy_command('GrandoJHttp', 'grandoj.http_client', 'Cliente HTTP / API')
   lazy_command('GrandoJHttpSend', 'grandoj.http_client',
     'API: enviar requisição do buffer')
@@ -778,6 +775,7 @@ function M.setup(opts)
 end
 
 function M.teardown()
+  torn_down = true
   if package.loaded['grandoj.dap'] then
     require('grandoj.dap').teardown()
   end
@@ -808,6 +806,10 @@ end
 ---@return table
 function M.state()
   if state == nil then
+    if torn_down then
+      local config = require('grandoj.config').validate({})
+      return { config = config, errors = {}, started = false }
+    end
     return M.setup()
   end
   return state

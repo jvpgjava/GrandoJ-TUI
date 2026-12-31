@@ -890,7 +890,7 @@ function M.open(root)
   vim.wo[state.win].wrap = false
   vim.wo[state.win].winhighlight =
     'Normal:GrandoJPanel,NormalNC:GrandoJPanel,EndOfBuffer:GrandoJPanel'
-  vim.wo[state.win].winbar = '%#GrandoJPanelTitle# API %*'
+  vim.wo[state.win].winbar = '%#GrandoJPanelTitle# API %*%=%940005@v:lua.grandoj_close_click@%#GrandoJTabClose# [×] %*%X'
   M.attach(state.buf, state.win)
   M.refresh()
   return state.win

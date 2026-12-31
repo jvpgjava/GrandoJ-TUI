@@ -19,14 +19,15 @@ function M.refresh()
     if target then state.line_target[#lines] = target end
   end
   push(('Testes de %s'):format(root))
-  push('Enter roda o caso · a roda a suite · o abre o arquivo · R atualiza')
+  push('[Rodar testes] clique roda · Enter caso · a suite · o arquivo · [×] fecha')
   local total = 0
   for _, suite in ipairs(state.suites) do
     total = total + #suite.cases
   end
   push(('— Suites (%d) · casos (%d) —'):format(#state.suites, total))
   if #state.suites == 0 then
-    push('  nenhum teste reconhecido (Java/Python/Go/TS/Kotlin/Rust)')
+    push('  Nenhum teste reconhecido ainda.')
+    push('  Abra um projeto com testes ou crie um arquivo de teste; R atualiza.')
   end
   for _, suite in ipairs(state.suites) do
     push(('  %s [%s] %s'):format(suite.name, suite.lang,
@@ -72,6 +73,15 @@ function M.click(pos)
       and vim.api.nvim_win_is_valid(pos.winid) then
     vim.api.nvim_set_current_win(pos.winid)
     vim.api.nvim_win_set_cursor(pos.winid, { pos.line, 0 })
+    local text = vim.api.nvim_buf_get_lines(
+      state.buf, pos.line - 1, pos.line, false)[1] or ''
+    if text:find('[Rodar testes]', 1, true)
+        and (pos.column or 1) <= 16 then
+      require('grandoj.ui.tasks').run_kind('test')
+    else
+      local target = state.line_target[pos.line]
+      if target then run(target, target.kind == 'suite') end
+    end
   end
 end
 
