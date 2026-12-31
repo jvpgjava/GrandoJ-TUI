@@ -62,23 +62,21 @@ describe('grandoj ia chat', function()
       end
       local ui = require('grandoj.ui.ai')
       require('grandoj.ui.layout').open_bottom('ia')
-      local st = ui.state()
-      vim.api.nvim_buf_set_lines(st.buf, st.input_start - 1,
-        st.input_start, false, { '› oi, tudo bem?' })
+      -- compositor desabilitado sem sessão; enviar pede login
       local sent = ui.send()
       local text = table.concat(ui.state().lines, '\n')
       return {
         sent = sent, prompts = prompts,
         count = read_state(server).count,
         login_shown = text:find('Faça login', 1, true) ~= nil,
-        input_kept = text:find('oi, tudo bem?', 1, true) ~= nil,
+        composer_disabled = text:find('[Enviar]', 1, true) == nil,
       }
     ]])
     eq(false, out.sent)
     eq(1, #out.prompts)
     eq(0, out.count)
     eq(true, out.login_shown)
-    eq(true, out.input_kept)
+    eq(true, out.composer_disabled)
   end)
 
   it('chat envia, streama na bolha, reaproveita conversa e nova conversa reseta', function()
