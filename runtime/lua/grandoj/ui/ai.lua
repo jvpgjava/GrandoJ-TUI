@@ -28,7 +28,7 @@ local state = {
   login_error = nil, login_prompting = false, login_line = nil,
   always_execute = false, conversation_title = nil,
 }
-local refactor_prompt, apply
+local refactor_prompt, apply, system_note
 local ns = vim.api.nvim_create_namespace('grandoj-ai-chat')
 local contexts = { 'none', 'selection', 'file', 'error' }
 local context_labels = {
@@ -40,8 +40,8 @@ local function ai()
   return require('grandoj.ai')
 end
 
-local function notify(msg, level)
-  require('grandoj.ui.layout').notify(msg, level)
+local function notify(msg)
+  system_note(msg)
 end
 
 local function cj()
@@ -791,9 +791,18 @@ local function push(role, text, extra)
   return msg
 end
 
-local function system_note(text)
+system_note = function(text)
   push('system', text)
   M.refresh()
+end
+
+--- Exibição da IA vive só no chatzinho: comandos e ações
+--- externos abrem o painel e deixam a nota aqui dentro.
+function M.note(text)
+  if not require('grandoj.ui.layout').ai_open() then
+    M.open()
+  end
+  system_note(tostring(text))
 end
 
 -- Anexos (@ e botão) -----------------------------------------------------

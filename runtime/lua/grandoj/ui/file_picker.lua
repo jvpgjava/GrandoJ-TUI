@@ -10,7 +10,7 @@ local state = {
   buf = nil, win = nil, dir = nil, home = nil, project = nil,
   entries = {}, visible = {}, selected = 1, filter = '',
   show_hidden = false, on_pick = nil, on_cancel = nil,
-  directories_only = false, title = nil, line_map = {},
+  directories_only = false, title = nil, line_map = {}, on_pick_dir = nil,
   truncated = false,
 }
 local MAX_ENTRIES = 2000
@@ -79,16 +79,14 @@ local function render()
   local lines = {
     state.title or 'Anexar arquivo do computador',
     state.dir,
-    ('[↑ acima] [Home] [Projeto] [ocultos: %s]%s [fechar]')
+    ('[↑ Pasta acima] [Início] [Projeto] [Ocultos: %s]%s [× Fechar]')
       :format(state.show_hidden and 'sim' or 'não',
-        state.directories_only and ' [Usar esta pasta]' or ''),
+        state.directories_only and ' [Usar esta pasta]' or ' [Abrir esta pasta]'),
     ('Filtro: %s%s'):format(state.filter,
       state.filter == '' and ' (digite para filtrar)' or ''),
     state.directories_only
-      and '↑↓ escolhe · Enter abre · u usa esta pasta · '
-        .. '← volta · . ocultos · Esc cancela'
-      or '↑↓ escolhe · Enter abre pasta/anexa · ←/Backspace volta · '
-        .. '. ocultos · clique abre/anexa · Esc fecha',
+      and 'Clique entra · [Usar esta pasta] confirma · Esc cancela'
+      or 'Clique numa pasta para entrar e num arquivo para abrir · Esc fecha',
     '',
   }
   state.line_map = {}
@@ -194,8 +192,8 @@ function M.close(cancelled)
   if state.win and vim.api.nvim_win_is_valid(state.win) then
     vim.api.nvim_win_close(state.win, true)
   end
-  state.win, state.buf, state.on_pick, state.on_cancel =
-    nil, nil, nil, nil
+  state.win, state.buf, state.on_pick, state.on_cancel, state.on_pick_dir =
+    nil, nil, nil, nil, nil
   state.directories_only, state.title = false, nil
   if cancelled and on_cancel then on_cancel() end
 end
@@ -203,8 +201,12 @@ end
 --- Modo pasta: confirma a pasta atualmente aberta.
 ---@return boolean
 function M.pick_current()
-  if not state.directories_only then return false end
-  local on_pick, dir = state.on_pick, state.dir
+  if not state.directories_only and not state.on_pick_dir then
+    return false
+  end
+  local on_pick = state.directories_only and state.on_pick
+    or state.on_pick_dir
+  local dir = state.dir
   M.close()
   if on_pick then on_pick(dir) end
   return true
@@ -241,18 +243,18 @@ function M.click(pos)
   if state.line_map[line] then
     state.selected = state.line_map[line]
     return M.choose(state.selected)
-  elseif hit('[↑ acima]') then
+  elseif hit('[↑ Pasta acima]') then
     return M.up()
-  elseif hit('[Home]') then
+  elseif hit('[Início]') then
     return M.goto_dir(state.home)
   elseif hit('[Projeto]') then
     return M.goto_dir(state.project)
-  elseif hit('[ocultos:') then
+  elseif hit('[Ocultos:') then
     M.toggle_hidden()
     return true
-  elseif hit('[Usar esta pasta]') then
+  elseif hit('[Usar esta pasta]') or hit('[Abrir esta pasta]') then
     return M.pick_current()
-  elseif hit('[fechar]') then
+  elseif hit('[× Fechar]') then
     M.close(true)
     return true
   end
@@ -274,6 +276,7 @@ function M.open(opts)
   state.filter, state.selected = '', 1
   state.show_hidden = opts.show_hidden or false
   state.on_pick = opts.on_pick
+  state.on_pick_dir = opts.on_pick_dir
   state.on_cancel = opts.on_cancel
   state.directories_only = opts.directories_only or false
   state.title = opts.title

@@ -57,6 +57,15 @@ local routes = {
   ['grandoj-problemas'] = function(pos)
     require('grandoj.ui.layout').problemas_click(pos)
   end,
+  ['grandoj-splash'] = function(pos)
+    require('grandoj.ui.splash').click(pos)
+  end,
+  ['grandoj-file-picker'] = function(pos)
+    require('grandoj.ui.file_picker').click(pos)
+  end,
+  ['grandoj-help'] = function(pos)
+    require('grandoj.keymaps.help').click(pos)
+  end,
 }
 
 ---@param pos table getmousepos()
@@ -69,11 +78,45 @@ function M.dispatch(pos)
     return false
   end
   local buf = vim.api.nvim_win_get_buf(pos.winid)
+  local text = vim.api.nvim_buf_get_lines(
+    buf, pos.line - 1, pos.line, false)[1] or ''
+  local function hit(label)
+    local first = text:find(label, 1, true)
+    return first and (pos.column or 1) >= first
+      and (pos.column or 1) < first + #label
+  end
+  if hit('[Abrir pasta]') then
+    vim.schedule(function()
+      require('grandoj.ui.splash').open_folder()
+    end)
+    return true
+  end
+  if hit('[Depurar]') then
+    vim.schedule(function()
+      require('grandoj.ui.debug').start_or_continue()
+    end)
+    return true
+  end
   local route = routes[vim.bo[buf].filetype]
   if not route and vim.b[buf].grandoj_panel == 'git' then
     route = routes['grandoj-git']
   end
   if not route then
+    -- Clique no editor já deixa digitar no perfil familiar;
+    -- Vim continua modal sem interferência.
+    local config = require('grandoj.core').state().config
+    if config.keymap ~= 'vim' and vim.bo[buf].buftype == ''
+        and vim.api.nvim_buf_get_name(buf) ~= '' then
+      vim.schedule(function()
+        if vim.api.nvim_win_is_valid(pos.winid) then
+          vim.api.nvim_set_current_win(pos.winid)
+          pcall(vim.api.nvim_win_set_cursor, pos.winid,
+            { pos.line, math.max(0, (pos.column or 1) - 1) })
+          vim.cmd('startinsert')
+        end
+      end)
+      return true
+    end
     return false
   end
   vim.schedule(function()

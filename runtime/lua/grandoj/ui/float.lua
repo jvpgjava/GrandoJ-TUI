@@ -2,6 +2,16 @@
 --- a statusline/linha de comando, nenhuma linha quebra a borda
 --- (wrap desligado e texto truncado na largura útil).
 local M = {}
+local close_wins = {}
+local next_close_code = 940100
+
+function M.close_click(code)
+  local win = close_wins[code]
+  if win and vim.api.nvim_win_is_valid(win) then
+    vim.api.nvim_win_close(win, true)
+  end
+  close_wins[code] = nil
+end
 
 ---@param text string
 ---@param width integer largura útil em células
@@ -58,6 +68,16 @@ function M.geometry(width, height, row, col)
   return width, height, row, col
 end
 
+function M.attach_close(win, title)
+  next_close_code = next_close_code + 1
+  close_wins[next_close_code] = win
+  _G.grandoj_float_close_click = M.close_click
+  vim.wo[win].winbar = '%#GrandoJPanelTitle# ' .. M.truncate(title, 40)
+    .. ' %*%=%' .. next_close_code
+    .. '@v:lua.grandoj_float_close_click@%#GrandoJTabClose# [×] %*%X'
+  return next_close_code
+end
+
 --- Abre float rolável com linhas truncadas e wrap desligado.
 ---@param title string
 ---@param lines string[]
@@ -65,7 +85,7 @@ end
 function M.open(title, lines)
   lines = require('grandoj.security').lines(lines)
   local width = math.min(100, math.max(20, vim.o.columns - 4))
-  local height = math.min(#lines, math.max(3, vim.o.lines - 6))
+  local height = math.max(3, math.min(#lines, vim.o.lines - 6))
   width, height = M.geometry(width, height)
   local _, _, row, col = M.geometry(width, height)
   local buf = vim.api.nvim_create_buf(false, true)
@@ -77,9 +97,8 @@ function M.open(title, lines)
     relative = 'editor', width = width, height = height,
     row = row, col = col,
     style = 'minimal', border = 'rounded',
-    title = ' ' .. M.truncate(title, math.max(4, width - 4)) .. ' ',
-    title_pos = 'center',
   })
+  M.attach_close(win, title)
   vim.wo[win].wrap = false
   vim.wo[win].cursorline = true
   vim.wo[win].winhighlight = 'Normal:NormalFloat,CursorLine:GrandoJPaletteSel'

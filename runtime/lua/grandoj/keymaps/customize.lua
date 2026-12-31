@@ -138,8 +138,10 @@ local function render()
     require('grandoj.security').lines(lines))
   vim.bo[state.buf].modifiable = false
   if state.win and vim.api.nvim_win_is_valid(state.win) then
+    local cfg = vim.api.nvim_win_get_config(state.win)
+    local room = math.max(3, vim.o.lines - (cfg.row or 0) - 7)
     pcall(vim.api.nvim_win_set_config, state.win, {
-      height = math.min(#lines, math.max(3, vim.o.lines - 6)) })
+      height = math.min(#lines, room) })
     for line, index in pairs(state.line_map) do
       if index == state.selected then
         pcall(vim.api.nvim_win_set_cursor, state.win, { line, 0 })

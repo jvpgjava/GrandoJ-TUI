@@ -56,7 +56,8 @@ function M.refresh()
       push('  ' .. line)
     end
   else
-    push('nenhuma sessão ativa — Shift+F9 ou F5 inicia com o adaptador da linguagem')
+    push('nenhuma sessão ativa')
+    push('[Depurar] clique inicia · Shift+F9/F5 também · [×] fecha')
     push('adaptador ausente vira diagnóstico com instrução, sem download automático')
   end
   local bps = dap().list_breakpoints(root)
