@@ -13,6 +13,7 @@ local state = {
   timer = nil,
   poll_timer = nil,
   dir_mtimes = {},
+  watched_root = nil,
 }
 
 local function config()
@@ -132,6 +133,13 @@ function M.refresh()
     return
   end
   local root = M.root()
+  if state.watched_root and state.watched_root ~= root then
+    -- trocou de projeto com a sidebar aberta: o watcher antigo
+    -- vigiava a pasta errada e arquivo novo nunca aparecia
+    vim.schedule(function()
+      M.watch()
+    end)
+  end
   local rules = project().gitignore_rules(root)
   -- Lite não paga status Git síncrono a cada refresh do explorador
   local status = config().mode == 'lite' and {} or project().git_status(root)
@@ -247,6 +255,7 @@ function M.watch()
     return
   end
   local dirs = { M.root() }
+  state.watched_root = dirs[1]
   for path, open in pairs(state.expanded) do
     if open then
       dirs[#dirs + 1] = path
@@ -539,6 +548,14 @@ function M.attach(buf, win)
     state.root = project().root()
   end
   local opts = { buffer = buf, silent = true }
+  local group = vim.api.nvim_create_augroup('grandoj-explorer', { clear = true })
+  vim.api.nvim_create_autocmd('DirChanged', {
+    group = group,
+    callback = function()
+      M.refresh()
+      M.watch()
+    end,
+  })
   vim.keymap.set('n', '<CR>', function()
     local cursor = vim.api.nvim_win_get_cursor(win)
     M.click({ winid = win, line = cursor[1],
