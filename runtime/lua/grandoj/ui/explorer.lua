@@ -11,6 +11,8 @@ local state = {
   show_hidden = nil,
   watchers = {},
   timer = nil,
+  poll_timer = nil,
+  dir_mtimes = {},
 }
 
 local function config()
@@ -265,6 +267,35 @@ function M.watch()
       end
     end
   end
+  -- fs_event nem sempre entrega em todo sistema de arquivos;
+  -- conferir o mtime das pastas visíveis é barato e garante
+  -- que arquivo novo apareça sem apertar atualizar.
+  local function mtimes()
+    local out = {}
+    for _, dir in ipairs(dirs) do
+      local stat = vim.uv.fs_stat(dir)
+      out[dir] = stat and (stat.mtime.sec .. '.' .. stat.mtime.nsec) or ''
+    end
+    return out
+  end
+  state.dir_mtimes = mtimes()
+  state.poll_timer = vim.uv.new_timer()
+  if state.poll_timer then
+    state.poll_timer:start(1000, 1000, vim.schedule_wrap(function()
+      if not (state.buf and vim.api.nvim_buf_is_valid(state.buf)) then
+        return
+      end
+      local now = mtimes()
+      for dir, value in pairs(now) do
+        if state.dir_mtimes[dir] ~= value then
+          state.dir_mtimes = now
+          M.refresh()
+          return
+        end
+      end
+    end))
+    state.poll_timer:unref()
+  end
 end
 
 function M.unwatch()
@@ -280,6 +311,11 @@ function M.unwatch()
     state.timer:close()
   end
   state.timer = nil
+  if state.poll_timer and not state.poll_timer:is_closing() then
+    state.poll_timer:stop()
+    state.poll_timer:close()
+  end
+  state.poll_timer = nil
 end
 
 -- CRUD com confirmação e sem traversal --------------------------------------
