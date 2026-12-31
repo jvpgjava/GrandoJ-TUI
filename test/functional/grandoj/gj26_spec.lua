@@ -323,7 +323,8 @@ describe('grandoj ia anexos @', function()
       local ui = require('grandoj.ui.ai')
       require('grandoj.ui.layout').open_bottom('ia')
       assert(ui.attach_path('src/App.java'))
-      type_input(ui, 'explica o anexo')
+      -- compositor desabilitado sem sessão: enviar o anexo
+      -- pede login e mantém o chip esperando
       local sent = ui.send()
       return {
         sent = sent, prompts = prompts,

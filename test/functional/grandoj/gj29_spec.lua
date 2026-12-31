@@ -17,8 +17,10 @@ local preamble = [==[
     vim.fn.writefile({ 'oculto' }, root .. '/.oculto.txt')
     vim.cmd('cd ' .. vim.fn.fnameescape(root))
     require('grandoj.workspace.trust').allow(root)
+    vim.env.GRANDOJ_AI_API_KEY = 'chave-falsa'
     require('grandoj.core').setup({
-      splash = false, layout_restore = false })
+      splash = false, layout_restore = false,
+      ai = { provider = 'openai' } })
     return root
   end
   local function find_line(lines, needle)

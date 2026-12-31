@@ -25,7 +25,8 @@ describe('grandoj chat sem mascote', function()
             'assets/creatingj-mascot/compact.json', false),
           pixel = text:find('▀', 1, true) ~= nil,
           status = text:find('✦ CreatingJ', 1, true) ~= nil,
-          input = text:find('[Enviar]', 1, true) ~= nil,
+          input = text:find('[Entrar]', 1, true) ~= nil
+            and text:find('[Enviar]', 1, true) == nil,
           config = cfg.ai_mascot,
           unknown = errors[1] ~= nil
             and errors[1]:find('ai_mascot', 1, true) ~= nil,

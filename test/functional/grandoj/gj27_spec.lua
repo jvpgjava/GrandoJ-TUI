@@ -469,7 +469,7 @@ describe('grandoj anexos universais e chat lateral', function()
     eq(true, out.git_summary:find('.git', 1, true) ~= nil)
   end)
 
-  it('chat lateral: toggle, largura persistida, foco, 80x24 overlay, tela inteira e login ao abrir', function()
+  it('chat lateral: toggle, largura persistida, foco, 80x24 overlay, tela inteira e foco no login ao abrir', function()
     local out = lua([[
       local server = start_fake()
       local root = project()
@@ -483,7 +483,7 @@ describe('grandoj anexos universais e chat lateral', function()
       vim.o.lines = 40
       vim.cmd('edit ' .. vim.fn.fnameescape(root .. '/src/App.java'))
       local editor_buf = vim.api.nvim_get_current_buf()
-      -- abrir sem sessão pede login direto e não chama a rede
+      -- abrir sem sessão foca [Entrar], sem prompt nem rede
       local prompts = 0
       vim.ui.input = function(_, cb) prompts = prompts + 1 cb(nil) end
       local opened = ui.toggle_panel()
@@ -571,7 +571,7 @@ describe('grandoj anexos universais e chat lateral', function()
     eq(true, out.opened)
     eq(true, out.after_open.open)
     eq(false, out.after_open.overlay)
-    eq(1, out.after_open.prompts)
+    eq(0, out.after_open.prompts)
     eq(0, out.after_open.count)
     eq(true, out.chat_right)
     eq(out.after_open.width + 8, out.width_after)
@@ -583,7 +583,7 @@ describe('grandoj anexos universais e chat lateral', function()
     eq(false, out.strip_closed)
     eq(true, out.tabline_has_ia)
     eq(true, out.alt7:find('lateral', 1, true) ~= nil)
-    eq(2, out.prompts_logged)
+    eq(0, out.prompts_logged)
     eq(true, out.explained)
     eq(false, out.fs_open)
     eq(true, out.restored_open)

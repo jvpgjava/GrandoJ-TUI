@@ -110,7 +110,7 @@ describe('grandoj chat design system', function()
       return {
         login_card = login_text:find('Faça login', 1, true) ~= nil
           and login_text:find('[Entrar]', 1, true) ~= nil
-          and login_text:find('nenhuma chamada', 1, true) ~= nil,
+          and login_text:find('L entrar', 1, true) ~= nil,
         login_send_hl = login_hls['GrandoJChatSend'] == true,
         empty = empty_text:find('Como posso ajudar?', 1, true) ~= nil,
         rounded = empty_text:find('╭', 1, true) ~= nil

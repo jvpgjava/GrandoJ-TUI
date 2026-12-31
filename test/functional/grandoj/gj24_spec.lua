@@ -148,12 +148,15 @@ describe('grandoj ia creatingj', function()
     eq(false, out.logged_after)
   end)
 
-  it('clicar na IA pede login direto; cancelar não chama, logado não repete', function()
+  it('sem sessão foca [Entrar]; clique/L pede login, cancelar sem spam', function()
     local out = lua([[
       local server = start_fake()
       local ai = setup(server)
       local layout = require('grandoj.ui.layout')
-      local prompts, answers = {}, { false, 'joao@creatingj.dev', false }
+      local ui = require('grandoj.ui.ai')
+      local prompts = {}
+      local answers = { false, false, 'sem-arroba',
+        'joao@creatingj.dev' }
       vim.ui.input = function(opts, cb)
         prompts[#prompts + 1] = opts.prompt
         local answer = table.remove(answers, 1)
@@ -164,52 +167,104 @@ describe('grandoj ia creatingj', function()
         return 'senha-falsa'
       end
       local function panel_text()
-        local buf = vim.api.nvim_get_current_buf()
-        return table.concat(
-          vim.api.nvim_buf_get_lines(buf, 0, -1, false), '\n')
+        return table.concat(ui.state().lines, '\n')
       end
-      -- clique no botão da IA sem sessão: login pedido na hora
+      local function click_entrar()
+        for i, line in ipairs(ui.state().lines) do
+          local col = line:find('[Entrar]', 1, true)
+          if col then
+            ui.click({ winid = ui.state().win, line = i,
+              column = col + 2 })
+            return
+          end
+        end
+        error('[Entrar] não encontrado')
+      end
+      -- abrir sem sessão: foco no [Entrar], nenhum prompt,
+      -- compositor desabilitado (sem Enviar/Anexar, não editável)
       layout.strip_activate('ia')
+      local opened = {
+        prompts = #prompts,
+        cursor_line = vim.api.nvim_win_get_cursor(0)[1],
+        login_line = ui.state().login_line,
+        mode = vim.api.nvim_get_mode().mode,
+        modifiable = vim.bo[ui.state().buf].modifiable,
+        has_send = panel_text():find('[Enviar]', 1, true) ~= nil,
+        has_attach = panel_text():find('[Anexar]', 1, true) ~= nil,
+        hint = panel_text():find('L entrar', 1, true) ~= nil,
+      }
+      -- clicar [Entrar] e cancelar duas vezes: sem spam
+      click_entrar()
+      click_entrar()
       local after_cancel = {
-        prompts = #prompts, first = prompts[1],
+        prompts = #prompts,
         count = read_state(server).count,
         logged_in = ai.status().logged_in,
-        cancelled = panel_text():find('login cancelado', 1, true) ~= nil,
+        cancelled = panel_text():find('login cancelado', 1, true)
+          ~= nil,
+        cursor_line = vim.api.nvim_win_get_cursor(0)[1],
+        login_line = ui.state().login_line,
       }
-      -- aba inferior da IA: pede de novo e o login entra
-      layout.bottom_click(920008)
+      -- L com email inválido: erro legível no cartão
+      vim.api.nvim_feedkeys('L', 'mx', false)
+      local after_bad = {
+        prompts = #prompts,
+        error = ui.state().login_error,
+        in_panel = panel_text():find('Email inválido', 1, true)
+          ~= nil,
+      }
+      -- L com email certo: senha mascarada e login entra
+      vim.api.nvim_feedkeys('L', 'mx', false)
       local after_login = {
-        prompts = #prompts, secret = prompts[3],
+        prompts = #prompts, secret = prompts[#prompts],
         logged_in = ai.status().logged_in,
         count = read_state(server).count,
+        error = ui.state().login_error,
+        modifiable = vim.bo[ui.state().buf].modifiable,
+        has_send = panel_text():find('[Enviar]', 1, true) ~= nil,
       }
-      -- logado: fechar e reabrir pelo botão não pede login
+      -- logado: fechar e reabrir não pede login
       layout.strip_activate('ia')
       layout.strip_activate('ia')
       local prompts_logged = #prompts
-      -- logout: entrar de novo volta a exigir login
-      require('grandoj.ui.ai').logout()
+      -- logout: reabrir foca [Entrar] sem prompt automático
+      ui.logout()
       layout.strip_activate('ia')
       layout.strip_activate('ia')
       return {
-        after_cancel = after_cancel, after_login = after_login,
+        opened = opened, after_cancel = after_cancel,
+        after_bad = after_bad, after_login = after_login,
         prompts_logged = prompts_logged,
         prompts_after_logout = #prompts,
         logged_final = ai.status().logged_in,
+        final_cursor = vim.api.nvim_win_get_cursor(0)[1],
+        final_login_line = ui.state().login_line,
       }
     ]])
-    eq(1, out.after_cancel.prompts)
-    eq('Email CreatingJ: ', out.after_cancel.first)
+    eq(0, out.opened.prompts)
+    eq(out.opened.login_line, out.opened.cursor_line)
+    eq('n', out.opened.mode)
+    eq(false, out.opened.modifiable)
+    eq(false, out.opened.has_send)
+    eq(false, out.opened.has_attach)
+    eq(true, out.opened.hint)
+    eq(2, out.after_cancel.prompts)
     eq(0, out.after_cancel.count)
     eq(false, out.after_cancel.logged_in)
-    eq(true, out.after_cancel.cancelled)
-    eq(3, out.after_login.prompts)
+    eq(false, out.after_cancel.cancelled)
+    eq(out.after_cancel.login_line, out.after_cancel.cursor_line)
+    eq(3, out.after_bad.prompts)
+    eq(true, out.after_bad.in_panel)
     eq('Senha CreatingJ: ', out.after_login.secret)
     eq(true, out.after_login.logged_in)
     eq(true, out.after_login.count >= 1)
-    eq(3, out.prompts_logged)
-    eq(4, out.prompts_after_logout)
+    eq(nil, out.after_login.error)
+    eq(true, out.after_login.modifiable)
+    eq(true, out.after_login.has_send)
+    eq(out.after_login.prompts, out.prompts_logged)
+    eq(out.after_login.prompts, out.prompts_after_logout)
     eq(false, out.logged_final)
+    eq(out.final_login_line, out.final_cursor)
   end)
 
   it('sessão expirada é recusada sem chamar a rede', function()

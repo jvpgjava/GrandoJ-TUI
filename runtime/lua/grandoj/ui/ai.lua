@@ -25,6 +25,7 @@ local state = {
     proposals = {}, evidence = nil, clicks = {} },
   view = 'chat', conversations = {}, local_chats = {},
   buttons = {}, tool_open = {}, always_edit = false,
+  login_error = nil, login_prompting = false, login_line = nil,
   always_execute = false, conversation_title = nil,
 }
 local refactor_prompt, apply
@@ -126,12 +127,19 @@ local function header_lines(chat_width)
         { #'▎ ', #'▎ [Ligar]', 'GrandoJChatSend' } } }
   elseif st.provider == 'creatingj' and not st.logged_in then
     title()
-    note('Faça login para conversar.', 'GrandoJChatTitle')
-    note('Sem login nenhuma chamada de IA acontece.')
-    lines[#lines + 1] = { text = '▎ [Entrar]  ou aperte L',
-      hl = 'GrandoJChatMuted',
+    note('Faça login com sua conta CreatingJ para conversar.',
+      'GrandoJChatTitle')
+    if state.login_error then
+      lines[#lines + 1] = { text = '▎ ' .. state.login_error,
+        hl = 'GrandoJChatError', spans = {
+          { 0, #'▎', 'GrandoJChatErrorLabel' } } }
+    end
+    lines[#lines + 1] = { text = '▎ [Entrar]  clique ou aperte L',
+      hl = 'GrandoJChatMuted', login_button = true,
       spans = { { 0, #'▎', 'GrandoJChatAssistantLabel' },
-        { #'▎ ', #'▎ [Entrar]', 'GrandoJChatSend' } } }
+        { #'▎ ', #'▎ [Entrar]', 'GrandoJChatSend' } },
+      buttons = { { s = #'▎ ' + 1, e = #'▎ [Entrar]' + 1,
+        action = 'login' } } }
   else
     title()
     if st.logged_in and st.email then
@@ -177,7 +185,7 @@ function M.refresh()
   state.cursor_to_end = false
   if state.skip_capture then
     state.skip_capture = false
-  else
+  elseif not M.needs_login() then
     capture_input()
   end
   local lines, marks = {}, {}
@@ -200,8 +208,10 @@ function M.refresh()
       vim.api.nvim_win_get_width(chat_wins[1]) - 2)
   end
   state.buttons = {}
+  state.login_line = nil
   for _, line in ipairs(header_lines(chat_width)) do
     local lnum = add(line.text, line.hl)
+    if line.login_button then state.login_line = lnum end
     for _, sp in ipairs(line.spans or {}) do
       span(lnum, sp[1], sp[2], sp[3])
     end
@@ -633,8 +643,9 @@ function M.refresh()
     or 'GrandoJChatBorder'
   add('╭' .. string.rep('─', math.max(0, chat_width - 2)) .. '╮',
     border_hl)
+  local login_needed = M.needs_login()
   state.input_start = #lines + 1
-  for i, line in ipairs(state.input) do
+  for i, line in ipairs(login_needed and { '' } or state.input) do
     local prefix = i == 1 and '│ › ' or '│   '
     local lnum = add(prefix .. line, 'GrandoJChatInput', { eol = true })
     span(lnum, 0, #'│', border_hl)
@@ -642,11 +653,13 @@ function M.refresh()
       span(lnum, #'│ ', #'│ ›', 'GrandoJChatAssistantLabel')
     end
   end
-  state.placeholder_shown = #state.input == 1 and state.input[1] == ''
+  state.placeholder_shown = login_needed
+    or (#state.input == 1 and state.input[1] == '')
   if state.placeholder_shown then
     local placeholder = st.lite and 'modo Lite sem IA'
       or (not st.enabled and 'IA desligada — aperte l para religar')
-      or (M.needs_login() and 'faça login para conversar…')
+      or (login_needed
+        and 'Entre para conversar — [Entrar] ou L')
       or 'Peça uma edição ou faça uma pergunta…'
     marks[#marks + 1] = { line = state.input_start,
       hl = 'GrandoJChatPlaceholder', virt = placeholder,
@@ -655,7 +668,7 @@ function M.refresh()
   state.footer_start = #lines + 1
   -- menu de comandos / acima do compositor
   local slash = state.input[1] and state.input[1]:match('^/(%S*)$')
-  if slash ~= nil and #state.input == 1 then
+  if not login_needed and slash ~= nil and #state.input == 1 then
     for _, cmd in ipairs(M.slash_commands()) do
       if cmd.name:sub(1, #slash) == slash then
         local label = '/' .. cmd.name .. '  ' .. cmd.desc
@@ -667,6 +680,14 @@ function M.refresh()
       end
     end
   end
+  if login_needed then
+    local foot = '│ [Entrar] para conversar'
+    local fl = add(foot, 'GrandoJChatMuted', { eol = true })
+    span(fl, 0, #'│', border_hl)
+    local bs = foot:find('[Entrar]', 1, true)
+    span(fl, bs - 1, bs - 1 + #'[Entrar]', 'GrandoJChatSend')
+    state.click_map[fl] = 'login'
+  else
   local perm_label = state.always_edit
     and '[Editar sem perguntar]' or '[Perguntar antes de editar]'
   local ctx_label = '[Contexto: ' .. context_labels[state.context]
@@ -705,15 +726,18 @@ function M.refresh()
       span(f3, bs - 1, bs - 1 + #label, 'GrandoJChatAction')
     end
   end
+  end
   add('╰' .. string.rep('─', math.max(0, chat_width - 2)) .. '╯',
     border_hl)
-  add('Enter envia · Ctrl+J linha · / comandos · q fechar',
+  add(login_needed and 'L entrar · q fechar'
+    or 'Enter envia · Ctrl+J linha · / comandos · q fechar',
     'GrandoJChatMuted')
   vim.bo[buf].modifiable = true
   state.rendering = true
   vim.api.nvim_buf_set_lines(buf, 0, -1, false,
     require('grandoj.security').lines(lines))
   state.rendering = false
+  vim.bo[buf].modifiable = not login_needed
   vim.api.nvim_buf_clear_namespace(buf, ns, 0, -1)
   for _, mark in ipairs(marks) do
     if mark.virt then
@@ -1050,7 +1074,28 @@ function M.attach_clipboard(opts)
   return true, att
 end
 
+--- Sem sessão o foco fica no [Entrar], em modo normal: nada de
+--- cursor piscando num compositor que não pode enviar.
+function M.focus_login()
+  local win = require('grandoj.ui.layout').open_ai()
+  if win and vim.api.nvim_win_is_valid(win) then
+    vim.api.nvim_set_current_win(win)
+  end
+  state.focus_input = false
+  M.refresh()
+  vim.cmd('stopinsert')
+  if win and vim.api.nvim_win_is_valid(win) and state.login_line then
+    pcall(vim.api.nvim_win_set_cursor, win,
+      { state.login_line, #'▎ ' })
+  end
+  return win
+end
+
 function M.focus_input()
+  if M.needs_login() then
+    M.focus_login()
+    return false
+  end
   local win = require('grandoj.ui.layout').open_ai()
   if win and vim.api.nvim_win_is_valid(win) then
     vim.api.nvim_set_current_win(win)
@@ -1354,17 +1399,17 @@ function M.send()
   if slash_cmd then
     return M.run_slash(slash_cmd)
   end
+  if M.needs_login() then
+    -- sem login nenhuma chamada; chips e texto ficam esperando
+    M.login_prompt()
+    return false
+  end
   if message == '' and #state.attachments == 0 then
     notify('escreva uma mensagem ou anexe um arquivo com @')
     return false
   end
   if message == '' then
     message = 'Veja o(s) arquivo(s) anexado(s).'
-  end
-  if M.needs_login() then
-    -- sem login nenhuma chamada; chips e texto ficam esperando
-    M.login_prompt()
-    return false
   end
   local attachments = state.attachments
   state.input = { '' }
@@ -1444,8 +1489,8 @@ end
 function M.open()
   local win = require('grandoj.ui.layout').open_ai()
   if M.needs_login() then
-    M.login_prompt()
-    return win, true
+    M.focus_login()
+    return win, false
   end
   if ai().status().enabled and not ai().status().lite then
     if ai().status().logged_in and not state.cj.usage_line
@@ -1457,37 +1502,56 @@ function M.open()
   return win, false
 end
 
-local function login_cancelled()
-  system_note('login cancelado; sem login nenhuma chamada de IA acontece')
-end
-
 --- Login CreatingJ: email visível, senha mascarada e nunca salva.
+--- Cancelar não deixa mensagem; erro fica legível no cartão,
+--- com o foco de volta no [Entrar]. Um prompt por vez.
 function M.login_prompt()
+  if state.login_prompting then return end
+  if not M.needs_login() then
+    M.focus_input()
+    return
+  end
+  state.login_prompting = true
+  vim.cmd('stopinsert')
   vim.ui.input({ prompt = 'Email CreatingJ: ' }, function(email)
     if not email or vim.trim(email) == '' then
-      login_cancelled()
+      state.login_prompting = false
+      M.focus_login()
+      return
+    end
+    email = vim.trim(email)
+    if not email:match('^[^%s@]+@[^%s@]+%.[^%s@]+$') then
+      state.login_prompting = false
+      state.login_error = 'Email inválido — confira e tente de novo.'
+      M.focus_login()
       return
     end
     local password = vim.fn.inputsecret('Senha CreatingJ: ')
+    state.login_prompting = false
     if not password or password == '' then
-      login_cancelled()
+      M.focus_login()
       return
     end
     vim.cmd('redraw')
     local ok, message = ai().login(email, password)
     password = nil
-    system_note(message)
     if ok then
+      state.login_error = nil
+      system_note(message)
       local cok, cerr = ai().set_enabled(true)
       if not cok then system_note(tostring(cerr)) end
       M.refresh_usage()
       M.focus_input()
+    else
+      state.login_error = tostring(message)
+      M.focus_login()
     end
     M.refresh()
   end)
 end
 
 function M.logout()
+  state.login_error = nil
   M.clear_attachments()
   state.cj = { usage_line = nil, usage_error = nil, run = nil,
     proposals = {}, evidence = nil, clicks = {} }
@@ -1814,7 +1878,7 @@ function M.toggle()
     local ok, err = ai().set_enabled(true)
     system_note(ok and 'IA ligada nesta sessão'
       or ('não ligou: ' .. tostring(err)))
-    if ok and M.needs_login() then M.login_prompt() end
+    if ok and M.needs_login() then M.focus_login() end
   end
   M.refresh()
 end
@@ -1863,6 +1927,11 @@ function M.click(pos)
   end
   if btn_hit then
     local action = btn_hit.action
+    if M.needs_login() and (action == 'history'
+        or action == 'new_chat') then
+      M.login_prompt()
+      return
+    end
     if action == 'history' then M.open_history()
     elseif action == 'new_chat' then
       M.new_conversation() M.focus_input()
@@ -1888,6 +1957,8 @@ function M.click(pos)
       M.approval_decide('instruct', btn_hit.arg)
     elseif action == 'slash' then
       M.run_slash(btn_hit.arg)
+    elseif action == 'login' then
+      M.login_prompt()
     end
   elseif cj_hit then
     if cj_hit.action == 'mode' then M.set_mode(cj_hit.arg)
@@ -1977,10 +2048,16 @@ function M.click(pos)
     M.focus_input()
   elseif state.click_map[line] == 'context' then
     M.cycle_context()
+  elseif state.click_map[line] == 'login' then
+    M.login_prompt()
   elseif state.input_start and line >= state.input_start
       and line < state.footer_start then
-    state.focus_input = true
-    vim.cmd('startinsert!')
+    if M.needs_login() then
+      M.login_prompt()
+    else
+      state.focus_input = true
+      vim.cmd('startinsert!')
+    end
   end
 end
 
@@ -2181,6 +2258,8 @@ function M.state()
       evidence = state.cj.evidence,
     },
     view = state.view, always_edit = state.always_edit,
+    login_error = state.login_error,
+    login_line = state.login_line,
     conversations = state.conversations,
     local_chats = state.local_chats,
     conversation_title = state.conversation_title,
