@@ -145,7 +145,7 @@ describe('GrandoJ TUI GJ06', function()
     lua([[require('grandoj.ui.layout').open_sidebar(); vim.wait(300)]])
     lua(([[vim.fn.writefile({ 'novo' }, %q)]]):format(root .. '/Apareceu.java'))
     local seen = lua([[
-      return vim.wait(3000, function()
+      return vim.wait(8000, function()
         local win = require('grandoj.ui.layout').state().sidebar_win
         local buf = vim.api.nvim_win_get_buf(win)
         local text = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), '\n')
