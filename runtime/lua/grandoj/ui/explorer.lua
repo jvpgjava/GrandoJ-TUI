@@ -267,25 +267,39 @@ function M.watch()
       end
     end
   end
-  -- fs_event nem sempre entrega em todo sistema de arquivos;
-  -- conferir o mtime das pastas visíveis é barato e garante
-  -- que arquivo novo apareça sem apertar atualizar.
-  local function mtimes()
+  -- fs_event nem sempre entrega em todo sistema de arquivos
+  -- (CI inclusa) e mtime tem granularidade grosseira em alguns;
+  -- conferir os nomes das pastas visíveis é barato e garante
+  -- que arquivo novo apareça sem apertar atualizar. O timer
+  -- fica referenciado: com unref ele não dispara enquanto o
+  -- editor está ocioso esperando eventos.
+  local function signatures()
     local out = {}
     for _, dir in ipairs(dirs) do
-      local stat = vim.uv.fs_stat(dir)
-      out[dir] = stat and (stat.mtime.sec .. '.' .. stat.mtime.nsec) or ''
+      local names = {}
+      local handle = vim.uv.fs_scandir(dir)
+      if handle then
+        while true do
+          local name = vim.uv.fs_scandir_next(handle)
+          if not name then
+            break
+          end
+          names[#names + 1] = name
+        end
+      end
+      table.sort(names)
+      out[dir] = table.concat(names, '\n')
     end
     return out
   end
-  state.dir_mtimes = mtimes()
+  state.dir_mtimes = signatures()
   state.poll_timer = vim.uv.new_timer()
   if state.poll_timer then
-    state.poll_timer:start(1000, 1000, vim.schedule_wrap(function()
+    state.poll_timer:start(500, 500, vim.schedule_wrap(function()
       if not (state.buf and vim.api.nvim_buf_is_valid(state.buf)) then
         return
       end
-      local now = mtimes()
+      local now = signatures()
       for dir, value in pairs(now) do
         if state.dir_mtimes[dir] ~= value then
           state.dir_mtimes = now
@@ -294,7 +308,6 @@ function M.watch()
         end
       end
     end))
-    state.poll_timer:unref()
   end
 end
 
